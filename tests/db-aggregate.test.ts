@@ -102,16 +102,12 @@ describe('SQL 聚合读路径', () => {
       args: [JSON.stringify(['半导体']), JSON.stringify([])],
     });
 
-    const withFocus = await mod.getAnalyzedNews({
-      hoursBack: 24,
-      minScore: 3,
-      industries: ['医药'],
-      focusSignalId: 99,
-    });
-    expect(withFocus.map((r) => Number(r.analysis_id))).toContain(99);
+    // 定位目标走独立查询，列表保持筛选结果不变（否则 51 行会让分页游标失效）
+    const focus = await mod.getAnalyzedNewsFocus(99);
+    expect(Number(focus?.analysis_id)).toBe(99);
 
-    const withoutFocus = await mod.getAnalyzedNews({ hoursBack: 24, minScore: 3, industries: ['医药'] });
-    expect(withoutFocus.map((r) => Number(r.analysis_id))).not.toContain(99);
+    const list = await mod.getAnalyzedNews({ hoursBack: 24, minScore: 3, industries: ['医药'] });
+    expect(list.map((r) => Number(r.analysis_id))).not.toContain(99);
   });
 
   it('getEventThreads 按成员新闻情绪给出看涨/看跌个股', async () => {
@@ -153,11 +149,12 @@ describe('SQL 聚合读路径', () => {
     });
     const focusId = Number(inserted.lastInsertRowid);
 
-    const withFocus = await mod.getEventThreads(24, 200, ['医药'], focusId);
-    expect(withFocus.map((t) => Number(t.id))).toContain(focusId);
+    // 定位线索单独取回，不改变关注行业筛选结果
+    const focus = await mod.getEventThreadFocus(focusId);
+    expect(Number(focus?.id)).toBe(focusId);
 
-    const withoutFocus = await mod.getEventThreads(24, 200, ['医药']);
-    expect(withoutFocus.map((t) => Number(t.id))).not.toContain(focusId);
+    const list = await mod.getEventThreads(24, 200, ['医药']);
+    expect(list.map((t) => Number(t.id))).not.toContain(focusId);
   });
 
   it('同一公司多空都有时按信号分权重决胜', async () => {

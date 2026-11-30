@@ -2037,12 +2037,12 @@ a.ck-chip:hover {
   background: color-mix(in srgb, var(--ck-surface-2) 75%, transparent);
 }
 
+/* 宽度由使用处按选项数内联给出，避免选项增减后滑块停在旧比例 */
 .ck-segmented-thumb {
   position: absolute;
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc((100% - 4px) / 3);
   border: 1px solid var(--ck-line);
   border-radius: 999px;
   background: var(--ck-surface);

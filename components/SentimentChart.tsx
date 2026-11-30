@@ -9,30 +9,20 @@ import {
 } from "recharts";
 import { CATEGORY_LABELS } from "@/lib/constants";
 import {
+  SENTIMENT_COLORS,
+  SENTIMENT_LABELS,
   summarizeOverallSentiment,
   type SentimentBreakdownRow,
 } from "@/lib/sentiment";
 import EmptyData from "@/components/EmptyData";
 import { CHART_TOOLTIP_CURSOR, chartTooltipContent } from "@/components/chart-tooltip";
 
-// A股惯例：红涨绿跌 → 看多红、看空绿
-const SENTIMENT_COLORS = {
-  positive: "#dc2626",
-  negative: "#16a34a",
-  neutral: "#6b7280",
-  mixed: "#f97316",
-};
-
-const SENTIMENT_LABELS: Record<string, string> = {
-  positive: "看多",
-  negative: "看空",
-  neutral: "中性",
-  mixed: "混合",
-};
-
 const sentimentTooltip = chartTooltipContent({
   hideZero: true,
-  formatter: (value, name) => [`${value} 条`, SENTIMENT_LABELS[name] || name],
+  formatter: (value, name) => [
+    `${value} 条`,
+    SENTIMENT_LABELS[name as keyof typeof SENTIMENT_LABELS] || name,
+  ],
   getColor: (entry) =>
     SENTIMENT_COLORS[String(entry.name) as keyof typeof SENTIMENT_COLORS] ?? "#6b7280",
 });
@@ -69,7 +59,7 @@ interface SentimentChartProps {
  */
 export default function SentimentChart({ data, sampleNote }: SentimentChartProps) {
   if (!data || data.length === 0) {
-    return <EmptyData message="近 24 小时暂无 ≥3 分信号" className="h-[220px]" />;
+    return <EmptyData message="当前范围内暂无 ≥3 分信号" className="h-[220px]" />;
   }
 
   const chartData = data.map((d) => ({

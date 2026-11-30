@@ -47,6 +47,7 @@ describe('今日面板 · 上证指数快照', () => {
     }
     render(<LiveIndexCard initialQuote={quote} />)
     expect(screen.getByText('最近快照')).toBeTruthy()
-    expect(screen.getByText('延迟 2 小时')).toBeTruthy()
+    // 停更快照不再把收盘后的时长写成“延迟”
+    expect(screen.getByText('行情距今 2 小时')).toBeTruthy()
   })
 })

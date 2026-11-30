@@ -61,12 +61,17 @@ function normSignalItems(list: any[] | null | undefined): any[] {
   }));
 }
 
+// API 已解析过的字段会以数组返回；safeParse 只处理原始 JSON 字符串。
+function asList(value: unknown): any[] {
+  return Array.isArray(value) ? value : safeParse(value as string);
+}
+
 function parseAnalysisItems(list: any[] | null | undefined): any[] {
   return normSignalItems((list || []).map((item) => ({
     ...item,
-    industries: item.industries ? safeParse(item.industries) : [],
-    companies: item.companies ? safeParse(item.companies) : [],
-    tags: item.tags ? safeParse(item.tags) : [],
+    industries: asList(item.industries),
+    companies: asList(item.companies),
+    tags: asList(item.tags),
   })));
 }
 
@@ -126,6 +131,9 @@ export default function Analysis({
 }) {
   const router = useRouter();
   const [items, setItems] = useState(() => normSignalItems(ssgItems));
+  // 定位目标独立于列表：只用于时间线/线索定位，不参与统计、提醒与分页
+  const [focusSignal, setFocusSignal] = useState<any | null>(null);
+  const [focusThread, setFocusThread] = useState<any | null>(null);
   const [stats, setStats] = useState(ssgStats);
   const [heatmap, setHeatmap] = useState(ssgHeatmap || []);
   const [trend, setTrend] = useState(ssgTrend || []);
@@ -196,6 +204,8 @@ export default function Analysis({
       );
       if (gen !== listGenRef.current) return; // 已被更新的刷新/加载取代
       setItems(parseAnalysisItems(data.items));
+      setFocusSignal(data.focusSignal ? parseAnalysisItems([data.focusSignal])[0] : null);
+      setFocusThread(data.focusThread ?? null);
       setStats(data.stats || {});
       setHeatmap(data.heatmap || []);
       setTrend(data.trend || []);
@@ -268,6 +278,8 @@ export default function Analysis({
       );
       if (gen !== listGenRef.current) return; // 手动刷新/筛选已接管
       const fresh = parseAnalysisItems(data.items);
+      setFocusSignal(data.focusSignal ? parseAnalysisItems([data.focusSignal])[0] : null);
+      setFocusThread(data.focusThread ?? null);
       setItems((prev) => {
         const itemKey = (item: (typeof fresh)[number]) => item.analysis_id ?? item.id;
         const seen = new Set(prev.map(itemKey));
@@ -313,14 +325,8 @@ export default function Analysis({
   }, [doAutoRefresh]);
 
   // Apply industry filter first, then score/card filters on top。
-  // 定位目标豁免所有筛选：否则从详情返回时它仍可能是隐藏的。
-  const watchedItems = useMemo(() => {
-    const filtered = filterByWatched(items);
-    if (!focusSignalId) return filtered;
-    const target = items.find((item) => String(item.analysis_id) === String(focusSignalId));
-    if (!target || filtered.includes(target)) return filtered;
-    return [target, ...filtered];
-  }, [items, filterByWatched, focusSignalId]);
+  // 定位目标在展示层另行动态置顶，不能进入这里：统计与提醒只应看到当前筛选范围。
+  const watchedItems = useMemo(() => filterByWatched(items), [items, filterByWatched]);
 
   const loadMore = useCallback(async () => {
     if (!nextCursor || loadingMore) return;
@@ -409,26 +415,36 @@ export default function Analysis({
     setSearchNextCursor(null);
   }, []);
 
+  const filteredItemsBase = useMemo(
+    () => applyFilters(watchedItems, cardFilter, scoreFilter, stats?.max_score || 0),
+    [watchedItems, cardFilter, scoreFilter, stats?.max_score],
+  );
+
+  // 定位目标不受筛选限制，但只置顶在展示列表里，不回流到统计/提醒。
   const filteredItems = useMemo(() => {
-    const filtered = applyFilters(watchedItems, cardFilter, scoreFilter, stats?.max_score || 0);
-    if (!focusSignalId) return filtered;
-    const target = watchedItems.find((item) => String(item.analysis_id) === String(focusSignalId));
-    if (!target || filtered.includes(target)) return filtered;
-    return [target, ...filtered];
-  }, [watchedItems, cardFilter, scoreFilter, stats?.max_score, focusSignalId]);
+    if (!focusSignalId) return filteredItemsBase;
+    const targetId = String(focusSignalId);
+    if (filteredItemsBase.some((item) => String(item.analysis_id) === targetId)) {
+      return filteredItemsBase;
+    }
+    const target =
+      (focusSignal && String(focusSignal.analysis_id) === targetId ? focusSignal : null) ??
+      items.find((item) => String(item.analysis_id) === targetId);
+    return target ? [target, ...filteredItemsBase] : filteredItemsBase;
+  }, [filteredItemsBase, focusSignalId, focusSignal, items]);
 
   const hasListFilters = cardFilter != null || scoreFilter != null;
 
   // 默认：服务端全窗口聚合（与热力图同口径）；概览/分数筛选时：与分类占比、时间线同用 filteredItems
   const sentimentBreakdown = useMemo(() => {
     if (hasListFilters) {
-      return computeSentimentBreakdown(filteredItems);
+      return computeSentimentBreakdown(filteredItemsBase);
     }
     if (serverSentimentBreakdown.length > 0) {
       return serverSentimentBreakdown;
     }
-    return computeSentimentBreakdown(filteredItems);
-  }, [hasListFilters, filteredItems, serverSentimentBreakdown]);
+    return computeSentimentBreakdown(filteredItemsBase);
+  }, [hasListFilters, filteredItemsBase, serverSentimentBreakdown]);
 
   const sentimentSampleNote = useMemo(() => {
     if (!hasListFilters) return undefined;
@@ -450,18 +466,24 @@ export default function Analysis({
   }, [normHeatmap, watchedEff]);
 
   const filteredThreads = useMemo(() => {
-    const norm = (threads || []).map(t => ({
+    const normalize = (t: any) => ({
       ...t,
       industries: Array.isArray(t.industries) ? t.industries.map(industryDisplayName) : [],
-    }));
-    if (watchedEff.length === 0) return norm;
-    return norm.filter(t => {
-      // 定位目标始终保留，否则从详情返回后仍看不到它
-      if (focusThreadId != null && String(t.id) === String(focusThreadId)) return true;
+    });
+    const norm = (threads || []).map(normalize);
+    const filtered = watchedEff.length === 0 ? norm : norm.filter(t => {
       if (!t.industries || t.industries.length === 0) return true;
       return t.industries.some((ind: string) => watchedEff.includes(ind));
     });
-  }, [threads, watchedEff, focusThreadId]);
+    if (!focusThreadId) return filtered;
+    const targetId = String(focusThreadId);
+    if (filtered.some(t => String(t.id) === targetId)) return filtered;
+    // 目标线索可能被时间窗/关注行业过滤掉，单独置顶；不进入统计与缓存。
+    const target = focusThread && String(focusThread.id) === targetId
+      ? normalize(focusThread)
+      : norm.find(t => String(t.id) === targetId);
+    return target ? [target, ...filtered] : filtered;
+  }, [threads, watchedEff, focusThreadId, focusThread]);
 
   // Pass watched to IndustryTrendChart so it only shows watched industry lines
   const trendWatched = watchedEff.length > 0 ? watchedEff : null;
@@ -591,7 +613,13 @@ export default function Analysis({
                     </div>
                   </div>
                   {viewMode === "industry" ? (
-                    <IndustryBarChart data={filteredHeatmap} onIndustryClick={toggleIndustry} />
+                    <IndustryBarChart
+                      data={filteredHeatmap}
+                      emptyMessage={
+                        watchedEff.length > 0 ? "关注的行业暂无 ≥3 分信号" : undefined
+                      }
+                      onIndustryClick={toggleIndustry}
+                    />
                   ) : (
                     <CompanyHeatmap data={companyHeatmap} />
                   )}

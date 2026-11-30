@@ -125,7 +125,11 @@ export default function WatchlistPage({ items, sourceHealth, loadError }: Watchl
                   <span
                     className="ck-segmented-thumb"
                     aria-hidden="true"
-                    style={{ transform: `translateX(${sortIndex * 100}%)` }}
+                    style={{
+                      // 滑块宽度跟随选项数，新增排序项时不会停在 1/3 处
+                      width: `calc((100% - 4px) / ${SORT_OPTIONS.length})`,
+                      transform: `translateX(${sortIndex * 100}%)`,
+                    }}
                   />
                   {SORT_OPTIONS.map((option) => (
                     <button

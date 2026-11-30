@@ -32,6 +32,16 @@ export function formatYi(value: number): string {
   return `${Math.round(value).toLocaleString('zh-CN')} 亿`
 }
 
+/** 行情时间距今；停更的快照说“行情距今”，别把收盘后的时长读成实时延迟。 */
+export function formatQuoteAge(seconds: number, fresh: boolean): string {
+  if (!Number.isFinite(seconds)) return '行情时间 —'
+  const label = fresh ? '延迟' : '行情距今'
+  const safe = Math.max(0, seconds)
+  if (safe < 60) return `${label} ${Math.round(safe)} 秒`
+  if (safe < 3600) return `${label} ${Math.round(safe / 60)} 分钟`
+  return `${label} ${Math.round(safe / 360) / 10} 小时`
+}
+
 export function formatDateCn(date: string): string {
   const d = new Date(`${date}T12:00:00+08:00`)
   if (Number.isNaN(d.getTime())) return date

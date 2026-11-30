@@ -1,24 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
-import { dateShanghai, formatPrice, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { sourceDisplayName } from '@/lib/constants'
+import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime } from '@/lib/cockpit/format'
 import { DeltaValue } from './bits'
 
 const POLL_MS = 30_000
 const FRESH_MS = 2 * 60_000
-
-const SOURCE_LABEL: Record<string, string> = {
-  eastmoney: '东方财富',
-  sina: '新浪财经',
-  tencent: '腾讯财经',
-  realtime: '实时源',
-}
-
-function delayLabel(seconds: number): string {
-  if (!Number.isFinite(seconds)) return '延迟未知'
-  if (seconds < 60) return `延迟 ${Math.max(0, Math.round(seconds))} 秒`
-  if (seconds < 3600) return `延迟 ${Math.round(seconds / 60)} 分钟`
-  return `延迟 ${Math.round(seconds / 360) / 10} 小时`
-}
 
 function signedPoints(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`
@@ -123,8 +110,8 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
       <div className="ck-live-index-meta">
         <span>昨收 {formatPrice(quote.previousClose)}</span>
         <span>行情时间 {tradeTime}</span>
-        <span>{ageSeconds == null ? '延迟 —' : delayLabel(ageSeconds)}</span>
-        <span>来源 {SOURCE_LABEL[quote.sourceId] || quote.sourceId || '未知'}</span>
+        <span>{ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}</span>
+        <span>来源 {sourceDisplayName(quote.sourceId)}</span>
         <span>本地每 30 秒对齐</span>
       </div>
 

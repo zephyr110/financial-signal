@@ -2275,27 +2275,26 @@ async function syncEventThreadSignals(db, dedupKey: string, newsIds: unknown[]) 
   });
 }
 
+const ANALYZED_NEWS_COLUMNS = `
+  n.*, a.id as analysis_id, a.signal_score, a.category, a.impact_level, a.industries, a.companies,
+  a.sentiment, a.summary, a.deep_analysis, a.tags, a.analyzed_at
+`;
+
 export async function getAnalyzedNews({
   minScore = 1,
   limit = 50,
   hoursBack = 24,
   cursor = 0,
   industries = null,
-  focusSignalId = null,
 }: {
   minScore?: number;
   limit?: number;
   hoursBack?: number;
   cursor?: number;
   industries?: string[] | null;
-  focusSignalId?: number | null;
 } = {}) {
   const effectiveCursor = cursor || 9999999;
   const isFirstPage = effectiveCursor >= 9999999;
-  const safeFocusId =
-    isFirstPage && Number.isFinite(focusSignalId) && Number(focusSignalId) > 0
-      ? Math.trunc(Number(focusSignalId))
-      : null;
 
   const load = async () => {
   const db = await getDb();
@@ -2305,8 +2304,7 @@ export async function getAnalyzedNews({
   const indFilter = industryFilterClause(industries);
   const result = await db.execute({
     sql: `
-      SELECT n.*, a.id as analysis_id, a.signal_score, a.category, a.impact_level, a.industries, a.companies,
-             a.sentiment, a.summary, a.deep_analysis, a.tags, a.analyzed_at
+      SELECT ${ANALYZED_NEWS_COLUMNS}
       FROM news_archive n
       JOIN analysis_result a ON a.news_id = n.id
       WHERE a.signal_score >= ?
@@ -2317,30 +2315,32 @@ export async function getAnalyzedNews({
     `,
     args: [safeMin, since, effectiveCursor, ...indFilter.args, limit],
   });
-  let rows = result.rows;
-  if (safeFocusId != null && !rows.some((r) => Number(r.analysis_id) === safeFocusId)) {
-    // 「从信号详情返回」的目标可能被时间窗/行业/分数过滤掉，单独取回并置顶。
-    const focusResult = await db.execute({
-      sql: `
-        SELECT n.*, a.id as analysis_id, a.signal_score, a.category, a.impact_level, a.industries, a.companies,
-               a.sentiment, a.summary, a.deep_analysis, a.tags, a.analyzed_at
-        FROM news_archive n
-        JOIN analysis_result a ON a.news_id = n.id
-        WHERE a.id = ?
-      `,
-      args: [safeFocusId],
-    });
-    if (focusResult.rows.length > 0) rows = [focusResult.rows[0], ...rows];
-  }
-  return rows;
+  return result.rows;
   };
 
   if (!isFirstPage) return load();
   return cachedRead(
-    industryCacheKey('analyzedNews', hoursBack, industries, `${minScore}:${limit}:${safeFocusId ?? ''}`),
+    industryCacheKey('analyzedNews', hoursBack, industries, `${minScore}:${limit}`),
     READ_CACHE_TTL.analysisAgg,
     load,
   );
+}
+
+/** 定位目标单独取回，不进列表缓存：既不计入分页，也不会为每个 id 复制整页缓存。 */
+export async function getAnalyzedNewsFocus(focusSignalId: number | null | undefined) {
+  const safeId = Number(focusSignalId);
+  if (!Number.isFinite(safeId) || safeId <= 0) return null;
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `
+      SELECT ${ANALYZED_NEWS_COLUMNS}
+      FROM news_archive n
+      JOIN analysis_result a ON a.news_id = n.id
+      WHERE a.id = ?
+    `,
+    args: [Math.trunc(safeId)],
+  });
+  return result.rows[0] ?? null;
 }
 
 /** Get overview stats for the analysis panel. */
@@ -2704,23 +2704,23 @@ async function attachFocusStocks(db, threads: any[]): Promise<any[]> {
   }));
 }
 
-/**
- * Get recent event threads. limit 用于 ISR 预渲染裁剪（P1.5 构建期 DB 解耦）。
- * focusThreadId 用于「从线索详情返回」：目标线索可能不在时间内或被关注行业过滤掉，
- * 但仍需出现在列表中，否则回来时无从定位。
- */
+function parseEventThreadRow(r: any) {
+  return {
+    ...r,
+    news_ids: tryParseJson(r.news_ids),
+    industries: tryParseJson(r.industries),
+    watch_points: tryParseJson(r.watch_points),
+  };
+}
+
+/** Get recent event threads. limit 用于 ISR 预渲染裁剪（P1.5 构建期 DB 解耦）。 */
 export async function getEventThreads(
   hoursBack = 24,
   limit = 500,
   industries: string[] | null = null,
-  focusThreadId: number | null = null,
 ) {
-  const safeFocusId =
-    Number.isFinite(focusThreadId) && Number(focusThreadId) > 0
-      ? Math.trunc(Number(focusThreadId))
-      : null;
   return cachedRead(
-    industryCacheKey('threads', hoursBack, industries, `${limit}:${safeFocusId ?? ''}`),
+    industryCacheKey('threads', hoursBack, industries, `limit:${limit}`),
     READ_CACHE_TTL.analysisAgg,
     async () => {
   const db = await getDb();
@@ -2731,30 +2731,12 @@ export async function getEventThreads(
     sql: 'SELECT * FROM event_threads WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?',
     args: [since, safeLimit],
   });
-  const parseThreadRow = (r: any) => ({
-    ...r,
-    news_ids: tryParseJson(r.news_ids),
-    industries: tryParseJson(r.industries),
-    watch_points: tryParseJson(r.watch_points),
-  });
-  let parsed = result.rows.map(parseThreadRow);
-  if (safeFocusId != null && !parsed.some((t) => Number(t.id) === safeFocusId)) {
-    // 24h 窗口外的旧线索也要能找回；放最前，定位后立即可见。
-    const focusResult = await db.execute({
-      sql: 'SELECT * FROM event_threads WHERE id = ?',
-      args: [safeFocusId],
-    });
-    if (focusResult.rows.length > 0) {
-      parsed = [parseThreadRow(focusResult.rows[0]), ...parsed];
-    }
-  }
+  const parsed = result.rows.map(parseEventThreadRow);
+  const watchedSet = new Set((industries || []).map((w) => industryDisplayName(w)));
   const filtered = !industries || industries.length === 0
     ? parsed
     : parsed.filter((t) => {
-        // 目标线索豁免行业过滤，否则从详情返回时会被隐藏。
-        if (safeFocusId != null && Number(t.id) === safeFocusId) return true;
         // 线索行业(LLM 原始名)与关注行业(板块名)归一后比对
-        const watchedSet = new Set(industries.map((w) => industryDisplayName(w)));
         const inds = (t.industries as string[]) || [];
         if (inds.length === 0) return false;
         return inds.some((ind) => watchedSet.has(industryDisplayName(ind)));
@@ -2762,6 +2744,20 @@ export async function getEventThreads(
   return attachFocusStocks(db, filtered);
     },
   );
+}
+
+/** 定位线索单独取回，不进列表缓存：目标可能在时间窗/关注行业之外。 */
+export async function getEventThreadFocus(focusThreadId: number | null | undefined) {
+  const safeId = Number(focusThreadId);
+  if (!Number.isFinite(safeId) || safeId <= 0) return null;
+  const db = await getDb();
+  const result = await db.execute({
+    sql: 'SELECT * FROM event_threads WHERE id = ?',
+    args: [Math.trunc(safeId)],
+  });
+  if (result.rows.length === 0) return null;
+  const [thread] = await attachFocusStocks(db, [parseEventThreadRow(result.rows[0])]);
+  return thread ?? null;
 }
 
 /** 拉取线程关联信号；关联表为空时回退 news_ids（兼容迁移前/回填缺口） */

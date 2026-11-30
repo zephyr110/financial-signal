@@ -31,9 +31,8 @@ export default function EventThreadList({
   focusThreadId,
 }: {
   threads?: any[];
-  focusThreadId?: string | string[];
+  focusThreadId?: string | null;
 }) {
-  const focusId = Array.isArray(focusThreadId) ? focusThreadId[0] : focusThreadId;
   return (
     <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
       {!threads || threads.length === 0 ? (
@@ -46,7 +45,7 @@ export default function EventThreadList({
               <EventThreadCard
                 key={thread.id}
                 thread={thread}
-                focus={focusId != null && String(thread.id) === String(focusId)}
+                focus={focusThreadId != null && String(thread.id) === String(focusThreadId)}
               />
             ))}
           </div>

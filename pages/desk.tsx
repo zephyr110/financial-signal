@@ -12,7 +12,7 @@ import { SideRail } from '@/components/desk/side-rail'
 import { deskApi } from '@/components/desk/api'
 import { AlertRow, ConfidenceBadge, DeskPanel, EmptyHint, JudgmentRow, StanceBadge, confidenceText, stanceText } from '@/components/desk/ui'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
-import { formatPrice, formatSignedPct } from '@/lib/cockpit/format'
+import { formatPrice, formatQuoteAge, formatSignedPct } from '@/lib/cockpit/format'
 import { serializable } from '@/lib/cockpit/page-data'
 import { getDeskSnapshot, getDeskStatus } from '@/lib/desk/repo'
 import type { DeskSnapshot, DeskStatus, JudgmentView, OverseasQuoteView, RealtimeQuoteView } from '@/lib/desk/types'
@@ -85,11 +85,6 @@ function changeClass(value?: number | null) {
   return value > 0 ? 'text-chart-3' : 'text-chart-2'
 }
 
-function delayLabel(seconds: number) {
-  if (seconds < 60) return `延迟 ${seconds} 秒`
-  return `延迟 ${Math.round(seconds / 60)} 分钟`
-}
-
 /** 延迟行情独立于当日判断：没有市场判断时也要能看到，且永远标注延迟。 */
 function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
   if (!quotes.length) return null
@@ -97,7 +92,7 @@ function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
     <section className="overflow-hidden rounded-lg border border-border/60" aria-label="行情快照">
       <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Timer className="size-3.5" />行情快照</span>
-        <span>{delayLabel(Math.max(...quotes.map((quote) => quote.delaySeconds)))}</span>
+        <span>{formatQuoteAge(Math.max(...quotes.map((quote) => quote.delaySeconds)), true)}</span>
       </div>
       {quotes.map((quote) => (
         <RealtimeRow key={`${quote.code}:${quote.tradeTime}`} quote={quote} />
@@ -113,7 +108,7 @@ function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
         <p className="truncate font-medium">{quote.name || quote.code}</p>
         {/* 延迟秒数由数据源给出，界面只用「延迟」措辞 */}
         <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
-          {quote.code} · {delayLabel(quote.delaySeconds)} · {freshness(quote.fetchedAt)}
+          {quote.code} · {formatQuoteAge(quote.delaySeconds, true)} · {freshness(quote.fetchedAt)}
         </p>
       </div>
       <div className="shrink-0 text-right tabular-nums">

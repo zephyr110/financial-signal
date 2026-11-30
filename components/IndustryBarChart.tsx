@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList } from "recharts";
 import { track } from "@/lib/track";
+import { SENTIMENT_COLORS, SENTIMENT_LABELS } from "@/lib/sentiment";
 import EmptyData from "@/components/EmptyData";
 import { CHART_TOOLTIP_CURSOR, chartTooltipContent } from "@/components/chart-tooltip";
 
 const SENTIMENT_TONE = {
-  positive: { label: "看多", color: "#dc2626" },
-  negative: { label: "看空", color: "#16a34a" },
-  neutral: { label: "中性", color: "#6b7280" },
+  positive: { label: SENTIMENT_LABELS.positive, color: SENTIMENT_COLORS.positive },
+  negative: { label: SENTIMENT_LABELS.negative, color: SENTIMENT_COLORS.negative },
+  neutral: { label: SENTIMENT_LABELS.neutral, color: SENTIMENT_COLORS.neutral },
 } as const;
 
 type SentimentTone = keyof typeof SENTIMENT_TONE;
@@ -18,14 +19,9 @@ interface IndustryBarRow {
   avgScore?: number;
   positive?: number;
   negative?: number;
-  sentiment?: string;
 }
 
 function toneOf(row: IndustryBarRow): SentimentTone {
-  // 旧缓存只有 sentiment，没有多空计数时按服务端已判好的主导情绪兜底
-  if (row.positive == null && row.negative == null) {
-    return row.sentiment === "positive" || row.sentiment === "negative" ? row.sentiment : "neutral";
-  }
   const positive = Number(row.positive) || 0;
   const negative = Number(row.negative) || 0;
   if (positive > negative) return "positive";
@@ -48,15 +44,22 @@ const industryBarTooltip = chartTooltipContent({
 
 interface IndustryBarChartProps {
   data: any[];
+  /** 空态文案；关注行业筛选后不能再说「全市场没有信号」 */
+  emptyMessage?: string;
   /** 点击行业柱回调（用于切换行业关注） */
   onIndustryClick?: (industry: string) => void;
 }
 
-export default function IndustryBarChart({ data, onIndustryClick }: IndustryBarChartProps) {
+export default function IndustryBarChart({ data, emptyMessage, onIndustryClick }: IndustryBarChartProps) {
   const [hoverIndex, setHoverIndex] = useState(-1);
 
   if (!data || data.length === 0) {
-    return <EmptyData message="近 24 小时暂无 ≥3 分行业信号" className="h-[200px]" />;
+    return (
+      <EmptyData
+        message={emptyMessage ?? "近 24 小时暂无 ≥3 分行业信号"}
+        className="h-[200px]"
+      />
+    );
   }
 
   const chartData = data.slice(0, 8).map((d: IndustryBarRow) => {

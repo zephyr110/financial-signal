@@ -1,4 +1,4 @@
-import { getAnalyzedNews, getAnalysisStatsWithComparison, getIndustryHeatmap, getIndustryTrend, getEventThreads, getCompanyHeatmap, getSentimentBreakdown } from '../../lib/db';
+import { getAnalyzedNews, getAnalyzedNewsFocus, getAnalysisStatsWithComparison, getIndustryHeatmap, getIndustryTrend, getEventThreads, getEventThreadFocus, getCompanyHeatmap, getSentimentBreakdown } from '../../lib/db';
 import { aggregateSentimentRows } from '../../lib/sentiment';
 import { getTodayMarketData } from '../../lib/market';
 import { safeParse } from '../../lib/utils';
@@ -59,12 +59,14 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const [news, statsComparison, heatmap, trend, threads, companyHeatmap, marketToday, sentimentRows] = await Promise.all([
-      getAnalyzedNews({ minScore, hoursBack, limit: 50, cursor, industries, focusSignalId }),
+    const [news, focusNews, statsComparison, heatmap, trend, threads, focusThread, companyHeatmap, marketToday, sentimentRows] = await Promise.all([
+      getAnalyzedNews({ minScore, hoursBack, limit: 50, cursor, industries }),
+      getAnalyzedNewsFocus(focusSignalId),
       getAnalysisStatsWithComparison(hoursBack, hoursBack, industries),
       getIndustryHeatmap(hoursBack, industries),
       getIndustryTrend(trendHours, industries),
-      getEventThreads(hoursBack, 200, industries, focusThreadId),
+      getEventThreads(hoursBack, 200, industries),
+      getEventThreadFocus(focusThreadId),
       getCompanyHeatmap(hoursBack, industries),
       getTodayMarketData(8),
       getSentimentBreakdown(hoursBack, industries),
@@ -76,12 +78,16 @@ export default async function handler(req: any, res: any) {
     };
 
     const items = mapAnalysisItems(news);
+    // 定位目标单列返回：混进 items 会让分页游标、概览统计和高分提醒都算进窗口外的旧信号。
+    const focusSignal = focusNews ? mapAnalysisItems([focusNews])[0] : null;
     const sentimentBreakdown = aggregateSentimentRows(sentimentRows);
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=300');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.status(200).json({
       items,
+      focusSignal,
+      focusThread,
       stats,
       heatmap,
       trend,
