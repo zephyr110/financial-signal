@@ -131,6 +131,7 @@ export function Sparkline({
   className = '',
   strokeWidth = 1.6,
   changePct,
+  neutral = false,
 }: {
   values: number[]
   label: string
@@ -138,6 +139,8 @@ export function Sparkline({
   strokeWidth?: number
   /** 与走势图并列展示的当日涨跌幅；给了就按它定色，避免「当日跌、区间涨」时颜色打架。 */
   changePct?: number | null
+  /** 杠杆类指标不用涨跌红绿，改用主色，避免被读成看多/看空。 */
+  neutral?: boolean
 }) {
   const clean = values.filter((v) => Number.isFinite(v))
   if (clean.length < 2) {
@@ -157,7 +160,7 @@ export function Sparkline({
   const dir = changePct != null && Number.isFinite(changePct)
     ? changePct
     : clean[clean.length - 1] - clean[0]
-  const tone = dir > 0.00001 ? 'ck-up' : dir < -0.00001 ? 'ck-down' : 'ck-flat'
+  const tone = neutral ? 'ck-spark-neutral' : dir > 0.00001 ? 'ck-up' : dir < -0.00001 ? 'ck-down' : 'ck-flat'
   return (
     <svg
       className={`ck-spark ${tone} ${className}`}

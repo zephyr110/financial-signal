@@ -32,6 +32,13 @@ export function formatYi(value: number): string {
   return `${Math.round(value).toLocaleString('zh-CN')} 亿`
 }
 
+/** 大额亿元值改用万亿，避免「21,437 亿」这类需要数位的写法。 */
+export function formatYiCompact(value: number): string {
+  if (!Number.isFinite(value)) return '—'
+  if (Math.abs(value) >= 10000) return `${(value / 10000).toFixed(2)} 万亿`
+  return `${Math.round(value).toLocaleString('zh-CN')} 亿`
+}
+
 /** 行情时间距今；停更的快照说“行情距今”，别把收盘后的时长读成实时延迟。 */
 export function formatQuoteAge(seconds: number, fresh: boolean): string {
   if (!Number.isFinite(seconds)) return '行情时间 —'

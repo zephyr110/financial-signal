@@ -191,6 +191,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 18, name: 'Agent 消息分支树（parent/selected/root）', up: migrationAgentMessageTree },
   { version: 19, name: '纸面模拟盘账本/决策卡/元数据', up: migrationPaperSchema },
   { version: 20, name: '模拟盘投资经理 agent 决策留痕与事后评估', up: migrationPaperAgentSchema },
+  { version: 21, name: '两融余额日汇总（融资/融券/买入/流通市值）', up: migrationMarginOverview },
 ];
 
 /** v5：backtest_result 补 direction 列（事件极性:long/short/neutral/mixed;NULL=迁移前遗留）。
@@ -1621,6 +1622,25 @@ async function migrationPaperAgentSchema(db) {
     try { await tx.rollback(); } catch { /* 已失效的事务 */ }
     throw err;
   }
+}
+
+/** v21：两融日汇总。交易所 T-1 数据，金额统一为亿元；比例字段为百分数（2.4 = 2.4%）。 */
+async function migrationMarginOverview(db) {
+  await db.executeMultiple(`
+    CREATE TABLE IF NOT EXISTS margin_overview (
+      trade_date         TEXT PRIMARY KEY,
+      financing_balance  REAL NOT NULL,
+      securities_balance REAL NOT NULL,
+      total_balance      REAL NOT NULL,
+      financing_buy      REAL NOT NULL,
+      circulating_mv     REAL,
+      financing_pct      REAL,
+      source_id          TEXT NOT NULL,
+      is_demo            INTEGER NOT NULL DEFAULT 0,
+      fetched_at         TEXT NOT NULL,
+      created_at         TEXT NOT NULL
+    );
+  `);
 }
 
 /** 表是否存在：迁移需兼容 PRAGMA 时代跳过了 v1 的库。 */

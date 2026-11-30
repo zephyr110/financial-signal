@@ -1,11 +1,11 @@
 import Head from 'next/head'
 import Link from 'next/link'
 import type { GetServerSideProps } from 'next'
-import type { SourceHealth, TodayPayload } from '@/lib/cockpit/types'
+import type { LeverageView, SourceHealth, TodayPayload } from '@/lib/cockpit/types'
 import { formatDateCn, formatTime, todayShanghai } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isChinaMarketOpen } from '@/lib/china-calendar'
-import { getLatestMarketDate, getSourceHealth, getTodayPayload } from '@/lib/cockpit/repo'
+import { getLatestMarketDate, getLeverageView, getSourceHealth, getTodayPayload } from '@/lib/cockpit/repo'
 import { todayBriefState, type TodayBriefState } from '@/lib/cockpit/today-state'
 import { serializable } from '@/lib/cockpit/page-data'
 import { stripToolProtocolFromAnswer } from '@/lib/agent/format'
@@ -18,6 +18,7 @@ import { DocumentList } from '@/components/cockpit/document-list'
 import { TodayTabs } from '@/components/TodayTabs'
 import { TodayAutoRefresh } from '@/components/cockpit/today-auto-refresh'
 import LiveIndexCard from '@/components/cockpit/live-index-card'
+import LeverageStrip from '@/components/cockpit/leverage-strip'
 import { buttonVariants } from '@/components/ui/button'
 import {
   ConfidencePill,
@@ -34,17 +35,19 @@ interface TodayProps {
   sourceHealth: SourceHealth[]
   briefState: TodayBriefState
   liveQuote: RealtimeQuoteView | null
+  leverage: LeverageView | null
   loadError?: string
 }
 
 export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [payload, sourceHealth, latestMarketDate, liveQuote] = await Promise.all([
+    const [payload, sourceHealth, latestMarketDate, liveQuote, leverage] = await Promise.all([
       getTodayPayload(),
       getSourceHealth(),
       getLatestMarketDate(),
       getRealtimeQuote('000001.SH').catch(() => null),
+      getLeverageView().catch(() => null),
     ])
     const today = todayShanghai()
     const marketOpen = payload && payload.tradeDate !== today
@@ -53,7 +56,7 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
     const briefState = payload
       ? todayBriefState({ reportDate: payload.tradeDate, today, latestMarketDate, marketOpen })
       : 'current'
-    return { props: serializable({ payload, sourceHealth, briefState, liveQuote }) }
+    return { props: serializable({ payload, sourceHealth, briefState, liveQuote, leverage }) }
   } catch (err) {
     console.error('[today]', err instanceof Error ? err.message : err)
     return {
@@ -62,13 +65,14 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
         sourceHealth: [],
         briefState: 'current',
         liveQuote: null,
+        leverage: null,
         loadError: '数据暂时不可用。请稍后刷新，或到任务中心重新生成收盘简报。',
       },
     }
   }
 }
 
-export default function TodayPage({ payload, sourceHealth, briefState, liveQuote, loadError }: TodayProps) {
+export default function TodayPage({ payload, sourceHealth, briefState, liveQuote, leverage, loadError }: TodayProps) {
   if (!payload) {
     return (
       <>
@@ -86,6 +90,7 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
           <TodayAutoRefresh signature="" />
           {loadError && <div className="ck-error-banner">{loadError}</div>}
           <LiveIndexCard initialQuote={liveQuote} />
+          <LeverageStrip view={leverage} />
           <EmptyState
             title="今天还没有收盘简报"
             actions={(
@@ -162,6 +167,7 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
           </aside>
         )}
         <LiveIndexCard initialQuote={liveQuote} />
+        <LeverageStrip view={leverage} />
         <article className="ck-card ck-hero-card" aria-labelledby="brief-claim">
           <div className="ck-hero-top">
             <span className="ck-hero-kicker">收盘判断</span>

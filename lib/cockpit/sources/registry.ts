@@ -10,6 +10,8 @@ const SOURCE_SEEDS = [
   { id: 'csrc', name: '中国证监会', tier: 0, kind: 'regulator', base_url: 'https://www.csrc.gov.cn' },
   { id: 'tushare', name: 'Tushare Pro', tier: 1, kind: 'market', base_url: 'https://tushare.pro' },
   { id: 'eastmoney', name: '东方财富（公开行情）', tier: 2, kind: 'market', base_url: 'https://quote.eastmoney.com' },
+  // 两融汇总与行情是不同端点，分开登记，任一端失败不会互相覆盖健康度。
+  { id: 'eastmoney_margin', name: '东方财富（两融汇总）', tier: 2, kind: 'market', base_url: 'https://data.eastmoney.com/rzrq/' },
   { id: 'sina', name: '新浪财经（公开行情）', tier: 2, kind: 'market', base_url: 'https://finance.sina.com.cn' },
   { id: 'tencent', name: '腾讯财经（公开行情）', tier: 2, kind: 'market', base_url: 'https://gu.qq.com' },
   { id: 'akshare', name: 'AKShare（东财等公开接口）', tier: 2, kind: 'market', base_url: 'https://akshare.akfamily.xyz' },

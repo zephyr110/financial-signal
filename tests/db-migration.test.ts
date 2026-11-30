@@ -96,14 +96,14 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(20)
+    expect(Number(r.rows[0].v)).toBe(21)
 
     const tables = await db.execute({
       sql: "SELECT name FROM sqlite_master WHERE type='table'",
       args: [],
     })
     const names = tables.rows.map((t) => t.name)
-    for (const t of ['news_archive', 'analysis_result', 'event_threads', 'event_thread_signal', 'market_data', 'backtest_result', 'event_log', 'pipeline_run', 'pipeline_cursor', 'agent_session', 'agent_message', 'agent_share', 'app_account', 'app_session', 'app_settings', 'source_registry', 'source_documents', 'market_bars', 'market_overview', 'limit_pool', 'reports', 'theses', 'positions', 'tasks', 'task_events', 'industry_daily', 'industry_events', 'judgments', 'judgment_evidence', 'alerts', 'overseas_quotes', 'judgment_evaluations', 'agent_turn', 'desk_investigations', 'desk_investigation_steps', 'agent_memory', 'agent_project', 'agent_project_item', 'agent_action']) {
+    for (const t of ['news_archive', 'analysis_result', 'event_threads', 'event_thread_signal', 'market_data', 'backtest_result', 'event_log', 'pipeline_run', 'pipeline_cursor', 'agent_session', 'agent_message', 'agent_share', 'app_account', 'app_session', 'app_settings', 'source_registry', 'source_documents', 'market_bars', 'market_overview', 'limit_pool', 'reports', 'theses', 'positions', 'tasks', 'task_events', 'industry_daily', 'industry_events', 'judgments', 'judgment_evidence', 'alerts', 'overseas_quotes', 'judgment_evaluations', 'agent_turn', 'desk_investigations', 'desk_investigation_steps', 'agent_memory', 'agent_project', 'agent_project_item', 'agent_action', 'margin_overview']) {
       expect(names).toContain(t)
     }
 
@@ -141,7 +141,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(20)
+    expect(Number(r.rows[0].v)).toBe(21)
 
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
     expect(newsCols.rows.some((c) => c.name === 'docurl')).toBe(true)
@@ -177,7 +177,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
 
     // v2/v3 列保持(不重跑);v4 补 user_id 列
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
@@ -201,7 +201,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21])
   })
 
   it('迁移幂等:已是最新版本时再次加载不报错、不改动数据', async () => {
@@ -218,7 +218,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await import('../lib/db')
     const db2 = await mod2.getDb()
     const r = await db2.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(20)
+    expect(Number(r.rows[0].v)).toBe(21)
 
     const rows = await db2.execute({ sql: 'SELECT COUNT(*) as n FROM event_threads', args: [] })
     expect(Number(rows.rows[0].n)).toBe(1)

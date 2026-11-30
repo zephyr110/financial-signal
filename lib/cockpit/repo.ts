@@ -6,6 +6,7 @@ import type {
   EvidenceItem,
   HealthStatus,
   JournalEntry,
+  LeverageView,
   PortfolioView,
   SourceHealth,
   SourceRef,
@@ -143,6 +144,143 @@ export async function getLatestMarketDate(): Promise<string | null> {
   const db = await getDb()
   const res = await db.execute({ sql: 'SELECT MAX(trade_date) AS d FROM market_overview', args: [] })
   return res.rows[0]?.d ? String(res.rows[0].d) : null
+}
+
+function dayDiff(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
+  )
+}
+
+function trailingChange(values: number[], days: number): number | null {
+  if (values.length <= days) return null
+  const past = values[values.length - 1 - days]
+  const latest = values[values.length - 1]
+  if (!(past > 0)) return null
+  return round2((latest / past - 1) * 100)
+}
+
+/**
+ * 两融杠杆温度：最新余额、20 日趋势、近 3 年分位与融资买入占比。
+ * 数据天然 T-1；滞后几个交易日按交易日历计算，日历缺覆盖时只显示截至日期、不猜 T-N。
+ */
+export async function getLeverageView(): Promise<LeverageView | null> {
+  const db = await getDb()
+  const [rowsRes, sourceRes, marketRes] = await Promise.all([
+    db.execute({
+      sql: `SELECT trade_date, financing_balance, securities_balance, total_balance,
+                   financing_buy, circulating_mv, financing_pct
+            FROM margin_overview
+            WHERE is_demo = 0
+            ORDER BY trade_date DESC LIMIT 800`,
+      args: [],
+    }),
+    db.execute({ sql: 'SELECT * FROM source_registry WHERE id = ?', args: ['eastmoney_margin'] }),
+    db.execute({
+      sql: 'SELECT MAX(trade_date) AS d FROM market_overview WHERE is_demo = 0',
+      args: [],
+    }),
+  ])
+  const rows = (rowsRes.rows as unknown as Row[]).reverse()
+  if (rows.length === 0) return null
+  const latest = rows[rows.length - 1]
+  const asOf = str(latest.trade_date)
+  const marketDate = marketRes.rows[0]?.d ? String(marketRes.rows[0].d) : null
+
+  const latestTotal = num(latest.total_balance)
+  const latestCirculating = num(latest.circulating_mv)
+  const latestRatio = latestCirculating > 0 && latestTotal > 0
+    ? (latestTotal / latestCirculating) * 100
+    : null
+  const totalPctOfCirculating = latestRatio != null ? round2(latestRatio) : null
+  const storedFinancingPct = Number(latest.financing_pct)
+  const financingPctOfCirculating = Number.isFinite(storedFinancingPct) && storedFinancingPct > 0
+    ? round2(storedFinancingPct)
+    : latestCirculating > 0
+      ? round2((num(latest.financing_balance) / latestCirculating) * 100)
+      : null
+
+  // 近 3 年分位：同一比值序列，样本不足 120 个交易日（约半年）不给分位，避免过度解读。
+  const cutoff = new Date(`${asOf}T00:00:00Z`)
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 3)
+  const cutoffDate = cutoff.toISOString().slice(0, 10)
+  const ratios: number[] = []
+  for (const row of rows) {
+    if (str(row.trade_date) < cutoffDate) continue
+    const circ = num(row.circulating_mv)
+    const total = num(row.total_balance)
+    if (circ > 0 && total > 0) ratios.push((total / circ) * 100)
+  }
+  const percentile3y = ratios.length >= 120 && latestRatio != null
+    ? Math.round((ratios.filter((value) => value <= latestRatio + 1e-9).length / ratios.length) * 100)
+    : null
+
+  const balances = rows.map((row) => num(row.total_balance))
+  const financingBuys = rows.map((row) => num(row.financing_buy))
+  const latestBuy = num(latest.financing_buy)
+  const priorBuys = financingBuys.slice(-21, -1)
+  const financingBuy20dAvg = priorBuys.length >= 5
+    ? round2(priorBuys.reduce((sum, value) => sum + value, 0) / priorBuys.length)
+    : null
+  const financingBuyVs20dAvg = financingBuy20dAvg != null && financingBuy20dAvg > 0
+    ? round2((latestBuy / financingBuy20dAvg - 1) * 100)
+    : null
+
+  // 成交额必须与两融同日，宁可显示“—”也不混用相邻交易日。
+  const turnoverRes = await db.execute({
+    sql: 'SELECT turnover_json FROM market_overview WHERE trade_date = ? AND is_demo = 0',
+    args: [asOf],
+  })
+  const turnover = parseJson<{ value?: unknown }>(turnoverRes.rows[0]?.turnover_json, {})
+  const turnoverValue = Number(turnover.value)
+  const financingBuyRatio = Number.isFinite(turnoverValue) && turnoverValue > 0
+    ? round2((latestBuy / turnoverValue) * 100)
+    : null
+
+  let asOfLag: number | null = null
+  if (marketDate) {
+    if (marketDate === asOf) {
+      asOfLag = 0
+    } else if (marketDate > asOf) {
+      const coverage = await db.execute({
+        sql: `SELECT COUNT(*) AS total,
+                     COALESCE(SUM(CASE WHEN is_open = 1 THEN 1 ELSE 0 END), 0) AS open
+              FROM trading_calendar WHERE trade_date > ? AND trade_date <= ?`,
+        args: [asOf, marketDate],
+      })
+      // 只有日历确实覆盖这段区间才给出 T-N；否则留空，别把缺日历误标成 T-0。
+      asOfLag = Number(coverage.rows[0]?.total || 0) > 0
+        ? Number(coverage.rows[0]?.open || 0)
+        : null
+    }
+  }
+  const referenceDate = marketDate || asOf
+  const stale = asOfLag != null ? asOfLag > 1 : dayDiff(asOf, referenceDate) > 4
+
+  const securities = num(latest.securities_balance)
+  return {
+    asOf,
+    asOfLag,
+    totalBalance: latestTotal,
+    financingBalance: num(latest.financing_balance),
+    securitiesBalance: securities,
+    securitiesSharePct: latestTotal > 0 ? round2((securities / latestTotal) * 100) : null,
+    totalPctOfCirculating,
+    financingPctOfCirculating,
+    percentile3y,
+    change5d: trailingChange(balances, 5),
+    change20d: trailingChange(balances, 20),
+    financingBuy: latestBuy,
+    financingBuy20dAvg,
+    financingBuyVs20dAvg,
+    financingBuyRatio,
+    series: rows.slice(-20).map((row) => ({
+      date: str(row.trade_date),
+      value: num(row.total_balance),
+    })),
+    stale,
+    source: sourceRef(sourceRes.rows[0], 'eastmoney_margin', asOf),
+  }
 }
 
 export async function getWatchlist(): Promise<WatchlistItem[]> {

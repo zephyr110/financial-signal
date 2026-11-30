@@ -90,6 +90,41 @@ export interface Turnover {
   source: SourceRef
 }
 
+export interface LeveragePoint {
+  date: string
+  /** 两融余额（亿元）。 */
+  value: number
+}
+
+export interface LeverageView {
+  /** 两融数据日期；交易所 T-1 汇总，晚于当日行情。 */
+  asOf: string
+  /** 相对最新行情日的交易日差；1 = T-1，null 表示日历不足无法判断。 */
+  asOfLag: number | null
+  /** 金额单位均为亿元；比例字段为百分数（2.4 = 2.4%）。 */
+  totalBalance: number
+  financingBalance: number
+  securitiesBalance: number
+  securitiesSharePct: number | null
+  /** 两融余额 / 流通市值。 */
+  totalPctOfCirculating: number | null
+  /** 融资余额 / 流通市值（东财口径）。 */
+  financingPctOfCirculating: number | null
+  /** 当前两融余额占流通市值的近 3 年分位（0-100）；样本不足时为 null。 */
+  percentile3y: number | null
+  change5d: number | null
+  change20d: number | null
+  financingBuy: number
+  /** 此前 20 个交易日的融资买入均值；不足 5 个交易日为 null。 */
+  financingBuy20dAvg: number | null
+  financingBuyVs20dAvg: number | null
+  /** 融资买入额 / 两市成交额；同日成交额未入库时为 null。 */
+  financingBuyRatio: number | null
+  series: LeveragePoint[]
+  stale: boolean
+  source: SourceRef
+}
+
 export interface PersonalImpact {
   code: string
   name: string

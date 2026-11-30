@@ -12,6 +12,7 @@ import { analyzeUnanalyzedNews, deepAnalyzeSignals, detectEventThreads } from '.
 import { defaultBatchId, isJobFresh, withPipelineRun } from '../pipeline'
 import { fetchMarketData, runBacktest, saveMarketData } from '../market'
 import { ingestMarket } from './sources/market'
+import { ingestMargin } from './sources/margin'
 import { ingestFreeSymbol } from './sources/free'
 import { ingestAkshare } from './sources/akshare'
 import { normalizeCode } from './codes'
@@ -228,6 +229,20 @@ export async function getTaskEvents(id: string, afterSeq = 0): Promise<TaskEvent
  * 排队/运行/成功任务原样返回；失败或取消的任务重置为排队，让同参数可以重试。
  * force 时已成功任务改用唯一 key 新建，真正触发重建而不是被幂等键吞掉。
  */
+/** 两融是 T-1 附加数据：抓取失败只记 warning，不能让行情或收盘任务整体失败。 */
+async function ingestMarginSafe(): Promise<{
+  margin: { tradeDate: string; rows: number } | null
+  warnings: string[]
+}> {
+  try {
+    const result = await ingestMargin()
+    return { margin: { tradeDate: result.tradeDate, rows: result.rows }, warnings: result.warnings }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return { margin: null, warnings: [`两融数据未更新：${message.slice(0, 200)}`] }
+  }
+}
+
 export async function enqueueTask(input: {
   type: TaskType
   params?: Record<string, unknown>
@@ -630,6 +645,8 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         : '检查数据源与交易日历')
       const ingest = await ingestMarket({ tradeDate, prefer })
       await setProgress(task.id, 85, '写入日线、广度与成交额')
+      await setProgress(task.id, 88, '同步两融余额（东财，T-1）')
+      const margin = await ingestMarginSafe()
       await setProgress(task.id, 92, '排队补齐缺失的自选/持仓行情')
       const backfillQueued = await queueWatchlistBackfills()
       return {
@@ -643,8 +660,9 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         turnover: ingest.turnover,
         limitUpDownAvailable: ingest.limitUpDownAvailable,
         limitPoolWritten: ingest.limitPoolWritten,
+        margin: margin.margin,
         backfillQueued: backfillQueued.length,
-        warnings: ingest.warnings,
+        warnings: [...ingest.warnings, ...margin.warnings],
       }
     }
     case 'market_backfill': {
@@ -685,7 +703,9 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
       if (requested && ingest.tradeDate !== requested) {
         throw new Error(`${requested} 收盘行情尚未入库（数据源最新 ${ingest.tradeDate}），稍后重试`)
       }
-      const warnings = [...ingest.warnings]
+      await setProgress(task.id, 30, '同步两融余额（东财，T-1）')
+      const margin = await ingestMarginSafe()
+      const warnings = [...ingest.warnings, ...margin.warnings]
       const backfillQueued = await queueWatchlistBackfills()
 
       await setProgress(task.id, 45, '抓取官方公告与政策')
@@ -715,6 +735,7 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
           breadth: ingest.breadth,
           turnover: ingest.turnover,
         },
+        margin: margin.margin,
         backfillQueued: backfillQueued.length,
         documents,
         reportId: report.reportId,
