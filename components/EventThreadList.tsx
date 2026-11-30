@@ -1,10 +1,11 @@
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, TrendingUp, AlertCircle, Zap, ExternalLink } from "lucide-react";
+import { ChevronDown, ListChecks, AlertCircle, Zap, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/track";
 import EmptyData from "@/components/EmptyData";
-import FocusStocks from "@/components/FocusStocks";
+import FollowUpSection from "@/components/FollowUpSection";
+import { countFocusStocks } from "@/components/FocusStocks";
 
 const stageLabels = {
   early: "早期",
@@ -46,11 +47,8 @@ export default function EventThreadList({ threads }) {
 function EventThreadCard({ thread }) {
   const [open, setOpen] = useState(false);
   const ConfidenceIcon = confidenceIcons[thread.confidence]?.icon || AlertCircle;
-  const hasFocusStocks =
-    (thread.focus_stocks?.bullish?.length || 0) +
-      (thread.focus_stocks?.bearish?.length || 0) +
-      (thread.focus_stocks?.watch?.length || 0) >
-    0;
+  const hasWatchPoints = (thread.watch_points?.length || 0) > 0;
+  const hasFollowUp = hasWatchPoints || countFocusStocks(thread.focus_stocks) > 0;
 
   return (
     <div className="border rounded-lg overflow-hidden">
@@ -113,24 +111,17 @@ function EventThreadCard({ thread }) {
               ))}
             </div>
           )}
-          {(thread.watch_points?.length > 0 || hasFocusStocks) && (
-            <div>
-              {thread.watch_points?.length > 0 && (
-                <>
-                  <span className="text-xs text-muted-foreground">后续关注：</span>
-                  <ul className="mt-1 space-y-0.5">
-                    {thread.watch_points.map((p: string, i: number) => (
-                      <li key={i} className="text-xs text-muted-foreground flex items-start gap-1">
-                        <span className="text-primary mt-0.5">•</span>
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              {hasFocusStocks && (
-                <FocusStocks stocks={thread.focus_stocks} className="mt-1.5" />
-              )}
+          {hasFollowUp && (
+            <div className="rounded-md bg-muted/30 px-2.5 py-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <ListChecks className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                后续关注
+              </div>
+              <FollowUpSection
+                watchPoints={thread.watch_points || []}
+                focusStocks={thread.focus_stocks}
+                className="mt-2"
+              />
             </div>
           )}
           {thread.id != null && (

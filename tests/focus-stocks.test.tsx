@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/router', () => ({
@@ -11,7 +11,7 @@ vi.mock('next/router', () => ({
   }),
 }))
 
-const { default: FocusStocks } = await import('@/components/FocusStocks')
+const { default: FocusStocks, countFocusStocks } = await import('@/components/FocusStocks')
 
 const stocks = {
   bullish: [{
@@ -35,19 +35,28 @@ const stocks = {
 }
 
 describe('事件线索重点个股', () => {
-  it('默认折叠，展开后按方向分组显示有序列表和分析依据', () => {
+  it('平铺展示三个方向分组，不再有折叠入口', () => {
     render(<FocusStocks stocks={stocks} />)
-    const trigger = screen.getByRole('button', { name: /重点个股/ })
 
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    expect(trigger).toHaveTextContent('看涨 1 · 看跌 1 · 待观察 1')
-    expect(screen.queryByText('国产替代订单验证')).toBeNull()
+    expect(screen.getByRole('heading', { name: '重点个股' })).toBeInTheDocument()
+    // 头部是方向计数标签，不再是可点击的折叠触发器
+    expect(screen.queryByRole('button', { name: /重点个股/ })).toBeNull()
+    expect(screen.getByText('看涨 1')).toBeInTheDocument()
+    expect(screen.getByText('看跌 1')).toBeInTheDocument()
+    expect(screen.getByText('待观察 1')).toBeInTheDocument()
 
-    fireEvent.click(trigger)
-    expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('heading', { name: '看涨' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '看跌' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '待观察' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '看涨' })).toHaveClass(
+      'bg-red-500/10',
+      'text-red-700',
+    )
+    expect(screen.getByRole('heading', { name: '看跌' })).toHaveClass(
+      'bg-emerald-500/10',
+      'text-emerald-700',
+    )
+    expect(screen.getByRole('heading', { name: '待观察' })).toHaveClass(
+      'bg-amber-500/10',
+      'text-amber-700',
+    )
 
     const lists = screen.getAllByRole('list')
     expect(lists).toHaveLength(3)
@@ -60,6 +69,10 @@ describe('事件线索重点个股', () => {
     expect(screen.getByText('偏空')).toBeInTheDocument()
     expect(screen.getByText(/扩产利好/)).toBeInTheDocument()
     expect(screen.getByText(/出口管制风险/)).toBeInTheDocument()
+  })
+
+  it('股票名可跳转行情页，每只股票右侧都有一键录入持仓入口', () => {
+    render(<FocusStocks stocks={stocks} />)
 
     expect(screen.getByRole('link', { name: '中芯国际' })).toHaveAttribute(
       'href',
@@ -67,29 +80,32 @@ describe('事件线索重点个股', () => {
     )
     expect(screen.queryByRole('link', { name: '长电科技' })).toBeNull()
 
-    fireEvent.click(trigger)
-    expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('国产替代订单验证')).toBeNull()
+    expect(screen.getByRole('link', { name: '将中芯国际录入持仓' })).toHaveAttribute(
+      'href',
+      '/portfolio?add=688981.SH',
+    )
+    expect(screen.getByRole('link', { name: '将北方华创录入持仓' })).toHaveAttribute(
+      'href',
+      '/portfolio?add=002371.SZ',
+    )
+    // 缺代码时保留禁用入口并说明原因
+    expect(
+      screen.getByRole('button', { name: '长电科技缺少股票代码，无法录入持仓' }),
+    ).toBeDisabled()
   })
 
   it('空方向不显示；缺少依据时有兜底说明', () => {
     render(<FocusStocks stocks={{ bearish: [{ name: '无依据公司', code: null }] }} />)
-    const trigger = screen.getByRole('button', { name: /重点个股/ })
 
-    expect(trigger).toHaveTextContent('看跌 1')
-    expect(trigger).not.toHaveTextContent('看涨')
-
-    fireEvent.click(trigger)
+    expect(screen.getByText('看跌 1')).toBeInTheDocument()
+    expect(screen.queryByText(/看涨/)).toBeNull()
     expect(screen.getAllByRole('list')).toHaveLength(1)
     expect(screen.getByText(/暂无分析摘要/)).toBeInTheDocument()
   })
 
-  it('线索详情页可默认展开依据', () => {
-    render(<FocusStocks stocks={stocks} defaultOpen />)
-    expect(screen.getByRole('button', { name: /重点个股/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(screen.getByText('国产替代订单验证')).toBeInTheDocument()
+  it('股票数量按三个方向合计', () => {
+    expect(countFocusStocks(stocks)).toBe(3)
+    expect(countFocusStocks({ watch: [{ name: '甲', code: null }] })).toBe(1)
+    expect(countFocusStocks(undefined)).toBe(0)
   })
 })
