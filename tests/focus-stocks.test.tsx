@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/router', () => ({
@@ -116,6 +116,83 @@ describe('事件线索重点个股', () => {
     expect(screen.queryByText(/看涨/)).toBeNull()
     expect(screen.getAllByRole('list')).toHaveLength(1)
     expect(screen.getByText(/暂无分析摘要/)).toBeInTheDocument()
+  })
+
+  it('同一方向依据相同的个股合并为一行，依据只显示一次且各自保留加入自选', () => {
+    render(
+      <FocusStocks
+        stocks={{
+          bullish: [
+            { name: '甲公司', code: '000001.SZ', reasons: [{ text: '政策利好', stance: 'positive' }] },
+            { name: '乙公司', code: '000002.SZ', reasons: [{ text: '政策利好', stance: 'positive' }] },
+            { name: '丙公司', code: '000003.SZ', reasons: [{ text: '订单增长', stance: 'positive' }] },
+          ],
+        }}
+      />,
+    )
+
+    expect(screen.getByText('看涨 3')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getAllByText('政策利好')).toHaveLength(1)
+    expect(screen.getByText('订单增长')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '甲公司' })).toHaveAttribute('href', '/stock/000001.SZ')
+    expect(screen.getByRole('link', { name: '乙公司' })).toHaveAttribute('href', '/stock/000002.SZ')
+    expect(screen.getByRole('button', { name: '将甲公司添加为自选' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '将乙公司添加为自选' })).toBeInTheDocument()
+  })
+
+  it('待观察的多空依据仅顺序不同也视为相同，合并后仍逐个保留自选入口', () => {
+    render(
+      <FocusStocks
+        stocks={{
+          watch: [
+            {
+              name: '甲公司',
+              code: null,
+              reasons: [
+                { text: '订单增长', stance: 'positive' },
+                { text: '价格承压', stance: 'negative' },
+              ],
+            },
+            {
+              name: '乙公司',
+              code: null,
+              reasons: [
+                { text: '价格承压', stance: 'negative' },
+                { text: '订单增长', stance: 'positive' },
+              ],
+            },
+          ],
+        }}
+      />,
+    )
+
+    expect(screen.getByText('待观察 2')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getAllByText('订单增长')).toHaveLength(1)
+    expect(screen.getAllByText(/价格承压/)).toHaveLength(1)
+    expect(screen.getAllByText('偏多')).toHaveLength(1)
+    expect(screen.getAllByText('偏空')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '甲公司缺少股票代码，无法加入自选' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '乙公司缺少股票代码，无法加入自选' })).toBeDisabled()
+  })
+
+  it('同一方向没有依据的个股也合并为一行，兜底说明不重复', () => {
+    render(
+      <FocusStocks
+        stocks={{
+          bearish: [
+            { name: '甲公司', code: null },
+            { name: '乙公司', code: null },
+          ],
+        }}
+      />,
+    )
+
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getAllByText(/暂无分析摘要/)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '甲公司缺少股票代码，无法加入自选' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '乙公司缺少股票代码，无法加入自选' })).toBeDisabled()
   })
 
   it('股票数量按三个方向合计', () => {

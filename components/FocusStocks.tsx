@@ -132,13 +132,40 @@ function AddToWatchlist({ stock }: { stock: FocusStock }) {
   );
 }
 
-function FocusStockItem({ tone, stock }: { tone: Tone; stock: FocusStock }) {
-  const reasons = stock.reasons || [];
+type FocusStockGroup = {
+  key: string;
+  stocks: FocusStock[];
+  reasons: FocusStockReason[];
+};
+
+/** 同一方向内依据完全相同（顺序无关）的个股并成一行，避免同一句依据重复多遍。 */
+function groupStocksByReason(stocks: FocusStock[]): FocusStockGroup[] {
+  const groups = new Map<string, FocusStockGroup>();
+  for (const stock of stocks) {
+    const reasons = stock.reasons || [];
+    const key = reasons.length === 0
+      ? "no-reason"
+      : JSON.stringify(reasons.map((reason) => [reason.stance, reason.text.trim()]).sort());
+    const existing = groups.get(key);
+    if (existing) existing.stocks.push(stock);
+    else groups.set(key, { key, stocks: [stock], reasons });
+  }
+  return [...groups.values()];
+}
+
+function FocusStockRow({ tone, stocks }: { tone: Tone; stocks: FocusStock[] }) {
+  const reasons = stocks[0]?.reasons || [];
   return (
     <li className="text-xs leading-relaxed">
-      <div className="flex items-start gap-1.5">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+        {stocks.map((stock, index) => (
+          <span
+            key={`${stock.code || stock.name}-${index}`}
+            className="inline-flex items-center gap-1"
+          >
+            {index > 0 && (
+              <span className="text-muted-foreground" aria-hidden="true">、</span>
+            )}
             {stock.code ? (
               <Link
                 href={`/stock/${encodeURIComponent(stock.code)}`}
@@ -154,28 +181,28 @@ function FocusStockItem({ tone, stock }: { tone: Tone; stock: FocusStock }) {
                 {stock.code}
               </span>
             )}
-          </div>
-          <p className="mt-0.5 text-muted-foreground">
-            <span className="font-medium text-foreground/70">依据：</span>
-            {reasons.length > 0 ? (
-              reasons.map((reason, index) => (
-                <span key={`${reason.stance}-${index}`}>
-                  {index > 0 && "；"}
-                  {tone === "watch" && REASON_TONE[reason.stance] && (
-                    <span className={cn("mr-0.5", REASON_TONE[reason.stance].className)}>
-                      {REASON_TONE[reason.stance].label}
-                    </span>
-                  )}
-                  {reason.text}
-                </span>
-              ))
-            ) : (
-              <span>暂无分析摘要，依据成员新闻情绪加权判定。</span>
-            )}
-          </p>
-        </div>
-        <AddToWatchlist stock={stock} />
+            <AddToWatchlist stock={stock} />
+          </span>
+        ))}
       </div>
+      <p className="mt-0.5 text-muted-foreground">
+        <span className="font-medium text-foreground/70">依据：</span>
+        {reasons.length > 0 ? (
+          reasons.map((reason, index) => (
+            <span key={`${reason.stance}-${index}`}>
+              {index > 0 && "；"}
+              {tone === "watch" && REASON_TONE[reason.stance] && (
+                <span className={cn("mr-0.5", REASON_TONE[reason.stance].className)}>
+                  {REASON_TONE[reason.stance].label}
+                </span>
+              )}
+              {reason.text}
+            </span>
+          ))
+        ) : (
+          <span>暂无分析摘要，依据成员新闻情绪加权判定。</span>
+        )}
+      </p>
     </li>
   );
 }
@@ -189,7 +216,8 @@ export default function FocusStocks({
 }) {
   const groups = (["bullish", "bearish", "watch"] as const)
     .map((tone) => ({ tone, stocks: stocks?.[tone] || [] }))
-    .filter((group) => group.stocks.length > 0);
+    .filter((group) => group.stocks.length > 0)
+    .map((group) => ({ ...group, rows: groupStocksByReason(group.stocks) }));
   if (groups.length === 0) return null;
 
   return (
@@ -209,7 +237,7 @@ export default function FocusStocks({
         ))}
       </div>
       <div className="mt-2 space-y-2">
-        {groups.map(({ tone, stocks: groupStocks }) => (
+        {groups.map(({ tone, stocks: groupStocks, rows }) => (
           <section
             key={tone}
             className={cn("rounded-md border px-2.5 py-2", TONE[tone].groupClass)}
@@ -229,8 +257,8 @@ export default function FocusStocks({
               </span>
             </div>
             <ol className="mt-1.5 list-decimal space-y-2 pl-5 marker:text-muted-foreground">
-              {groupStocks.map((stock) => (
-                <FocusStockItem key={stock.code || stock.name} tone={tone} stock={stock} />
+              {rows.map((row) => (
+                <FocusStockRow key={row.key} tone={tone} stocks={row.stocks} />
               ))}
             </ol>
           </section>
