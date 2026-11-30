@@ -272,4 +272,29 @@ describe('两融数据源', () => {
   it('没有两融数据时返回 null，不伪造 0', async () => {
     await expect(repo.getLeverageView()).resolves.toBeNull()
   })
+
+  it('早晨抓取以上一开市日判定是否已披露：未到 T-1 不算完成', async () => {
+    const db = await dbModule.getDb()
+    const now = new Date().toISOString()
+    await db.execute({
+      sql: `INSERT INTO trading_calendar (trade_date, is_open, source_id, updated_at)
+            VALUES (?, 1, 'eastmoney', ?)`,
+      args: [AS_OF, now],
+    })
+    const today = '2026-11-30'
+
+    const fresh = await margin.ingestMarginIfPublished(today, {
+      fetchImpl: vi.fn(async () => response(apiPayload())) as unknown as FetchLike,
+    })
+    expect(fresh).toEqual({ updated: true, tradeDate: AS_OF, expected: AS_OF })
+
+    const stale = await margin.ingestMarginIfPublished(today, {
+      fetchImpl: vi.fn(async () => response(apiPayload([API_ROWS[0]]))) as unknown as FetchLike,
+    })
+    expect(stale).toEqual({
+      updated: false,
+      tradeDate: '2026-11-26',
+      expected: AS_OF,
+    })
+  })
 })

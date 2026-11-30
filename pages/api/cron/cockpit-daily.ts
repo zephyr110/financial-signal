@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { assertCronAuth } from '../../../lib/cronAuth'
 import { getDb } from '../../../lib/db'
 import { todayShanghai } from '../../../lib/cockpit/format'
+import { DAILY_CLOSE_MINUTES } from '../../../lib/cockpit/market-hours'
 import {
   drainTasks,
   enqueueTask,
@@ -15,13 +16,11 @@ import { ensureTradingCalendar, hasTushareToken } from '../../../lib/cockpit/sou
  * GET /api/cron/cockpit-daily
  *
  * 节流不靠调度频率：每 30 分钟被调用也只是查一次交易日历与报告表。
- * - 收盘后（上海 16:10 起）目标是当天，否则是最近一个开市日；
+ * - 收盘后（上海 15:35 起）目标是当天，否则是最近一个开市日；
  * - 目标日来自 trading_calendar，法定节假日与无 token 时直接跳过；
  * - 同一目标日已有已发布简报 → 跳过；任务成功过 → 跳过。
  * ?force=1 强制重跑，?tradeDate=YYYY-MM-DD 指定日期，?drain=1 同步执行（本地/测试）。
  */
-
-const CLOSE_MINUTES = 16 * 60 + 10
 
 function shanghaiClock(now = new Date()): { date: string; weekday: string; minutes: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -54,7 +53,7 @@ export function resolveCockpitDailyTarget(
   const { date, weekday, minutes } = shanghaiClock(now)
   if (openDates) {
     const eligible = [...openDates]
-      .filter((day) => day < date || (day === date && minutes >= CLOSE_MINUTES))
+      .filter((day) => day < date || (day === date && minutes >= DAILY_CLOSE_MINUTES))
       .sort()
     if (eligible.length === 0) return null
     const tradeDate = eligible[eligible.length - 1]
@@ -62,7 +61,7 @@ export function resolveCockpitDailyTarget(
   }
   // 无日历时保留旧的周末启发式，供纯函数调用/测试使用。
   const weekdaySession = weekday !== 'Sat' && weekday !== 'Sun'
-  if (weekdaySession && minutes >= CLOSE_MINUTES) return { tradeDate: date, afterClose: true }
+  if (weekdaySession && minutes >= DAILY_CLOSE_MINUTES) return { tradeDate: date, afterClose: true }
   return { tradeDate: previousWeekday(date), afterClose: false }
 }
 

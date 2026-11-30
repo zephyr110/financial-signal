@@ -70,10 +70,10 @@ describe('market hours', () => {
     expect(night.overseasIntervalMs).toBe(15 * 60_000)
   })
 
-  it('工作日 16:10 后才触发收盘链路', () => {
-    expect(shouldQueueDailyClose(new Date('2026-11-16T08:09:00Z'))).toBe(false)
-    expect(shouldQueueDailyClose(new Date('2026-11-16T08:10:00Z'))).toBe(true)
-    expect(shouldQueueDailyClose(new Date('2026-11-15T08:10:00Z'))).toBe(false)
+  it('工作日 15:35 后就触发收盘链路', () => {
+    expect(shouldQueueDailyClose(new Date('2026-11-16T07:34:00Z'))).toBe(false)
+    expect(shouldQueueDailyClose(new Date('2026-11-16T07:35:00Z'))).toBe(true)
+    expect(shouldQueueDailyClose(new Date('2026-11-15T07:35:00Z'))).toBe(false)
   })
 
   it('模拟盘节奏按上海时间逐段到期，周末只排周复盘', () => {

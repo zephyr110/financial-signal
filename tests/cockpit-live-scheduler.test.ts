@@ -4,7 +4,7 @@ import type { PaperDueStep } from '../lib/cockpit/market-hours'
 
 /**
  * 调度器只做节流与触发：注入时钟和副作用，验证盘中每分钟、
- * 午休停抓、收盘后 5 分钟、16:10 每日只入队一次，失败 5 分钟后重试。
+ * 午休停抓、收盘后 5 分钟、15:35 每日只入队一次，失败 5 分钟后重试。
  */
 
 function build(start: string, tradingDay = true) {
@@ -12,6 +12,7 @@ function build(start: string, tradingDay = true) {
   const isTradingDay = vi.fn(async (_date: string) => tradingDay)
   const refreshQuotes = vi.fn(async () => ({ written: 1 }))
   const refreshOverseas = vi.fn(async () => ({ written: 1 }))
+  const refreshMargin = vi.fn(async (today: string) => ({ updated: true, tradeDate: today }))
   const queueClose = vi.fn(async () => undefined)
   const closeTasksFailed = vi.fn(async (_tradeDate: string) => false)
   const queuePaper = vi.fn(async (_steps: PaperDueStep[], _at: Date) => undefined)
@@ -22,13 +23,14 @@ function build(start: string, tradingDay = true) {
     isTradingDay,
     refreshQuotes,
     refreshOverseas,
+    refreshMargin,
     queueClose,
     closeTasksFailed,
     queuePaper,
     queueNews,
     log: () => {},
   })
-  return { clock, isTradingDay, refreshQuotes, refreshOverseas, queueClose, closeTasksFailed, queuePaper, queueNews, scheduler }
+  return { clock, isTradingDay, refreshQuotes, refreshOverseas, refreshMargin, queueClose, closeTasksFailed, queuePaper, queueNews, scheduler }
 }
 
 describe('交易时段调度器', () => {
@@ -151,8 +153,60 @@ describe('交易时段调度器', () => {
     expect(refreshQuotes).toHaveBeenCalledTimes(1)
   })
 
-  it('16:10 每个交易日只入队一次，次日重新入队', async () => {
-    const { clock, queueClose, scheduler } = build('2026-11-16T08:10:00Z')
+  it('交易日 08:40–09:30 抓两融，更新成功后当天不再重复', async () => {
+    const { clock, refreshMargin, scheduler } = build('2026-11-16T00:39:00Z')
+    await scheduler.tick()
+    expect(refreshMargin).not.toHaveBeenCalled()
+
+    clock.now = new Date('2026-11-16T00:40:00Z')
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(1)
+    expect(refreshMargin).toHaveBeenCalledWith('2026-11-16')
+
+    clock.now = new Date('2026-11-16T00:41:00Z')
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(1)
+
+    clock.now = new Date('2026-11-17T00:40:00Z')
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(2)
+    expect(refreshMargin).toHaveBeenLastCalledWith('2026-11-17')
+  })
+
+  it('两融未更新时每 5 分钟重试，更新后当天停止', async () => {
+    const { clock, refreshMargin, scheduler } = build('2026-11-16T00:40:00Z')
+    refreshMargin
+      .mockResolvedValueOnce({ updated: false, tradeDate: '2026-11-13' })
+      .mockResolvedValueOnce({ updated: true, tradeDate: '2026-11-16' })
+
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(1)
+
+    clock.now = new Date('2026-11-16T00:44:59Z')
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(1)
+
+    clock.now = new Date('2026-11-16T00:45:00Z')
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(2)
+
+    clock.now = new Date('2026-11-16T01:00:00Z')
+    await scheduler.tick()
+    expect(refreshMargin).toHaveBeenCalledTimes(2)
+  })
+
+  it('休市日与 09:30 后都不抓两融', async () => {
+    const holiday = build('2026-11-16T00:45:00Z', false)
+    await holiday.scheduler.tick()
+    expect(holiday.refreshMargin).not.toHaveBeenCalled()
+
+    const late = build('2026-11-16T01:30:00Z')
+    await late.scheduler.tick()
+    expect(late.refreshMargin).not.toHaveBeenCalled()
+  })
+
+  it('15:35 每个交易日只入队一次，次日重新入队', async () => {
+    const { clock, queueClose, scheduler } = build('2026-11-16T07:35:00Z')
     await scheduler.tick()
     expect(queueClose).toHaveBeenCalledTimes(1)
     expect(queueClose).toHaveBeenCalledWith('2026-11-16')
@@ -161,7 +215,7 @@ describe('交易时段调度器', () => {
     await scheduler.tick()
     expect(queueClose).toHaveBeenCalledTimes(1)
 
-    clock.now = new Date('2026-11-17T08:11:00Z')
+    clock.now = new Date('2026-11-17T07:36:00Z')
     await scheduler.tick()
     expect(queueClose).toHaveBeenCalledTimes(2)
     expect(queueClose).toHaveBeenLastCalledWith('2026-11-17')

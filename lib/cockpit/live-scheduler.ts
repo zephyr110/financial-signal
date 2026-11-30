@@ -10,18 +10,24 @@ import {
   shouldQueueDailyClose,
   type PaperDueStep,
 } from './market-hours'
+import { ingestMarginIfPublished } from './sources/margin'
 import { refreshLiveQuotes } from './sources/live-quotes'
 import { enqueueTask, scheduleTaskDrain } from './tasks'
 
 /**
  * 进程内调度器：随 Next 服务启动，30 秒一次 tick。
- * 盘中抓 A 股快照，美股时段刷新外盘；16:10 排队收盘、简报、板块行情与驾驶舱分析；
- * 本地 SQLite 下每 30 分钟跑新闻抓取/分析。桌面端由 Electron 调度器负责后者，避免重复。
+ * 白天抓 A 股快照，美股时段刷新外盘；08:40 起抓前一交易日两融；
+ * 15:35 排队收盘、简报、板块行情与驾驶舱分析；本地 SQLite 下每 30 分钟跑新闻抓取/分析。
+ * 桌面端由 Electron 调度器负责新闻，避免重复。
  */
 
 const TICK_MS = 30_000
 const START_DELAY_MS = 5_000
 const DAILY_RETRY_MS = 5 * 60_000
+/** 交易所 T-1 两融在下一交易日开市前公布；08:40 起试抓，未更新每 5 分钟重试到 09:30。 */
+const MARGIN_START_MINUTES = 8 * 60 + 40
+const MARGIN_END_MINUTES = 9 * 60 + 30
+const MARGIN_RETRY_MS = 5 * 60_000
 const NEWS_INTERVAL_MS = 30 * 60_000
 const NEWS_BUCKET_MS = 30 * 60_000
 const SINGLETON_KEY = '__cockpitLiveScheduler'
@@ -60,7 +66,7 @@ async function localDbReady(): Promise<boolean> {
 
 /**
  * 收盘任务用带日期的自定义幂等键：白天手动跑过 market_ingest 也不会让
- * 16:10 这次被判为重复；节假日则由任务自身回落到最近交易日。
+ * 15:35 这次被判为重复；节假日则由任务自身回落到最近交易日。
  */
 async function queueCloseAnalysis(tradeDate: string): Promise<void> {
   const ingest = await enqueueTask({
@@ -166,6 +172,7 @@ export interface LiveSchedulerDeps {
   isTradingDay?: (date: string) => Promise<boolean>
   refreshQuotes?: () => Promise<unknown>
   refreshOverseas?: () => Promise<unknown>
+  refreshMargin?: (today: string) => Promise<{ updated: boolean; tradeDate: string }>
   queueClose?: (tradeDate: string) => Promise<unknown>
   closeTasksFailed?: (tradeDate: string) => Promise<boolean>
   queuePaper?: (steps: PaperDueStep[], at: Date) => Promise<unknown>
@@ -194,6 +201,7 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
     if (result.written === 0) throw new Error(result.warnings.join('；') || '外盘行情为空')
     return result
   })
+  const refreshMargin = overrides.refreshMargin || ((today: string) => ingestMarginIfPublished(today))
   const pipelineAutomation = overrides.pipelineAutomation ?? process.env.DESKTOP_MODE !== '1'
   const queueClose = overrides.queueClose
     || (pipelineAutomation ? queueDailyCloseAnalysis : queueCloseAnalysis)
@@ -208,6 +216,8 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
   let lastQuoteAt = 0
   let lastOverseasAt = 0
   let lastNewsAt = 0
+  let lastMarginAt = 0
+  let marginDoneDate = ''
   let dailyDoneDate = ''
   let dailyAttemptAt = 0
   let calendarDate = ''
@@ -216,7 +226,7 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
   let timer: ReturnType<typeof setInterval> | null = null
   let kick: ReturnType<typeof setTimeout> | null = null
 
-  function report(kind: 'quote' | 'overseas' | 'daily' | 'paper' | 'news' | 'calendar' | 'tick', err: unknown) {
+  function report(kind: 'quote' | 'overseas' | 'margin' | 'daily' | 'paper' | 'news' | 'calendar' | 'tick', err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
     if (lastErrors[kind] === message) return
     lastErrors[kind] = message
@@ -224,7 +234,9 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
       ? 'A 股快照失败'
       : kind === 'overseas'
         ? '外盘快照失败'
-        : kind === 'daily'
+        : kind === 'margin'
+          ? '两融数据更新失败'
+          : kind === 'daily'
           ? '收盘分析入队失败'
           : kind === 'paper'
             ? '模拟盘任务入队失败'
@@ -258,8 +270,9 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
       const at = now()
       const stamp = at.getTime()
       const plan = livePlan(at)
+      const clock = shanghaiClock(at)
       // 节假日与调休补班日不跑行情、收盘与模拟盘；外盘仍按自身时段刷新。
-      const tradingDay = await tradingDayOf(shanghaiClock(at).date)
+      const tradingDay = await tradingDayOf(clock.date)
 
       // 新闻是 7×24 的；本地 Web 用 30 分钟幂等桶，避免重启/多进程重复调用 LLM。
       if (pipelineAutomation && stamp - lastNewsAt >= NEWS_INTERVAL_MS) {
@@ -289,6 +302,29 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
           delete lastErrors.overseas
         } catch (err) {
           report('overseas', err)
+        }
+      }
+
+      // 两融是 T-1：只在开市前抓，未到披露时点就 5 分钟后再试，09:30 后交给收盘任务兜底。
+      if (
+        tradingDay
+        && clock.minutes >= MARGIN_START_MINUTES
+        && clock.minutes < MARGIN_END_MINUTES
+        && marginDoneDate !== clock.date
+        && stamp - lastMarginAt >= MARGIN_RETRY_MS
+      ) {
+        lastMarginAt = stamp
+        try {
+          const result = await refreshMargin(clock.date)
+          if (result.updated) {
+            marginDoneDate = clock.date
+            delete lastErrors.margin
+            log(`两融数据已更新至 ${result.tradeDate}`)
+          } else {
+            report('margin', new Error(`两融数据尚未更新（最新 ${result.tradeDate}）`))
+          }
+        } catch (err) {
+          report('margin', err)
         }
       }
 

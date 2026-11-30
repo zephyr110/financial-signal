@@ -65,8 +65,11 @@ const AFTERNOON_OPEN = 13 * 60
 const CLOSE = 15 * 60
 const POSTCLOSE_END = 15 * 60 + 30
 
-/** 收盘链路（行情入库 → 驾驶舱分析）的触发时间。 */
-const DAILY_CLOSE = 16 * 60 + 10
+/**
+ * 收盘链路（行情入库 → 驾驶舱分析）的触发时间。
+ * 免费源在 15:30 后已有完整收盘快照，15:35 起就能出简报；Tushare 的 16:00 守卫仍独立保留。
+ */
+export const DAILY_CLOSE_MINUTES = 15 * 60 + 35
 
 export function aSharePhase(now = new Date()): ASharePhase {
   const { weekday, minutes } = shanghaiClock(now)
@@ -121,7 +124,7 @@ export function livePlan(now = new Date()): LivePlan {
 
 export function shouldQueueDailyClose(now = new Date()): boolean {
   const { weekday, minutes } = shanghaiClock(now)
-  return weekday >= 1 && weekday <= 5 && minutes >= DAILY_CLOSE
+  return weekday >= 1 && weekday <= 5 && minutes >= DAILY_CLOSE_MINUTES
 }
 
 /**

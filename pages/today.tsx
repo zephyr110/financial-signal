@@ -13,7 +13,7 @@ import { getRealtimeQuote } from '@/lib/desk/repo'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { EvidenceSpine } from '@/components/cockpit/evidence-spine'
-import { MarketPulse, MarketSnapshot } from '@/components/cockpit/market-pulse'
+import { MarketSnapshot, IndexTrendTable } from '@/components/cockpit/market-pulse'
 import { DocumentList } from '@/components/cockpit/document-list'
 import { TodayTabs } from '@/components/TodayTabs'
 import { TodayAutoRefresh } from '@/components/cockpit/today-auto-refresh'
@@ -42,14 +42,17 @@ interface TodayProps {
 export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [payload, sourceHealth, latestMarketDate, liveQuote, leverage] = await Promise.all([
+    const [payload, sourceHealth, latestMarketDate, leverage] = await Promise.all([
       getTodayPayload(),
       getSourceHealth(),
       getLatestMarketDate(),
-      getRealtimeQuote('000001.SH').catch(() => null),
       getLeverageView().catch(() => null),
     ])
     const today = todayShanghai()
+    // 当日简报以收盘快照为准；盘中快照只在简报尚未更新到当天时出现，避免同一指数出现两次。
+    const liveQuote = payload?.tradeDate === today
+      ? null
+      : await getRealtimeQuote('000001.SH').catch(() => null)
     const marketOpen = payload && payload.tradeDate !== today
       ? await isChinaMarketOpen(today, { allowNetwork: false }).catch(() => null)
       : null
@@ -121,7 +124,7 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
   } else if (briefState === 'pending-close') {
     notice = {
       title: '今日简报尚未生成',
-      detail: `今日收盘行情尚未入库，约 16:15 完成后可生成。下方仍是 ${reportDateCn} 的简报。`,
+      detail: `今日收盘行情尚未入库，约 15:45 完成后可生成。下方仍是 ${reportDateCn} 的简报。`,
       action: false,
     }
   } else if (briefState === 'unknown') {
@@ -166,7 +169,9 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
             )}
           </aside>
         )}
-        <LiveIndexCard initialQuote={liveQuote} />
+        {(briefState === 'pending-close' || briefState === 'pending-generate') && (
+          <LiveIndexCard initialQuote={liveQuote} />
+        )}
         <LeverageStrip view={leverage} />
         <article className="ck-card ck-hero-card" aria-labelledby="brief-claim">
           <div className="ck-hero-top">
@@ -217,8 +222,6 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
             <p className="ck-confidence-note">四项由服务端按固定规则计算；缺数据、过期或来源冲突会压低分数，不由生成内容自评。</p>
           </Disclosure>
 
-          <MarketPulse indices={indices} breadth={breadth} turnover={turnover} embedded />
-
           <div className="ck-hero-foot">
             <div className="ck-hero-actions">
               <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/research">核对论点</Link>
@@ -226,6 +229,17 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
             </div>
           </div>
         </article>
+
+        {indices.some((index) => index.sparkline.length > 1) && (
+          <section className="ck-section" aria-labelledby="index-trend-title">
+            <SectionHeader
+              id="index-trend-title"
+              title="指数走势"
+              detail="近 5 个交易日收盘，T-0 为最新；与上方收盘快照同源，可横向滚动。"
+            />
+            <IndexTrendTable indices={indices} />
+          </section>
+        )}
 
         <section className="ck-section" aria-labelledby="impact-title">
           <SectionHeader

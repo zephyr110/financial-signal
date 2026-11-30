@@ -70,16 +70,16 @@ describe('每日收盘 cron', () => {
     resolveTarget = route.resolveCockpitDailyTarget
   })
 
-  it('收盘前目标为上一工作日，16:10 起切到当天，周末顺延到周五', () => {
+  it('收盘前目标为上一工作日，15:35 起切到当天，周末顺延到周五', () => {
     expect(resolveTarget(new Date('2026-10-22T07:00:00Z'))).toEqual({
       tradeDate: '2026-10-21',
       afterClose: false,
     })
-    expect(resolveTarget(new Date('2026-10-22T08:09:00Z'))).toEqual({
+    expect(resolveTarget(new Date('2026-10-22T07:34:00Z'))).toEqual({
       tradeDate: '2026-10-21',
       afterClose: false,
     })
-    expect(resolveTarget(new Date('2026-10-22T08:10:00Z'))).toEqual({
+    expect(resolveTarget(new Date('2026-10-22T07:35:00Z'))).toEqual({
       tradeDate: '2026-10-22',
       afterClose: true,
     })
@@ -99,7 +99,7 @@ describe('每日收盘 cron', () => {
       tradeDate: '2026-09-30',
       afterClose: false,
     })
-    expect(resolveTarget(new Date('2026-10-09T08:10:00Z'), openDates)).toEqual({
+    expect(resolveTarget(new Date('2026-10-09T07:35:00Z'), openDates)).toEqual({
       tradeDate: '2026-10-09',
       afterClose: true,
     })

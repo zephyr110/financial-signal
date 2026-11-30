@@ -379,6 +379,26 @@ describe('免费行情源兜底链', () => {
     expect(source.rows[0]?.last_error).toBeNull()
   })
 
+  it('15:35 前不把当天当作已稳定的收盘日', async () => {
+    free.setFreeSourceClockForTests(new Date('2026-10-23T07:34:00Z'))
+    await expect(free.ingestFreeMarket({
+      tradeDate: TRADE_DATE,
+      openDates: OPEN_DATES,
+      fetchImpl: makeFetch(),
+    })).rejects.toThrow('15:35 后才稳定')
+  })
+
+  it('15:35 起接受当天收盘数据', async () => {
+    free.setFreeSourceClockForTests(new Date('2026-10-23T07:35:00Z'))
+    const result = await free.ingestFreeMarket({
+      tradeDate: TRADE_DATE,
+      openDates: OPEN_DATES,
+      fetchImpl: makeFetch(),
+    })
+    expect(result.tradeDate).toBe(TRADE_DATE)
+    expect(result.breadth).not.toBeNull()
+  })
+
   it('单只补库只写该标的日线，已有 T1 日线不被覆盖', async () => {
     const db = await dbModule.getDb()
     const now = new Date().toISOString()

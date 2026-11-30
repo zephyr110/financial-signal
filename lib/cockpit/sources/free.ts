@@ -1,4 +1,5 @@
 import { getDb } from '../../db'
+import { DAILY_CLOSE_MINUTES } from '../market-hours'
 import { researchCodes } from '../universe'
 import { fetchWithTimeout, type FetchLike } from './http'
 import {
@@ -229,12 +230,15 @@ function daySpan(start: string, end: string): number {
   ))
 }
 
-function shanghaiHour(date: Date = nowDate()): number {
-  return Number(new Intl.DateTimeFormat('en-GB', {
+function shanghaiMinutes(date: Date = nowDate()): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Shanghai',
     hour: '2-digit',
+    minute: '2-digit',
     hourCycle: 'h23',
-  }).format(date))
+  }).formatToParts(date)
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value || 0)
+  return get('hour') * 60 + get('minute')
 }
 
 function suffixOf(six: string): 'SH' | 'SZ' | 'BJ' | null {
@@ -446,11 +450,12 @@ async function fetchBarsWithFallback(
 function chooseTradeDate(openDates: string[], explicit?: string): string {
   const now = nowDate()
   const today = todayOf(now)
-  const closed = shanghaiHour(now) >= 16
+  // 免费源的收盘快照与日线在收盘后很快补齐；与收盘链路同一时点，避免两处时间各自漂移。
+  const closed = shanghaiMinutes(now) >= DAILY_CLOSE_MINUTES
   if (explicit) {
     if (!openDates.includes(explicit)) throw new Error(`${explicit} 不是交易日`)
     if (explicit === today && !closed) {
-      throw new Error(`${explicit} 收盘数据 16:00 后才稳定，请稍后再试`)
+      throw new Error(`${explicit} 收盘数据 15:35 后才稳定，请稍后再试`)
     }
     return explicit
   }

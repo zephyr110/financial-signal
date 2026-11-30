@@ -37,7 +37,7 @@ export function resolveDailyBriefDate(input: {
     return {
       ok: false,
       reason: 'TODAY_PENDING',
-      message: `${input.today} 的收盘行情尚未入库，收盘后（约 16:15）再生成今日简报；当前最新为 ${input.latestMarketDate} 的简报`,
+      message: `${input.today} 的收盘行情尚未入库，收盘后（约 15:45）再生成今日简报；当前最新为 ${input.latestMarketDate} 的简报`,
     }
   }
   return { ok: true, tradeDate: input.latestMarketDate }

@@ -160,7 +160,7 @@ beforeAll(async () => {
   await seedDay(db, D1, 100, 100)
   await seedDay(db, D2, 101, 101)
 
-  // 16:10 收盘后先落当日净值，16:20 结算才有单笔风险上限的基数
+  // 收盘后先落当日净值，16:20 结算才有单笔风险上限的基数
   for (const accountId of [userId, shadowId]) {
     await repo.recordPaperNav({
       accountId,

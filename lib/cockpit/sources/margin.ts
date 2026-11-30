@@ -133,6 +133,36 @@ async function saveRows(rows: MarginRow[], fetchedAt: string): Promise<void> {
   }
 }
 
+async function previousOpenDate(today: string): Promise<string | null> {
+  const db = await getDb()
+  const res = await db.execute({
+    sql: `SELECT MAX(trade_date) AS d FROM trading_calendar WHERE is_open = 1 AND trade_date < ?`,
+    args: [today],
+  })
+  return res.rows[0]?.d ? String(res.rows[0].d) : null
+}
+
+/**
+ * 交易所只在下一交易日开市前公布前一交易日汇总。早上抓取时以“上一开市日是否已入库”
+ * 判定是否真的更新；未更新交给调度器重试，不能把旧一日的行当成今晨已完成。
+ */
+export async function ingestMarginIfPublished(
+  today: string,
+  options: { fetchImpl?: FetchLike } = {},
+): Promise<{
+  updated: boolean
+  tradeDate: string
+  expected: string | null
+}> {
+  const expected = await previousOpenDate(today).catch(() => null)
+  const result = await ingestMargin({ fetchImpl: options.fetchImpl })
+  return {
+    updated: expected == null || result.tradeDate >= expected,
+    tradeDate: result.tradeDate,
+    expected,
+  }
+}
+
 export async function ingestMargin(options: {
   fetchImpl?: FetchLike
   historyRows?: number
