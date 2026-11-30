@@ -90,6 +90,29 @@ describe('desk deterministic engine', () => {
     expect(status.isDemo).toBe(true)
   })
 
+  it('驾驶舱未处理预警全量展示，计数一致，可一键全部已读', async () => {
+    const db = await dbModule.getDb()
+    const triggeredAt = new Date().toISOString()
+    for (let i = 0; i < 8; i += 1) {
+      await db.execute({
+        sql: `INSERT INTO alerts
+                (id, trade_date, dedupe_key, severity, category, title, summary, why_now, evidence_json, status, triggered_at, is_demo)
+              VALUES (?, ?, ?, 'watch', 'test', ?, '摘要', '原因', '[]', 'open', ?, 1)`,
+        args: [`test-alert-${i}`, demo.DEMO_TRADE_DATE, `test-dedupe-${i}`, `测试预警 ${i}`, triggeredAt],
+      })
+    }
+    const before = await repo.getDeskStatus()
+    expect(before.openAlerts).toBeGreaterThan(6)
+
+    // 正文和角标计数必须同时覆盖全部未处理预警，不能只取前 6 条
+    const snapshot = await repo.getDeskSnapshot()
+    expect(snapshot.alerts).toHaveLength(before.openAlerts)
+
+    expect(await repo.acknowledgeAllOpenAlerts()).toBe(before.openAlerts)
+    expect((await repo.getDeskStatus()).openAlerts).toBe(0)
+    expect((await repo.getDeskSnapshot()).alerts).toEqual([])
+  })
+
   afterAll(async () => {
     const db = await dbModule.getDb()
     await db.close?.()

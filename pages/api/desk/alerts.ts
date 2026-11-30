@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { buildMeta, ensureMethod, ensureSameOrigin, queryInt, queryString, sendData, sendError } from '../../../lib/cockpit/api'
-import { acknowledgeAlert, listAlerts } from '../../../lib/desk/repo'
+import { acknowledgeAlert, acknowledgeAllOpenAlerts, listAlerts } from '../../../lib/desk/repo'
 import { sanitizeErrorMessage } from '../../../lib/safe-json'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -19,6 +19,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return sendError(req, res, 403, 'CROSS_ORIGIN', '拒绝跨站请求')
     }
     const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {}
+    if (body.all === true) {
+      sendData(res, { acknowledged: await acknowledgeAllOpenAlerts() }, await buildMeta())
+      return
+    }
     if (typeof body.id !== 'string' || !body.id) {
       return sendError(req, res, 400, 'MISSING_ID', '缺少预警 id')
     }

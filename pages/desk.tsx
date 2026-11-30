@@ -152,6 +152,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [busyAlert, setBusyAlert] = useState('')
+  const [busyAllAlerts, setBusyAllAlerts] = useState(false)
   const [judgmentTarget, setJudgmentTarget] = useState<JudgmentView | null>(null)
   const [investigationTarget, setInvestigationTarget] = useState<InvestigationTarget | null>(null)
   const refreshTimer = useRef<number | null>(null)
@@ -263,6 +264,23 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
       setError((err as Error).message)
     } finally {
       setBusyAlert('')
+    }
+  }
+
+  const acknowledgeAll = async () => {
+    setBusyAllAlerts(true)
+    setError('')
+    try {
+      const { acknowledged } = await deskApi<{ acknowledged: number }>('/api/desk/alerts', {
+        method: 'POST',
+        body: JSON.stringify({ all: true }),
+      })
+      setSnapshot((prev) => ({ ...prev, alerts: [] }))
+      setStatus((prev) => ({ ...prev, openAlerts: Math.max(0, prev.openAlerts - acknowledged) }))
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusyAllAlerts(false)
     }
   }
 
@@ -406,6 +424,17 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                 title="风险预警"
                 meta={`${status.openAlerts} 条未处理`}
                 className="xl:h-full"
+                action={snapshot.alerts.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={busyAllAlerts}
+                    onClick={() => void acknowledgeAll()}
+                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                  >
+                    {busyAllAlerts && <Loader2 className="size-3 animate-spin" />}
+                    全部已读
+                  </button>
+                ) : null}
               >
                 {snapshot.alerts.length
                   ? snapshot.alerts.map((alert) => (

@@ -197,12 +197,10 @@ export async function getDeskSnapshot(tradeDate?: string): Promise<DeskSnapshot>
       args: [date],
     }),
     db.execute({
-      // 快照只展示未处理预警；驾驶舱（未指定日期）连历史未处理一起列出，
-      // 否则面板正文只显示当日、计数 status.openAlerts 却是全量，两边长期对不上。
+      // 正文与 status.openAlerts 必须同源；面板自己滚动，这里不能再截断。
       sql: `SELECT * FROM alerts WHERE status = 'open'${tradeDate ? ' AND trade_date = ?' : ''}
             ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'important' THEN 1 WHEN 'watch' THEN 2 ELSE 3 END,
-                     triggered_at DESC
-            LIMIT 6`,
+                     triggered_at DESC`,
       args: tradeDate ? [tradeDate] : [],
     }),
     personalIndustrySets(),
@@ -402,6 +400,17 @@ export async function acknowledgeAlert(id: string, status: 'acknowledged' | 'exp
   })
   const res = await db.execute({ sql: 'SELECT * FROM alerts WHERE id = ?', args: [id] })
   return res.rows[0] ? alertFromRow(res.rows[0] as unknown as Row) : null
+}
+
+/** 一键已读；返回实际处理条数，避免前端把已读状态算错。 */
+export async function acknowledgeAllOpenAlerts(): Promise<number> {
+  const db = await getDb()
+  const res = await db.execute({
+    sql: `UPDATE alerts SET status = 'acknowledged', acknowledged_at = ?
+          WHERE status = 'open'`,
+    args: [new Date().toISOString()],
+  })
+  return Number(res.rowsAffected) || 0
 }
 
 export async function getAlert(id: string): Promise<AlertView | null> {
