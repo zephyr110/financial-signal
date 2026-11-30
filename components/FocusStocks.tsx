@@ -1,8 +1,10 @@
+import { useState } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Check, Loader2, Plus, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/hint";
+import { http } from "@/lib/http/client";
 
 export interface FocusStockReason {
   text: string;
@@ -53,7 +55,9 @@ export function countFocusStocks(stocks?: FocusStocksData): number {
   return (stocks?.bullish?.length || 0) + (stocks?.bearish?.length || 0) + (stocks?.watch?.length || 0);
 }
 
-function AddToPortfolio({ stock }: { stock: FocusStock }) {
+function AddToWatchlist({ stock }: { stock: FocusStock }) {
+  const [state, setState] = useState<"idle" | "busy" | "added" | "error">("idle");
+
   if (!stock.code) {
     return (
       <Button
@@ -61,22 +65,69 @@ function AddToPortfolio({ stock }: { stock: FocusStock }) {
         size="icon-sm"
         className="shrink-0 text-muted-foreground opacity-50"
         disabled
-        title="缺少股票代码，无法录入持仓"
-        aria-label={`${stock.name}缺少股票代码，无法录入持仓`}
+        title="缺少股票代码，无法加入自选"
+        aria-label={`${stock.name}缺少股票代码，无法加入自选`}
       >
         <Plus aria-hidden="true" />
       </Button>
     );
   }
+
+  async function add() {
+    if (state === "busy" || state === "added") return;
+    setState("busy");
+    try {
+      await http.post(
+        "/api/cockpit/watchlist",
+        { code: stock.code },
+        { fallbackMessage: "加入自选失败。" },
+      );
+      setState("added");
+    } catch {
+      setState("error");
+    }
+  }
+
+  const hint = state === "added"
+    ? "已在自选中"
+    : state === "error"
+      ? "加入失败，点击重试"
+      : state === "busy"
+        ? "正在加入…"
+        : "添加为自选";
+  const label = state === "added"
+    ? `${stock.name}已在自选中`
+    : state === "error"
+      ? `${stock.name}加入自选失败，点击重试`
+      : state === "busy"
+        ? `正在将${stock.name}加入自选`
+        : `将${stock.name}添加为自选`;
+
   return (
-    <Hint content="录入持仓">
-      <Link
-        href={`/portfolio?add=${encodeURIComponent(stock.code)}`}
-        className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "shrink-0")}
-        aria-label={`将${stock.name}录入持仓`}
+    <Hint content={hint}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        className={cn(
+          "shrink-0",
+          state === "added" && "text-emerald-600 dark:text-emerald-400",
+          state === "error" && "text-destructive",
+        )}
+        disabled={state === "busy" || state === "added"}
+        aria-label={label}
+        onClick={() => void add()}
       >
-        <Plus aria-hidden="true" />
-      </Link>
+        {state === "added" ? (
+          <Check aria-hidden="true" />
+        ) : state === "error" ? (
+          <RotateCw aria-hidden="true" />
+        ) : state === "busy" ? (
+          <Loader2 className="animate-spin" aria-hidden="true" />
+        ) : (
+          <Plus aria-hidden="true" />
+        )}
+      </Button>
     </Hint>
   );
 }
@@ -123,7 +174,7 @@ function FocusStockItem({ tone, stock }: { tone: Tone; stock: FocusStock }) {
             )}
           </p>
         </div>
-        <AddToPortfolio stock={stock} />
+        <AddToWatchlist stock={stock} />
       </div>
     </li>
   );

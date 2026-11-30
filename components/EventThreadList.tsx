@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ListChecks, AlertCircle, Zap, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -26,16 +26,28 @@ const confidenceIcons = {
   medium: { icon: AlertCircle, color: "text-muted-foreground" },
 };
 
-export default function EventThreadList({ threads }) {
+export default function EventThreadList({
+  threads,
+  focusThreadId,
+}: {
+  threads?: any[];
+  focusThreadId?: string | string[];
+}) {
+  const focusId = Array.isArray(focusThreadId) ? focusThreadId[0] : focusThreadId;
   return (
     <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
       {!threads || threads.length === 0 ? (
         <EmptyData message="暂无事件线索，数据分析完成后自动生成" className="min-h-40" />
       ) : (
-        <div className="max-h-80 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
+        <div className="max-h-80 overflow-y-auto overscroll-contain p-1.5 pr-3 [scrollbar-gutter:stable]">
+          {/* 内边距给卡片 ring 留出绘制空间，也避免滚动条压住卡片右边 */}
           <div className="space-y-3">
             {threads.map((thread) => (
-              <EventThreadCard key={thread.id} thread={thread} />
+              <EventThreadCard
+                key={thread.id}
+                thread={thread}
+                focus={focusId != null && String(thread.id) === String(focusId)}
+              />
             ))}
           </div>
         </div>
@@ -44,16 +56,45 @@ export default function EventThreadList({ threads }) {
   );
 }
 
-function EventThreadCard({ thread }) {
+function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [located, setLocated] = useState(focus);
+  const cardRef = useRef<HTMLDivElement>(null);
   const ConfidenceIcon = confidenceIcons[thread.confidence]?.icon || AlertCircle;
   const hasWatchPoints = (thread.watch_points?.length || 0) > 0;
   const hasFollowUp = hasWatchPoints || countFocusStocks(thread.focus_stocks) > 0;
 
+  // 从线索详情返回时展开并滚到目标卡；高亮只留一会儿，避免长期干扰阅读。
+  useEffect(() => {
+    if (!focus) return;
+    setOpen(true);
+    setLocated(true);
+    const scrollTimer = window.setTimeout(() => {
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      cardRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    }, 80);
+    const highlightTimer = window.setTimeout(() => setLocated(false), 2600);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+    };
+  }, [focus]);
+
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div
+      ref={cardRef}
+      data-located={located ? "true" : undefined}
+      className={cn(
+        "border rounded-lg overflow-hidden transition-shadow duration-500",
+        located && "border-primary/60 ring-2 ring-primary/30",
+      )}
+    >
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="w-full flex items-center gap-3 p-3 text-left hover:bg-accent/50 transition-colors"
       >

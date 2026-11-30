@@ -281,16 +281,8 @@ export async function getDeskStatus(): Promise<DeskStatus> {
   }
 }
 
-export async function getRealtimeQuotes(limit = 12): Promise<RealtimeQuoteView[]> {
-  const db = await getDb()
-  const res = await db.execute({
-    sql: `SELECT * FROM (
-            SELECT *, ROW_NUMBER() OVER (PARTITION BY code ORDER BY trade_time DESC) AS rn
-            FROM realtime_quotes
-          ) WHERE rn = 1 ORDER BY code LIMIT ?`,
-    args: [Math.max(1, Math.min(50, Math.floor(limit)))],
-  })
-  return (res.rows as unknown as Row[]).map((row) => ({
+function mapRealtimeQuote(row: Row): RealtimeQuoteView {
+  return {
     code: str(row.code),
     name: str(row.name) || undefined,
     price: num(row.price),
@@ -300,7 +292,30 @@ export async function getRealtimeQuotes(limit = 12): Promise<RealtimeQuoteView[]
     delaySeconds: num(row.delay_seconds),
     sourceId: str(row.source_id),
     fetchedAt: str(row.fetched_at),
-  }))
+  }
+}
+
+export async function getRealtimeQuotes(limit = 12): Promise<RealtimeQuoteView[]> {
+  const db = await getDb()
+  const res = await db.execute({
+    sql: `SELECT * FROM (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY code ORDER BY trade_time DESC) AS rn
+            FROM realtime_quotes
+          ) WHERE rn = 1 ORDER BY code LIMIT ?`,
+    args: [Math.max(1, Math.min(50, Math.floor(limit)))],
+  })
+  return (res.rows as unknown as Row[]).map(mapRealtimeQuote)
+}
+
+/** 单个标的最近一条盘中快照；没有快照时返回 null，由展示层明确空态。 */
+export async function getRealtimeQuote(code: string): Promise<RealtimeQuoteView | null> {
+  const db = await getDb()
+  const res = await db.execute({
+    sql: 'SELECT * FROM realtime_quotes WHERE code = ? ORDER BY trade_time DESC LIMIT 1',
+    args: [code],
+  })
+  const row = res.rows[0] as unknown as Row | undefined
+  return row ? mapRealtimeQuote(row) : null
 }
 
 export async function getOverseasQuotes(): Promise<OverseasQuoteView[]> {

@@ -9,12 +9,15 @@ import { getLatestMarketDate, getSourceHealth, getTodayPayload } from '@/lib/coc
 import { todayBriefState, type TodayBriefState } from '@/lib/cockpit/today-state'
 import { serializable } from '@/lib/cockpit/page-data'
 import { stripToolProtocolFromAnswer } from '@/lib/agent/format'
+import { getRealtimeQuote } from '@/lib/desk/repo'
+import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { EvidenceSpine } from '@/components/cockpit/evidence-spine'
 import { MarketPulse, MarketSnapshot } from '@/components/cockpit/market-pulse'
 import { DocumentList } from '@/components/cockpit/document-list'
 import { TodayTabs } from '@/components/TodayTabs'
 import { TodayAutoRefresh } from '@/components/cockpit/today-auto-refresh'
+import LiveIndexCard from '@/components/cockpit/live-index-card'
 import { buttonVariants } from '@/components/ui/button'
 import {
   ConfidencePill,
@@ -30,16 +33,18 @@ interface TodayProps {
   payload: TodayPayload | null
   sourceHealth: SourceHealth[]
   briefState: TodayBriefState
+  liveQuote: RealtimeQuoteView | null
   loadError?: string
 }
 
 export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [payload, sourceHealth, latestMarketDate] = await Promise.all([
+    const [payload, sourceHealth, latestMarketDate, liveQuote] = await Promise.all([
       getTodayPayload(),
       getSourceHealth(),
       getLatestMarketDate(),
+      getRealtimeQuote('000001.SH').catch(() => null),
     ])
     const today = todayShanghai()
     const marketOpen = payload && payload.tradeDate !== today
@@ -48,7 +53,7 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
     const briefState = payload
       ? todayBriefState({ reportDate: payload.tradeDate, today, latestMarketDate, marketOpen })
       : 'current'
-    return { props: serializable({ payload, sourceHealth, briefState }) }
+    return { props: serializable({ payload, sourceHealth, briefState, liveQuote }) }
   } catch (err) {
     console.error('[today]', err instanceof Error ? err.message : err)
     return {
@@ -56,13 +61,14 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
         payload: null,
         sourceHealth: [],
         briefState: 'current',
+        liveQuote: null,
         loadError: '数据暂时不可用。请稍后刷新，或到任务中心重新生成收盘简报。',
       },
     }
   }
 }
 
-export default function TodayPage({ payload, sourceHealth, briefState, loadError }: TodayProps) {
+export default function TodayPage({ payload, sourceHealth, briefState, liveQuote, loadError }: TodayProps) {
   if (!payload) {
     return (
       <>
@@ -79,6 +85,7 @@ export default function TodayPage({ payload, sourceHealth, briefState, loadError
         >
           <TodayAutoRefresh signature="" />
           {loadError && <div className="ck-error-banner">{loadError}</div>}
+          <LiveIndexCard initialQuote={liveQuote} />
           <EmptyState
             title="今天还没有收盘简报"
             actions={(
@@ -154,6 +161,7 @@ export default function TodayPage({ payload, sourceHealth, briefState, loadError
             )}
           </aside>
         )}
+        <LiveIndexCard initialQuote={liveQuote} />
         <article className="ck-card ck-hero-card" aria-labelledby="brief-claim">
           <div className="ck-hero-top">
             <span className="ck-hero-kicker">收盘判断</span>

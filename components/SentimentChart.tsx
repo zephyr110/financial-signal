@@ -37,6 +37,26 @@ const sentimentTooltip = chartTooltipContent({
     SENTIMENT_COLORS[String(entry.name) as keyof typeof SENTIMENT_COLORS] ?? "#6b7280",
 });
 
+interface CategoryTickProps {
+  x?: number;
+  y?: number;
+  payload?: { value?: string };
+  totals: Record<string, number>;
+}
+
+/** 两行刻度：分类名 + 样本量，避免另加标签在零高度堆叠段上漏渲染 */
+function CategoryTick({ x, y, payload, totals }: CategoryTickProps) {
+  const name = payload?.value ?? "";
+  return (
+    <g transform={`translate(${x ?? 0},${y ?? 0})`}>
+      <text textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">
+        <tspan x={0} dy={12}>{name}</tspan>
+        <tspan x={0} dy={12} fontSize={9} opacity={0.75}>{totals[name] ?? 0} 条</tspan>
+      </text>
+    </g>
+  );
+}
+
 interface SentimentChartProps {
   data: SentimentBreakdownRow[];
   /** 样本说明（如「近 24 小时全部 ≥3 分信号」） */
@@ -49,7 +69,7 @@ interface SentimentChartProps {
  */
 export default function SentimentChart({ data, sampleNote }: SentimentChartProps) {
   if (!data || data.length === 0) {
-    return <EmptyData className="h-[220px]" />;
+    return <EmptyData message="近 24 小时暂无 ≥3 分信号" className="h-[220px]" />;
   }
 
   const chartData = data.map((d) => ({
@@ -58,6 +78,7 @@ export default function SentimentChart({ data, sampleNote }: SentimentChartProps
     negative: d.negative,
     neutral: d.neutral,
     mixed: d.mixed,
+    total: d.positive + d.negative + d.neutral + d.mixed,
   }));
 
   const {
@@ -71,6 +92,8 @@ export default function SentimentChart({ data, sampleNote }: SentimentChartProps
 
   const note =
     sampleNote ?? `近 24 小时全部 ≥3 分信号（共 ${total} 条）`;
+  const totals: Record<string, number> = {};
+  for (const d of chartData) totals[d.name] = d.total;
 
   return (
     <div>
@@ -82,7 +105,9 @@ export default function SentimentChart({ data, sampleNote }: SentimentChartProps
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
           <XAxis
             dataKey="name"
-            tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
+            tick={<CategoryTick totals={totals} />}
+            interval={0}
+            height={40}
             axisLine={false}
             tickLine={false}
           />
@@ -120,6 +145,15 @@ export default function SentimentChart({ data, sampleNote }: SentimentChartProps
       <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-1">
         整体情绪：{overallLabel}（看多 {positivePct}% · 看空 {negativePct}% · 中性 {neutralPct}% · 混合 {mixedPct}%）· {note}
       </p>
+
+      <ul className="sr-only">
+        {data.map((d) => (
+          <li key={d.category}>
+            {CATEGORY_LABELS[d.category] || d.category}：共 {d.positive + d.negative + d.neutral + d.mixed} 条，
+            看多 {d.positive}、看空 {d.negative}、中性 {d.neutral}、混合 {d.mixed}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -48,6 +48,10 @@ describe('SQL 聚合读路径', () => {
     expect(semi?.signalCount).toBe(2);
     expect(storage?.signalCount).toBe(1);
     expect(semi?.avgScore).toBe(4.5);
+    // 多空计数要一起返回，图表才能按主导情绪着色
+    expect(semi?.positive).toBe(1);
+    expect(semi?.negative).toBe(1);
+    expect(semi?.sentiment).toBe('neutral');
   });
 
   it('getIndustryHeatmap 关注行业过滤', async () => {
@@ -85,6 +89,31 @@ describe('SQL 聚合读路径', () => {
     expect(signal?.event_thread?.title).toBe('半导体景气');
   });
 
+  it('getAnalyzedNews 定位目标越过时间窗/行业/分数过滤', async () => {
+    const db = await mod.getDb();
+    const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    await db.execute({
+      sql: 'INSERT INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+      args: [99, 'test', 'n99', 't99', 'c99', old],
+    });
+    await db.execute({
+      sql: `INSERT INTO analysis_result (id, news_id, signal_score, category, impact_level, industries, companies, sentiment, summary)
+            VALUES (99, 99, 1, 'industry', 'minor', ?, ?, 'neutral', 's99')`,
+      args: [JSON.stringify(['半导体']), JSON.stringify([])],
+    });
+
+    const withFocus = await mod.getAnalyzedNews({
+      hoursBack: 24,
+      minScore: 3,
+      industries: ['医药'],
+      focusSignalId: 99,
+    });
+    expect(withFocus.map((r) => Number(r.analysis_id))).toContain(99);
+
+    const withoutFocus = await mod.getAnalyzedNews({ hoursBack: 24, minScore: 3, industries: ['医药'] });
+    expect(withoutFocus.map((r) => Number(r.analysis_id))).not.toContain(99);
+  });
+
   it('getEventThreads 按成员新闻情绪给出看涨/看跌个股', async () => {
     const db = await mod.getDb();
     await db.execute({
@@ -112,6 +141,23 @@ describe('SQL 聚合读路径', () => {
         reasons: [{ text: 's2', stance: 'negative' }],
       },
     ]);
+  });
+
+  it('getEventThreads 关注行业过滤时仍返回定位目标（含 24h 外旧线索）', async () => {
+    const db = await mod.getDb();
+    const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const inserted = await db.execute({
+      sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, dedup_key, industries, created_at)
+            VALUES ('旧线索', ?, 'n', 'early', 'high', '旧线索', ?, ?)`,
+      args: [JSON.stringify([1]), JSON.stringify(['半导体']), old],
+    });
+    const focusId = Number(inserted.lastInsertRowid);
+
+    const withFocus = await mod.getEventThreads(24, 200, ['医药'], focusId);
+    expect(withFocus.map((t) => Number(t.id))).toContain(focusId);
+
+    const withoutFocus = await mod.getEventThreads(24, 200, ['医药']);
+    expect(withoutFocus.map((t) => Number(t.id))).not.toContain(focusId);
   });
 
   it('同一公司多空都有时按信号分权重决胜', async () => {

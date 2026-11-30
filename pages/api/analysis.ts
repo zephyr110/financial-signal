@@ -40,6 +40,11 @@ export default async function handler(req: any, res: any) {
     const industries: string[] | null = typeof watchedParam === 'string' && watchedParam.length > 0
       ? watchedParam.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30)
       : null;
+    // 从线索/信号详情返回时带的定位目标：即使被时间窗/关注行业/分数过滤掉也要返回
+    const threadParam = Array.isArray(req.query.thread) ? req.query.thread[0] : req.query.thread;
+    const focusThreadId = clampInt(threadParam, 0, 0, 9999999) || null;
+    const signalParam = Array.isArray(req.query.signal) ? req.query.signal[0] : req.query.signal;
+    const focusSignalId = clampInt(signalParam, 0, 0, 9999999) || null;
 
     const isPagination = cursor > 0 && cursor < 9999999;
 
@@ -55,11 +60,11 @@ export default async function handler(req: any, res: any) {
     }
 
     const [news, statsComparison, heatmap, trend, threads, companyHeatmap, marketToday, sentimentRows] = await Promise.all([
-      getAnalyzedNews({ minScore, hoursBack, limit: 50, cursor, industries }),
+      getAnalyzedNews({ minScore, hoursBack, limit: 50, cursor, industries, focusSignalId }),
       getAnalysisStatsWithComparison(hoursBack, hoursBack, industries),
       getIndustryHeatmap(hoursBack, industries),
       getIndustryTrend(trendHours, industries),
-      getEventThreads(hoursBack, 200, industries),
+      getEventThreads(hoursBack, 200, industries, focusThreadId),
       getCompanyHeatmap(hoursBack, industries),
       getTodayMarketData(8),
       getSentimentBreakdown(hoursBack, industries),

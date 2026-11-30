@@ -4,14 +4,46 @@ import { track } from "@/lib/track";
 import EmptyData from "@/components/EmptyData";
 import { CHART_TOOLTIP_CURSOR, chartTooltipContent } from "@/components/chart-tooltip";
 
+const SENTIMENT_TONE = {
+  positive: { label: "看多", color: "#dc2626" },
+  negative: { label: "看空", color: "#16a34a" },
+  neutral: { label: "中性", color: "#6b7280" },
+} as const;
+
+type SentimentTone = keyof typeof SENTIMENT_TONE;
+
+interface IndustryBarRow {
+  industry?: string;
+  signalCount?: number;
+  avgScore?: number;
+  positive?: number;
+  negative?: number;
+  sentiment?: string;
+}
+
+function toneOf(row: IndustryBarRow): SentimentTone {
+  // 旧缓存只有 sentiment，没有多空计数时按服务端已判好的主导情绪兜底
+  if (row.positive == null && row.negative == null) {
+    return row.sentiment === "positive" || row.sentiment === "negative" ? row.sentiment : "neutral";
+  }
+  const positive = Number(row.positive) || 0;
+  const negative = Number(row.negative) || 0;
+  if (positive > negative) return "positive";
+  if (negative > positive) return "negative";
+  return "neutral";
+}
+
 const industryBarTooltip = chartTooltipContent({
   labelFormatter: (_, payload) => String(payload?.[0]?.payload?.fullName ?? ""),
-  formatter: (value, name) => {
-    if (name === "count") return [`${value} 条`, "信号数"];
-    return [String(value), name];
+  formatter: (value, _name, entry) => {
+    const row = entry.payload as (IndustryBarRow & { tone?: SentimentTone }) | undefined;
+    const tone = SENTIMENT_TONE[row?.tone ?? "neutral"];
+    const detail = row?.avgScore
+      ? `${tone.label} · 均分 ${row.avgScore} · 看多 ${row.positive ?? 0} / 看空 ${row.negative ?? 0}`
+      : tone.label;
+    return [`${value} 条`, detail];
   },
-  getColor: (entry) =>
-    avgScoreToColor(Number((entry.payload as { score?: number })?.score ?? 3)),
+  getColor: (entry) => SENTIMENT_TONE[(entry.payload as { tone?: SentimentTone })?.tone ?? "neutral"].color,
 });
 
 interface IndustryBarChartProps {
@@ -24,16 +56,21 @@ export default function IndustryBarChart({ data, onIndustryClick }: IndustryBarC
   const [hoverIndex, setHoverIndex] = useState(-1);
 
   if (!data || data.length === 0) {
-    return <EmptyData className="h-[200px]" />;
+    return <EmptyData message="近 24 小时暂无 ≥3 分行业信号" className="h-[200px]" />;
   }
 
-  const chartData = data.slice(0, 8).map((d) => {
-    const name = (d.industry || "未知").slice(0, 6) + (d.industry && d.industry.length > 6 ? "…" : "");
+  const chartData = data.slice(0, 8).map((d: IndustryBarRow) => {
+    const fullName = d.industry || "未知";
+    const tone = toneOf(d);
     return {
-      name,
-      fullName: d.industry || "未知",
-      count: d.signalCount || 0,
-      score: d.avgScore || 0,
+      name: fullName.slice(0, 7) + (fullName.length > 7 ? "…" : ""),
+      fullName,
+      count: Number(d.signalCount) || 0,
+      avgScore: Number(d.avgScore) || 0,
+      positive: Number(d.positive) || 0,
+      negative: Number(d.negative) || 0,
+      tone,
+      color: SENTIMENT_TONE[tone].color,
     };
   });
 
@@ -67,7 +104,7 @@ export default function IndustryBarChart({ data, onIndustryClick }: IndustryBarC
             tick={{ fontSize: 11, fill: "var(--foreground)" }}
             axisLine={false}
             tickLine={false}
-            width={56}
+            width={72}
           />
           <Tooltip cursor={CHART_TOOLTIP_CURSOR} content={industryBarTooltip} />
           <Bar
@@ -83,7 +120,7 @@ export default function IndustryBarChart({ data, onIndustryClick }: IndustryBarC
               return (
                 <Cell
                   key={entry.fullName}
-                  fill={avgScoreToColor(entry.score)}
+                  fill={entry.color}
                   fillOpacity={hoverIndex === -1 || isHovered ? 1 : 0.4}
                 />
               );
@@ -97,35 +134,34 @@ export default function IndustryBarChart({ data, onIndustryClick }: IndustryBarC
         </BarChart>
       </ResponsiveContainer>
 
-      {/* 图例：色阶含义 + 点击提示 */}
+      {/* 色条只表示主要情绪，柱长才是信号数；点击柱条切换关注 */}
       <div className="flex items-center justify-between flex-wrap gap-1 mt-1">
-        <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-muted-foreground">
-          <span>柱色</span>
-          <span className="w-3 h-2 rounded-sm" style={{ backgroundColor: avgScoreToColor(3) }} />
-          <span>3 分</span>
-          <span className="w-3 h-2 rounded-sm" style={{ backgroundColor: avgScoreToColor(4) }} />
-          <span>4 分</span>
-          <span className="w-3 h-2 rounded-sm" style={{ backgroundColor: avgScoreToColor(5) }} />
-          <span>5 分（平均信号强度）</span>
+        <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-muted-foreground">
+          {Object.entries(SENTIMENT_TONE).map(([tone, meta]) => (
+            <span key={tone} className="inline-flex items-center gap-1">
+              <span className="w-3 h-2 rounded-sm" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+              {meta.label}
+            </span>
+          ))}
+          <span className="text-muted-foreground/70">柱长 = 信号数</span>
         </div>
         {onIndustryClick && (
           <span className="text-[10px] text-muted-foreground">点击柱条切换关注</span>
         )}
       </div>
+      {data.length > 8 && (
+        <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-1">
+          共 {data.length} 个行业有 ≥3 分信号，图中显示前 8 个
+        </p>
+      )}
+
+      <ul className="sr-only">
+        {chartData.map((entry) => (
+          <li key={entry.fullName}>
+            {entry.fullName}：{entry.count} 条信号，{SENTIMENT_TONE[entry.tone].label}，均分 {entry.avgScore}
+          </li>
+        ))}
+      </ul>
     </div>
   );
-}
-
-/**
- * Map average signal score (3-5) to a color — 与 CompanyHeatmap 同一色阶：
- * 分数越高越偏红/暖色，越低越偏蓝/冷色。
- */
-function avgScoreToColor(score: number): string {
-  // Clamp between 3 and 5
-  const clamped = Math.max(3, Math.min(5, score));
-  // t = 0 at score 3, t = 1 at score 5
-  const t = (clamped - 3) / 2;
-  // hue: red (0) to blue (220), saturation: 65%, lightness: 45-55%
-  const h = Math.round(220 * (1 - t));
-  return `hsl(${h}, 65%, ${45 + t * 10}%)`;
 }

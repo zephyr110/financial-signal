@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { ArrowLeft, Loader2, Newspaper } from "lucide-react";
 import AnalysisOverview from "../components/AnalysisOverview";
 import ScoreFilter from "../components/ScoreFilter";
 import IndustryBarChart from "../components/IndustryBarChart";
 import CompanyHeatmap from "../components/CompanyHeatmap";
 import IndustryTrendChart from "../components/IndustryTrendChart";
-import CategoryDonutChart from "../components/CategoryDonutChart";
 import SentimentChart from "../components/SentimentChart";
 import EventThreadList from "../components/EventThreadList";
 import BacktestPanel from "../components/BacktestPanel";
@@ -70,13 +70,34 @@ function parseAnalysisItems(list: any[] | null | undefined): any[] {
   })));
 }
 
-function normHeatmapRows(rows: any[] | null | undefined): { industry: string; signalCount: number }[] {
-  const m = new Map<string, number>();
+function normHeatmapRows(rows: any[] | null | undefined): {
+  industry: string;
+  signalCount: number;
+  avgScore: number;
+  positive: number;
+  negative: number;
+}[] {
+  const m = new Map<string, { signalCount: number; scoreSum: number; positive: number; negative: number }>();
   for (const h of rows || []) {
     const k = industryDisplayName(h.industry);
-    m.set(k, (m.get(k) || 0) + (h.signalCount || 0));
+    const count = Number(h.signalCount) || 0;
+    const row = m.get(k) || { signalCount: 0, scoreSum: 0, positive: 0, negative: 0 };
+    row.signalCount += count;
+    // 同一展示名可能由多个 LLM 原始名合并，均分按信号数加权
+    row.scoreSum += (Number(h.avgScore) || 0) * count;
+    row.positive += Number(h.positive) || 0;
+    row.negative += Number(h.negative) || 0;
+    m.set(k, row);
   }
-  return Array.from(m.entries()).map(([industry, signalCount]) => ({ industry, signalCount }));
+  return Array.from(m.entries())
+    .map(([industry, row]) => ({
+      industry,
+      signalCount: row.signalCount,
+      avgScore: row.signalCount > 0 ? Math.round((row.scoreSum / row.signalCount) * 10) / 10 : 0,
+      positive: row.positive,
+      negative: row.negative,
+    }))
+    .sort((a, b) => b.signalCount - a.signalCount);
 }
 
 function normTrendRows(rows: any[] | null | undefined): Record<string, unknown>[] {
@@ -103,6 +124,7 @@ export default function Analysis({
   marketToday: ssgMarketToday,
   error: ssgError,
 }) {
+  const router = useRouter();
   const [items, setItems] = useState(() => normSignalItems(ssgItems));
   const [stats, setStats] = useState(ssgStats);
   const [heatmap, setHeatmap] = useState(ssgHeatmap || []);
@@ -128,6 +150,14 @@ export default function Analysis({
   const { watched, toggle: toggleIndustry, clearAll: clearIndustries, filterByWatched } = useWatchedIndustries();
   // 归一化后的关注行业(兼容 localStorage 遗留的原始 LLM 名):全页过滤/匹配统一用它
   const watchedEff = useMemo(() => watched.map(industryDisplayName), [watched]);
+  // 从线索/信号详情返回时的定位目标；router.query 在 hydration 后才就绪
+  const focusThreadRaw = router.query.thread;
+  const focusThreadId = Array.isArray(focusThreadRaw) ? focusThreadRaw[0] : focusThreadRaw;
+  const focusSignalRaw = router.query.signal;
+  const focusSignalId = Array.isArray(focusSignalRaw) ? focusSignalRaw[0] : focusSignalRaw;
+  const focusQuery =
+    (focusThreadId ? `&thread=${encodeURIComponent(focusThreadId)}` : "") +
+    (focusSignalId ? `&signal=${encodeURIComponent(focusSignalId)}` : "");
 
   // ── Search state ──
   const [searchQuery, setSearchQuery] = useState("");
@@ -161,7 +191,7 @@ export default function Analysis({
       watchedEff.length > 0 ? `&watched=${watchedEff.join(",")}` : "";
     try {
       const data = await http.get<any>(
-        `/api/analysis?hoursBack=24&trendHours=${trendHours}${watchQuery}`,
+        `/api/analysis?hoursBack=24&trendHours=${trendHours}${watchQuery}${focusQuery}`,
         signal ? { signal } : {}
       );
       if (gen !== listGenRef.current) return; // 已被更新的刷新/加载取代
@@ -185,7 +215,7 @@ export default function Analysis({
         setFetching(false);
       }
     }
-  }, [trendHours, watchedEff]);
+  }, [trendHours, watchedEff, focusQuery]);
 
   // 空面板时由用户显式补数据：fetch 只归档，analyze 才调用 LLM，单次最多 10 条。
   const handleIngest = useCallback(async () => {
@@ -212,9 +242,10 @@ export default function Analysis({
     }
   }, [doRefresh, ingesting]);
 
-  // SSG 已提供默认视图数据时跳过 mount 双读（无关注行业、trend=168h、无 SSG 错误）
+  // SSG 已提供默认视图数据时跳过 mount 双读（无关注行业、trend=168h、无 SSG 错误）；
+  // 带定位目标时仍需拉一次，目标可能较旧或不满足当前筛选条件。
   const skipInitialFetch =
-    !ssgError && watchedEff.length === 0 && trendHours === 168;
+    !ssgError && watchedEff.length === 0 && trendHours === 168 && !focusThreadId && !focusSignalId;
 
   useEffect(() => {
     if (skipInitialFetch) return;
@@ -232,7 +263,7 @@ export default function Analysis({
       watchedEff.length > 0 ? `&watched=${watchedEff.join(",")}` : "";
     try {
       const data = await http.get<any>(
-        `/api/analysis?hoursBack=24&trendHours=${trendHours}${watchQuery}`,
+        `/api/analysis?hoursBack=24&trendHours=${trendHours}${watchQuery}${focusQuery}`,
         { cache: "no-store" }
       );
       if (gen !== listGenRef.current) return; // 手动刷新/筛选已接管
@@ -264,7 +295,7 @@ export default function Analysis({
     } finally {
       autoRefreshingRef.current = false;
     }
-  }, [trendHours, watchedEff]);
+  }, [trendHours, watchedEff, focusQuery]);
 
   useEffect(() => {
     const refreshIfIdle = () => {
@@ -281,8 +312,15 @@ export default function Analysis({
     };
   }, [doAutoRefresh]);
 
-  // Apply industry filter first, then score/card filters on top
-  const watchedItems = useMemo(() => filterByWatched(items), [items, filterByWatched]);
+  // Apply industry filter first, then score/card filters on top。
+  // 定位目标豁免所有筛选：否则从详情返回时它仍可能是隐藏的。
+  const watchedItems = useMemo(() => {
+    const filtered = filterByWatched(items);
+    if (!focusSignalId) return filtered;
+    const target = items.find((item) => String(item.analysis_id) === String(focusSignalId));
+    if (!target || filtered.includes(target)) return filtered;
+    return [target, ...filtered];
+  }, [items, filterByWatched, focusSignalId]);
 
   const loadMore = useCallback(async () => {
     if (!nextCursor || loadingMore) return;
@@ -296,10 +334,14 @@ export default function Analysis({
       const url = `/api/analysis?hoursBack=24&cursor=${nextCursor}&trendHours=${trendHours}&minScore=${minScoreParam}${watchQuery}`;
       const data = await http.get<any>(url);
       if (gen !== listGenRef.current) return; // 期间发生过刷新/筛选变更,丢弃旧分页
-      setItems(prev => [
-        ...prev,
-        ...parseAnalysisItems(data.items),
-      ]);
+      setItems(prev => {
+        // 被定位的旧信号会置顶且 id 小于游标，翻页时会再次取到，按 analysis_id 去重
+        const seen = new Set(prev.map((item) => String(item.analysis_id ?? item.id)));
+        const next = parseAnalysisItems(data.items).filter(
+          (item) => !seen.has(String(item.analysis_id ?? item.id)),
+        );
+        return [...prev, ...next];
+      });
       setNextCursor(data.nextCursor || null);
     } catch (e) {
       console.error('Load more failed:', e);
@@ -368,8 +410,12 @@ export default function Analysis({
   }, []);
 
   const filteredItems = useMemo(() => {
-    return applyFilters(watchedItems, cardFilter, scoreFilter, stats?.max_score || 0);
-  }, [watchedItems, cardFilter, scoreFilter, stats?.max_score]);
+    const filtered = applyFilters(watchedItems, cardFilter, scoreFilter, stats?.max_score || 0);
+    if (!focusSignalId) return filtered;
+    const target = watchedItems.find((item) => String(item.analysis_id) === String(focusSignalId));
+    if (!target || filtered.includes(target)) return filtered;
+    return [target, ...filtered];
+  }, [watchedItems, cardFilter, scoreFilter, stats?.max_score, focusSignalId]);
 
   const hasListFilters = cardFilter != null || scoreFilter != null;
 
@@ -410,10 +456,12 @@ export default function Analysis({
     }));
     if (watchedEff.length === 0) return norm;
     return norm.filter(t => {
+      // 定位目标始终保留，否则从详情返回后仍看不到它
+      if (focusThreadId != null && String(t.id) === String(focusThreadId)) return true;
       if (!t.industries || t.industries.length === 0) return true;
       return t.industries.some((ind: string) => watchedEff.includes(ind));
     });
-  }, [threads, watchedEff]);
+  }, [threads, watchedEff, focusThreadId]);
 
   // Pass watched to IndustryTrendChart so it only shows watched industry lines
   const trendWatched = watchedEff.length > 0 ? watchedEff : null;
@@ -473,21 +521,20 @@ export default function Analysis({
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
         <div className={`w-full pb-8 ${CONTENT_GUTTER}`}>
           <div className="flex flex-wrap items-center justify-start gap-2 pt-6 pb-5">
-            {/* 操作区按「检索 → 筛选 → 关注范围 → 提醒开关」排序，
-                同组因果相邻；左对齐，搜索展开时向右推开筛选与提醒按钮 */}
+            {/* 操作区从提醒、关注范围到检索依次排布，左对齐 */}
             <div className="flex items-center gap-2 flex-wrap">
-              <SearchBar
-                onSearch={handleSearch}
-                onClear={handleClearSearch}
-                loading={searchLoading}
-              />
+              <SignalAlert items={watchedItems} />
               <IndustrySelector
                 industries={availableIndustries}
                 watched={watchedEff}
                 onToggle={toggleIndustry}
                 onClear={clearIndustries}
               />
-              <SignalAlert items={watchedItems} />
+              <SearchBar
+                onSearch={handleSearch}
+                onClear={handleClearSearch}
+                loading={searchLoading}
+              />
             </div>
           </div>
 
@@ -580,29 +627,20 @@ export default function Analysis({
                     </div>
                   )}
                 </div>
-                <div className="bg-card border rounded-xl p-4 sm:p-5">
-                  <h3 className="text-[15px] font-semibold text-foreground mb-3">
-                    信号分类占比
-                  </h3>
-                  <CategoryDonutChart items={filteredItems} />
-                </div>
-              </div>
-              </div>
-
-              {/* Sentiment distribution (full width below the 2-col grid) */}
-              {sentimentBreakdown.length > 0 && (
-                <div id="sentiment" className="scroll-mt-28">
-                  <h3 className="text-[15px] font-semibold text-foreground mb-1">
-                    情感分布
-                  </h3>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    按信号分类展示多空情绪；单条新闻仅有一个情感标签，多行业标注时同向计入
-                  </p>
-                  <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+                {sentimentBreakdown.length > 0 && (
+                  <div id="sentiment" className="scroll-mt-28 bg-card border rounded-xl p-4 sm:p-5">
+                    <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="text-[15px] font-semibold text-foreground">情感分布</h3>
+                      <span className="text-[11px] text-muted-foreground">按信号分类</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mb-3">
+                      按信号分类看多空构成；分类下方为样本量。
+                    </p>
                     <SentimentChart data={sentimentBreakdown} sampleNote={sentimentSampleNote} />
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+              </div>
 
               {trend.length >= 2 && (
                 <div id="trend" className="scroll-mt-28">
@@ -628,7 +666,7 @@ export default function Analysis({
             <p className="text-xs text-muted-foreground mb-3">
               基于近24小时高信号新闻生成
             </p>
-            <EventThreadList threads={filteredThreads} />
+            <EventThreadList threads={filteredThreads} focusThreadId={focusThreadId} />
           </div>
 
           <div id="backtest" className="scroll-mt-28">
@@ -676,6 +714,7 @@ export default function Analysis({
               </h3>
               <SignalTimeline
                 items={filteredItems}
+                focusSignalId={focusSignalId}
                 hasMore={!!nextCursor}
                 loading={loadingMore}
                 onLoadMore={loadMore}

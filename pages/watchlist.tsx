@@ -11,7 +11,6 @@ import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { WatchlistEditor } from '@/components/cockpit/watchlist-editor'
 import { WatchlistRow } from '@/components/cockpit/watchlist-row'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
-import { Button } from '@/components/ui/button'
 import { http } from '@/lib/http/client'
 
 const SORT_OPTIONS: Array<{ value: WatchlistSort; label: string; ariaLabel: string }> = [
@@ -87,6 +86,7 @@ export const getServerSideProps: GetServerSideProps<WatchlistProps> = async () =
 export default function WatchlistPage({ items, sourceHealth, loadError }: WatchlistProps) {
   const [sort, setSort] = useState<WatchlistSort>('default')
   const sortedItems = useMemo(() => sortWatchlistItems(items, sort), [items, sort])
+  const sortIndex = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === sort))
   const isDemo = items.some((item) => item.source?.id.startsWith('demo-'))
   const backfillActive = items.some((item) =>
     item.price === null && (item.backfill === 'queued' || item.backfill === 'running'))
@@ -120,20 +120,26 @@ export default function WatchlistPage({ items, sourceHealth, loadError }: Watchl
             actionClassName="ck-section-action-plain"
             action={items.length > 1 ? (
               <div className="ck-watch-sort" role="group" aria-label="自选个股排序">
-                <span className="ck-watch-sort-label">排序</span>
-                {SORT_OPTIONS.map((option) => (
-                  <Button
-                    key={option.value}
-                    type="button"
-                    size="xs"
-                    variant={sort === option.value ? 'secondary' : 'ghost'}
-                    aria-pressed={sort === option.value}
-                    aria-label={option.ariaLabel}
-                    onClick={() => setSort(option.value)}
-                  >
-                    {option.label}
-                  </Button>
-                ))}
+                <span className="ck-watch-sort-label" aria-hidden="true">排序</span>
+                <div className="ck-segmented">
+                  <span
+                    className="ck-segmented-thumb"
+                    aria-hidden="true"
+                    style={{ transform: `translateX(${sortIndex * 100}%)` }}
+                  />
+                  {SORT_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className="ck-segmented-item"
+                      aria-pressed={sort === option.value}
+                      aria-label={option.ariaLabel}
+                      onClick={() => setSort(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : undefined}
           />

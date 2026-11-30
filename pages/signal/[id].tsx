@@ -106,9 +106,9 @@ export default function SignalPage({ data: ssgData, error: ssgError }) {
 
       <AppShell title="信号详情">
         <div className={`w-full pb-12 pt-8 ${CONTENT_GUTTER}`}>
-          {/* Back link */}
+          {/* Back link：带上目标 id，返回后在信号时间线里定位这张小卡 */}
           <Link
-            href="/analysis"
+            href={signal ? `/analysis?signal=${signal.id}#timeline` : "/analysis"}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

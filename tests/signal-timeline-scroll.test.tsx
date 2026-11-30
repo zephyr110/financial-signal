@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SignalTimeline from '@/components/SignalTimeline'
 
@@ -131,5 +131,26 @@ describe('信号时间线滚动加载', () => {
     const card = container.firstElementChild
     expect(card).toHaveClass('bg-card', 'border', 'rounded-xl')
     expect(screen.getByText('暂无信号')).toBeInTheDocument()
+  })
+
+  it('从信号详情返回时定位并高亮目标小卡', async () => {
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollIntoView,
+    })
+
+    const { container } = render(<SignalTimeline items={items} focusSignalId="2" />)
+
+    // 滚动容器留出内边距，避免裁掉卡片 ring / 滚动条压边
+    const scroller = container.querySelector('.overflow-y-auto')
+    expect(scroller).toHaveClass('p-1.5', 'pr-3')
+
+    const target = container.querySelector('[data-signal-id="2"]')
+    expect(target).toHaveAttribute('data-located', 'true')
+    expect(container.querySelector('[data-signal-id="1"]')).not.toHaveAttribute('data-located')
+
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1))
   })
 })

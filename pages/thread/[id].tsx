@@ -134,7 +134,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       <AppShell title="事件线索">
         <div className={`w-full pb-12 pt-8 ${CONTENT_GUTTER}`}>
           <Link
-            href="/analysis"
+            href={thread ? `/analysis?thread=${thread.id}#threads` : "/analysis"}
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

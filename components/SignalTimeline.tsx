@@ -1,6 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import EmptyData from "@/components/EmptyData";
+import { cn } from "@/lib/utils";
 import AnalysisNewsCard from './AnalysisNewsCard';
 
 interface Props {
@@ -10,20 +11,59 @@ interface Props {
   onLoadMore?: () => void;
   emptyMessage?: ReactNode;
   emptyAction?: ReactNode;
+  focusSignalId?: string | null;
 }
 
-export default function SignalTimeline({ items, hasMore, loading, onLoadMore, emptyMessage, emptyAction }: Props) {
+export default function SignalTimeline({ items, hasMore, loading, onLoadMore, emptyMessage, emptyAction, focusSignalId }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const readyRef = useRef(true);
   const itemCountRef = useRef(items?.length ?? 0);
   const itemCount = items?.length ?? 0;
+  const [locatedId, setLocatedId] = useState<string | null>(null);
+
+  const focusDoneRef = useRef<string | null>(null);
+  const focusTimersRef = useRef<number[]>([]);
 
   // 追加成功就重新武装；加载失败时列表长度不变，不能原地反复重试。
   useEffect(() => {
     if (itemCount > itemCountRef.current) readyRef.current = true;
     itemCountRef.current = itemCount;
   }, [itemCount]);
+
+  // 从信号详情返回时定位对应小卡；目标可能随定位请求晚一拍才进列表，所以依赖 items 重试。
+  useEffect(() => {
+    if (!focusSignalId) {
+      focusDoneRef.current = null;
+      return;
+    }
+    if (focusDoneRef.current === focusSignalId) return;
+    const root = scrollRef.current;
+    if (!root) return;
+    const target = Array.from(root.querySelectorAll<HTMLElement>("[data-signal-id]")).find(
+      (el) => el.dataset.signalId === focusSignalId,
+    );
+    if (!target) return;
+
+    focusDoneRef.current = focusSignalId;
+    setLocatedId(focusSignalId);
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const scrollTimer = window.setTimeout(() => {
+      target.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "center",
+      });
+    }, 80);
+    const highlightTimer = window.setTimeout(() => setLocatedId(null), 2600);
+    focusTimersRef.current = [...focusTimersRef.current, scrollTimer, highlightTimer];
+  }, [focusSignalId, items]);
+
+  useEffect(
+    () => () => {
+      focusTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!hasMore || loading || !onLoadMore) return;
@@ -62,14 +102,28 @@ export default function SignalTimeline({ items, hasMore, loading, onLoadMore, em
 
   return (
     <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+      {/* 内边距给卡片 ring 留出绘制空间，也避免滚动条压住卡片右边 */}
       <div
         ref={scrollRef}
-        className="max-h-[min(70vh,40rem)] overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]"
+        className="max-h-[min(70vh,40rem)] overflow-y-auto overscroll-contain p-1.5 pr-3 [scrollbar-gutter:stable]"
       >
         <ul className="space-y-2.5 list-none">
-          {items.map((item) => (
-            <li key={item.id}><AnalysisNewsCard item={item} /></li>
-          ))}
+          {items.map((item) => {
+            const signalId = item.analysis_id != null ? String(item.analysis_id) : undefined;
+            return (
+              <li
+                key={item.id}
+                data-signal-id={signalId}
+                data-located={locatedId != null && locatedId === signalId ? "true" : undefined}
+                className={cn(
+                  "rounded-xl transition-shadow duration-500",
+                  locatedId != null && locatedId === signalId && "ring-2 ring-primary/40",
+                )}
+              >
+                <AnalysisNewsCard item={item} />
+              </li>
+            );
+          })}
         </ul>
 
         {hasMore && <div ref={sentinelRef} className="h-px w-full" aria-hidden="true" />}

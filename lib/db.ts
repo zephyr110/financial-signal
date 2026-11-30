@@ -2275,9 +2275,27 @@ async function syncEventThreadSignals(db, dedupKey: string, newsIds: unknown[]) 
   });
 }
 
-export async function getAnalyzedNews({ minScore = 1, limit = 50, hoursBack = 24, cursor = 0, industries = null } = {}) {
+export async function getAnalyzedNews({
+  minScore = 1,
+  limit = 50,
+  hoursBack = 24,
+  cursor = 0,
+  industries = null,
+  focusSignalId = null,
+}: {
+  minScore?: number;
+  limit?: number;
+  hoursBack?: number;
+  cursor?: number;
+  industries?: string[] | null;
+  focusSignalId?: number | null;
+} = {}) {
   const effectiveCursor = cursor || 9999999;
   const isFirstPage = effectiveCursor >= 9999999;
+  const safeFocusId =
+    isFirstPage && Number.isFinite(focusSignalId) && Number(focusSignalId) > 0
+      ? Math.trunc(Number(focusSignalId))
+      : null;
 
   const load = async () => {
   const db = await getDb();
@@ -2299,12 +2317,27 @@ export async function getAnalyzedNews({ minScore = 1, limit = 50, hoursBack = 24
     `,
     args: [safeMin, since, effectiveCursor, ...indFilter.args, limit],
   });
-  return result.rows;
+  let rows = result.rows;
+  if (safeFocusId != null && !rows.some((r) => Number(r.analysis_id) === safeFocusId)) {
+    // 「从信号详情返回」的目标可能被时间窗/行业/分数过滤掉，单独取回并置顶。
+    const focusResult = await db.execute({
+      sql: `
+        SELECT n.*, a.id as analysis_id, a.signal_score, a.category, a.impact_level, a.industries, a.companies,
+               a.sentiment, a.summary, a.deep_analysis, a.tags, a.analyzed_at
+        FROM news_archive n
+        JOIN analysis_result a ON a.news_id = n.id
+        WHERE a.id = ?
+      `,
+      args: [safeFocusId],
+    });
+    if (focusResult.rows.length > 0) rows = [focusResult.rows[0], ...rows];
+  }
+  return rows;
   };
 
   if (!isFirstPage) return load();
   return cachedRead(
-    industryCacheKey('analyzedNews', hoursBack, industries, `${minScore}:${limit}`),
+    industryCacheKey('analyzedNews', hoursBack, industries, `${minScore}:${limit}:${safeFocusId ?? ''}`),
     READ_CACHE_TTL.analysisAgg,
     load,
   );
@@ -2403,6 +2436,8 @@ export async function getIndustryHeatmap(hoursBack = 24, industries: string[] | 
       industry: r.industry,
       signalCount: Number(r.signalCount) || 0,
       avgScore: Number(r.avgScore) || 0,
+      positive,
+      negative,
       sentiment: positive > negative ? 'positive' : negative > positive ? 'negative' : 'neutral',
     };
   });
@@ -2669,10 +2704,23 @@ async function attachFocusStocks(db, threads: any[]): Promise<any[]> {
   }));
 }
 
-/** Get recent event threads. limit 用于 ISR 预渲染裁剪（P1.5 构建期 DB 解耦）。 */
-export async function getEventThreads(hoursBack = 24, limit = 500, industries: string[] | null = null) {
+/**
+ * Get recent event threads. limit 用于 ISR 预渲染裁剪（P1.5 构建期 DB 解耦）。
+ * focusThreadId 用于「从线索详情返回」：目标线索可能不在时间内或被关注行业过滤掉，
+ * 但仍需出现在列表中，否则回来时无从定位。
+ */
+export async function getEventThreads(
+  hoursBack = 24,
+  limit = 500,
+  industries: string[] | null = null,
+  focusThreadId: number | null = null,
+) {
+  const safeFocusId =
+    Number.isFinite(focusThreadId) && Number(focusThreadId) > 0
+      ? Math.trunc(Number(focusThreadId))
+      : null;
   return cachedRead(
-    industryCacheKey('threads', hoursBack, industries, String(limit)),
+    industryCacheKey('threads', hoursBack, industries, `${limit}:${safeFocusId ?? ''}`),
     READ_CACHE_TTL.analysisAgg,
     async () => {
   const db = await getDb();
@@ -2683,15 +2731,28 @@ export async function getEventThreads(hoursBack = 24, limit = 500, industries: s
     sql: 'SELECT * FROM event_threads WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?',
     args: [since, safeLimit],
   });
-  const parsed = result.rows.map(r => ({
+  const parseThreadRow = (r: any) => ({
     ...r,
     news_ids: tryParseJson(r.news_ids),
     industries: tryParseJson(r.industries),
     watch_points: tryParseJson(r.watch_points),
-  }));
+  });
+  let parsed = result.rows.map(parseThreadRow);
+  if (safeFocusId != null && !parsed.some((t) => Number(t.id) === safeFocusId)) {
+    // 24h 窗口外的旧线索也要能找回；放最前，定位后立即可见。
+    const focusResult = await db.execute({
+      sql: 'SELECT * FROM event_threads WHERE id = ?',
+      args: [safeFocusId],
+    });
+    if (focusResult.rows.length > 0) {
+      parsed = [parseThreadRow(focusResult.rows[0]), ...parsed];
+    }
+  }
   const filtered = !industries || industries.length === 0
     ? parsed
     : parsed.filter((t) => {
+        // 目标线索豁免行业过滤，否则从详情返回时会被隐藏。
+        if (safeFocusId != null && Number(t.id) === safeFocusId) return true;
         // 线索行业(LLM 原始名)与关注行业(板块名)归一后比对
         const watchedSet = new Set(industries.map((w) => industryDisplayName(w)));
         const inds = (t.industries as string[]) || [];

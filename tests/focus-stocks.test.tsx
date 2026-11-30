@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/router', () => ({
@@ -71,27 +71,42 @@ describe('事件线索重点个股', () => {
     expect(screen.getByText(/出口管制风险/)).toBeInTheDocument()
   })
 
-  it('股票名可跳转行情页，每只股票右侧都有一键录入持仓入口', () => {
-    render(<FocusStocks stocks={stocks} />)
+  it('股票名可跳转行情页，每只股票右侧都可直接加入自选', async () => {
+    const originalFetch = global.fetch
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 201,
+      headers: { get: () => 'application/json' },
+      text: async () => JSON.stringify({ data: [] }),
+    }))
+    global.fetch = fetchMock as unknown as typeof fetch
 
-    expect(screen.getByRole('link', { name: '中芯国际' })).toHaveAttribute(
-      'href',
-      '/stock/688981.SH',
-    )
-    expect(screen.queryByRole('link', { name: '长电科技' })).toBeNull()
+    try {
+      render(<FocusStocks stocks={stocks} />)
 
-    expect(screen.getByRole('link', { name: '将中芯国际录入持仓' })).toHaveAttribute(
-      'href',
-      '/portfolio?add=688981.SH',
-    )
-    expect(screen.getByRole('link', { name: '将北方华创录入持仓' })).toHaveAttribute(
-      'href',
-      '/portfolio?add=002371.SZ',
-    )
-    // 缺代码时保留禁用入口并说明原因
-    expect(
-      screen.getByRole('button', { name: '长电科技缺少股票代码，无法录入持仓' }),
-    ).toBeDisabled()
+      expect(screen.getByRole('link', { name: '中芯国际' })).toHaveAttribute(
+        'href',
+        '/stock/688981.SH',
+      )
+      expect(screen.queryByRole('link', { name: '长电科技' })).toBeNull()
+      expect(screen.getByRole('button', { name: '将北方华创添加为自选' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: '将中芯国际添加为自选' }))
+
+      await screen.findByRole('button', { name: '中芯国际已在自选中' })
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+      expect(url).toContain('/api/cockpit/watchlist')
+      expect(init.method).toBe('POST')
+      expect(JSON.parse(String(init.body))).toEqual({ code: '688981.SH' })
+
+      // 缺代码时保留禁用入口并说明原因
+      expect(
+        screen.getByRole('button', { name: '长电科技缺少股票代码，无法加入自选' }),
+      ).toBeDisabled()
+    } finally {
+      global.fetch = originalFetch
+    }
   })
 
   it('空方向不显示；缺少依据时有兜底说明', () => {
