@@ -55,7 +55,8 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
   return (
     <>
       <Sidebar collapsible="icon" {...props}>
-        <SidebarHeader className="px-2 pb-1 pt-3 group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:py-2">
+        {/* 高度与顶栏 h-14 一致并垂直居中，品牌块与右侧标题同一水平线 */}
+        <SidebarHeader className="h-14 shrink-0 justify-center px-2 py-0 group-data-[collapsible=icon]:p-0">
           <SidebarMenu className={SIDEBAR_ICON_RAIL_MENU}>
             <SidebarMenuItem className={SIDEBAR_FOOTER_ICON_ITEM}>
               <SidebarMenuButton

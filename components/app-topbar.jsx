@@ -23,9 +23,10 @@ export default function AppTopbar({ title, subtitle = null, actions = null }) {
         <p className="truncate text-[15px] font-semibold leading-5 tracking-tight text-foreground">{title}</p>
         {subtitle && (
           <>
+            {/* 竖分割线默认 self-stretch，会顶对齐；改回与标题、副标题同心 */}
             <Separator
               orientation="vertical"
-              className="hidden md:block h-3.5"
+              className="hidden md:block h-3.5 self-center!"
             />
             <span className="hidden md:inline truncate text-[13px] text-muted-foreground">
               {subtitle}
