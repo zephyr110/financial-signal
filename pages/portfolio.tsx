@@ -102,6 +102,11 @@ export default function PortfolioPage({ portfolio, sourceHealth, loadError }: Po
                   <p className="ck-metric-note">缺少最新价的持仓未计入</p>
                 </Card>
                 <Card size="sm" className="ck-metric gap-0">
+                  <span className="ck-metric-label">持仓成本</span>
+                  <p className="ck-metric-value">{formatCny(portfolio.costBasis, true)}</p>
+                  <p className="ck-metric-note">按买入均价合计，缺价持仓未计入</p>
+                </Card>
+                <Card size="sm" className="ck-metric gap-0">
                   <span className="ck-metric-label">浮动盈亏</span>
                   <p className="ck-metric-value">
                     <span className={pnlTone(portfolio.totalPnl)}>

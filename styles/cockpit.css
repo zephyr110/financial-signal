@@ -1606,6 +1606,11 @@ a.ck-chip:hover {
   grid-column: 1 / -1;
 }
 
+/* 四卡时末卡单独占半行会悬空，让它通栏收尾 */
+.ck-metric:last-child:nth-child(even) {
+  grid-column: 1 / -1;
+}
+
 .ck-metric-label {
   color: var(--ck-faint);
   font-size: 12px;
@@ -2853,10 +2858,11 @@ a.ck-chip:hover {
   }
 
   .ck-summary-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .ck-metric:first-child {
+  .ck-metric:first-child,
+  .ck-metric:last-child:nth-child(even) {
     grid-column: auto;
   }
 
@@ -2960,6 +2966,15 @@ a.ck-chip:hover {
 @media (min-width: 1024px) {
   .ck-index-value {
     font-size: 21px;
+  }
+
+  .ck-summary-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* 四列时卡宽只有一半，27px 的金额会折行 */
+  .ck-metric-value {
+    font-size: 24px;
   }
 }
 

@@ -254,7 +254,8 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       const risks = portfolio.risks.map((r) => `- [${r.level}] ${r.title}：${r.detail}`);
       return [
         `持仓 ${portfolio.positions.length} 只${portfolio.isDemo ? '（示例数据）' : ''}｜总市值 ${formatCny(portfolio.totalValue, true)}` +
-          `｜总盈亏 ${formatCny(portfolio.totalPnl, true)}（${pct(portfolio.totalPnlPct)}）｜集中度 ${portfolio.concentration.toFixed(1)}%`,
+          `｜持仓成本 ${formatCny(portfolio.costBasis, true)}｜总盈亏 ${formatCny(portfolio.totalPnl, true)}（${pct(portfolio.totalPnlPct)}）` +
+          `｜集中度 ${portfolio.concentration.toFixed(1)}%`,
         ...shown.map((p) =>
           `- ${p.code} ${p.name} ${p.shares}股｜现价 ${formatPrice(p.price)}｜成本 ${formatPrice(p.avgCost)}` +
           `｜市值 ${formatCny(p.marketValue, true)}｜盈亏 ${formatCny(p.pnl, true)}（${pct(p.pnlPct)}）` +

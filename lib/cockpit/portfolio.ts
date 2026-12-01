@@ -112,6 +112,7 @@ export function computePortfolio(input: PortfolioComputeInput): PortfolioView {
 
   return {
     totalValue,
+    costBasis,
     totalPnl,
     totalPnlPct: costBasis > 0 ? round2((totalPnl / costBasis) * 100) : null,
     positions: rows,

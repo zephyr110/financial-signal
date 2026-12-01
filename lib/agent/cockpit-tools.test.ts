@@ -169,6 +169,7 @@ describe('get_portfolio', () => {
   it('输出市值、盈亏、权重、行业暴露与风险', async () => {
     repo.getPortfolio.mockResolvedValue({
       totalValue: 20000000,
+      costBasis: 18800000,
       totalPnl: 1200000,
       totalPnlPct: 6.4,
       positions: [
@@ -182,6 +183,7 @@ describe('get_portfolio', () => {
     const text = await tool('get_portfolio').execute({});
     expect(text).toContain('（示例数据）');
     expect(text).toContain('¥20.00万');
+    expect(text).toContain('持仓成本 ¥18.80万');
     expect(text).toContain('600519 贵州茅台');
     expect(text).toContain('权重 75.0%');
     expect(text).toContain('行业暴露：食品饮料 75.0%');

@@ -15,6 +15,7 @@ describe('computePortfolio', () => {
     })
 
     expect(result.totalValue).toBe(27_000_000)
+    expect(result.costBasis).toBe(25_000_000)
     expect(result.totalPnl).toBe(2_000_000)
     expect(result.totalPnlPct).toBe(8)
     expect(result.positions[0].weight).toBe(59.26)
@@ -35,6 +36,7 @@ describe('computePortfolio', () => {
     })
     expect(result.totalValue).toBe(12_000)
     // 收益率的分母只算有价持仓，否则缺价会把真实收益摊薄。
+    expect(result.costBasis).toBe(10_000)
     expect(result.totalPnlPct).toBe(20)
     expect(result.positions.find((p) => p.code === 'B')?.price).toBeNull()
     expect(result.risks.some((r) => r.title.includes('缺少最新价'))).toBe(true)
@@ -43,6 +45,7 @@ describe('computePortfolio', () => {
   it('空持仓是引导而不是风险', () => {
     const result = computePortfolio({ positions: [], prices: {} })
     expect(result.totalValue).toBe(0)
+    expect(result.costBasis).toBe(0)
     expect(result.positions).toHaveLength(0)
     expect(result.risks[0].level).toBe('info')
   })

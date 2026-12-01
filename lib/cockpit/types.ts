@@ -224,6 +224,8 @@ export interface PortfolioRisk {
 
 export interface PortfolioView {
   totalValue: number
+  /** 有价持仓的买入均价合计，与总市值同口径；浮动盈亏率的分母。 */
+  costBasis: number
   totalPnl: number
   totalPnlPct: number | null
   positions: PositionView[]
