@@ -256,23 +256,32 @@ describe('交易时段调度器', () => {
     expect(log).toHaveBeenCalledWith('新闻管线入队失败：database is locked')
   })
 
-  it('桌面模式不排新闻管线，避免与 Electron 调度器重复', async () => {
+  it('桌面模式不排新闻管线，但收盘链路照常入队', async () => {
+    const clock = { now: new Date('2026-11-16T02:00:00Z') }
     const queueNews = vi.fn(async () => undefined)
+    const queueClose = vi.fn(async () => undefined)
     const scheduler = createLiveScheduler({
-      now: () => new Date('2026-11-16T02:00:00Z'),
+      now: () => clock.now,
       dbReady: () => true,
       isTradingDay: async () => true,
       refreshQuotes: async () => undefined,
       refreshOverseas: async () => undefined,
-      queueClose: async () => undefined,
+      queueClose,
       queuePaper: async () => undefined,
       queueNews,
-      pipelineAutomation: false,
+      newsAutomation: false,
       log: () => {},
     })
 
     await scheduler.tick()
     expect(queueNews).not.toHaveBeenCalled()
+    expect(queueClose).not.toHaveBeenCalled()
+
+    // Electron 的 cockpit-daily 依赖 Tushare token，桌面端不能把收盘链路押在它身上。
+    clock.now = new Date('2026-11-16T07:35:00Z')
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(1)
+    expect(queueClose).toHaveBeenCalledWith('2026-11-16')
   })
 
   it('入队失败 5 分钟后重试，成功后不再重复', async () => {

@@ -158,7 +158,7 @@ describe('每日收盘 cron', () => {
             VALUES ('cron-existing', 'daily_close', '{}', 'succeeded', 100, '完成', ?, 1,
                     'deterministic', 0, ?, ?, ?, ?)`,
       args: [
-        `cockpit-daily:${target}`,
+        `live-close:v2:${target}`,
         new Date().toISOString(),
         new Date().toISOString(),
         new Date().toISOString(),

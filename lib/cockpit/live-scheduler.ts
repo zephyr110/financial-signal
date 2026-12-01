@@ -65,26 +65,10 @@ async function localDbReady(): Promise<boolean> {
 }
 
 /**
- * 收盘任务用带日期的自定义幂等键：白天手动跑过 market_ingest 也不会让
- * 15:35 这次被判为重复；节假日则由任务自身回落到最近交易日。
+ * 一次 daily_close 完成行情、公告与简报，再补板块行情快照和驾驶舱。
+ * 桌面端也走这条链路：Electron 的 cockpit-daily 依赖 Tushare token，
+ * 打包版从 Finder 启动拿不到，靠它会整天不更新板块行情与简报。
  */
-async function queueCloseAnalysis(tradeDate: string): Promise<void> {
-  const ingest = await enqueueTask({
-    type: 'market_ingest',
-    params: {},
-    idempotencyKey: `live-close:${tradeDate}`,
-  })
-  const desk = await enqueueTask({
-    type: 'desk_tick',
-    params: {},
-    idempotencyKey: `live-desk:${tradeDate}`,
-  })
-  if ([ingest, desk].some((task) => task.status === 'queued' || task.status === 'running')) {
-    scheduleTaskDrain()
-  }
-}
-
-/** 本地 Web：一次 daily_close 完成行情、公告与简报，再补板块行情快照和驾驶舱。 */
 async function queueDailyCloseAnalysis(tradeDate: string): Promise<void> {
   const close = await enqueueTask({
     type: 'daily_close',
@@ -177,7 +161,8 @@ export interface LiveSchedulerDeps {
   closeTasksFailed?: (tradeDate: string) => Promise<boolean>
   queuePaper?: (steps: PaperDueStep[], at: Date) => Promise<unknown>
   queueNews?: (at: Date) => Promise<unknown>
-  pipelineAutomation?: boolean
+  /** 是否由本进程跑新闻管线；桌面端交给 Electron，避免双跑。 */
+  newsAutomation?: boolean
   log?: (message: string) => void
 }
 
@@ -202,9 +187,8 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
     return result
   })
   const refreshMargin = overrides.refreshMargin || ((today: string) => ingestMarginIfPublished(today))
-  const pipelineAutomation = overrides.pipelineAutomation ?? process.env.DESKTOP_MODE !== '1'
-  const queueClose = overrides.queueClose
-    || (pipelineAutomation ? queueDailyCloseAnalysis : queueCloseAnalysis)
+  const newsAutomation = overrides.newsAutomation ?? process.env.DESKTOP_MODE !== '1'
+  const queueClose = overrides.queueClose || queueDailyCloseAnalysis
   const closeFailed = overrides.closeTasksFailed || closeTasksFailed
   const queuePaper = overrides.queuePaper || queuePaperRhythm
   const queueNews = overrides.queueNews || queueNewsPipeline
@@ -275,7 +259,7 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
       const tradingDay = await tradingDayOf(clock.date)
 
       // 新闻是 7×24 的；本地 Web 用 30 分钟幂等桶，避免重启/多进程重复调用 LLM。
-      if (pipelineAutomation && stamp - lastNewsAt >= NEWS_INTERVAL_MS) {
+      if (newsAutomation && stamp - lastNewsAt >= NEWS_INTERVAL_MS) {
         lastNewsAt = stamp
         try {
           await queueNews(at)

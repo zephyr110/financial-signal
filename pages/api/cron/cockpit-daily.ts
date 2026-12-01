@@ -125,7 +125,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const task = await enqueueTask({
       type: 'daily_close',
       params: force ? { tradeDate: target.tradeDate, force: true } : { tradeDate: target.tradeDate },
-      idempotencyKey: `cockpit-daily:${target.tradeDate}`,
+      // 与内置调度器共用幂等键：桌面端两边都可能在报告发布前入队，同键才能去重。
+      idempotencyKey: `live-close:v2:${target.tradeDate}`,
     })
     if (task.status !== 'queued') {
       if (drain && task.status === 'running') await drainTasks()
