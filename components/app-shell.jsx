@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import { SidebarInset, SidebarProvider } from "./ui/sidebar";
+import { useSidebarDefaultOpen } from "@/lib/sidebar-preference";
 import AppSidebar from "./app-sidebar";
 import AppTopbar from "./app-topbar";
 import { MobileBottomNav } from "./mobile-bottom-nav";
@@ -28,6 +29,8 @@ export default function AppShell({
 }) {
   const scrollRef = useRef(null);
   const router = useRouter();
+  // AppShell 由页面渲染，切页会重新挂载；初始值来自 Cookie 才能保持上次的折叠状态
+  const sidebarDefaultOpen = useSidebarDefaultOpen();
 
   // PWA 离线壳是产品级能力，注册放在共用壳里，旧工作台直接进入时也能装上。
   useEffect(() => {
@@ -54,7 +57,7 @@ export default function AppShell({
   }, []);
 
   return (
-    <SidebarProvider className="flex h-dvh min-h-0 w-full overflow-hidden">
+    <SidebarProvider defaultOpen={sidebarDefaultOpen} className="flex h-dvh min-h-0 w-full overflow-hidden">
       <a
         href="#app-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
