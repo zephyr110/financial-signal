@@ -1079,8 +1079,8 @@ export default function AgentPage() {
             </div>{/* agent-scroll 滚动区 */}
 
             {/* 输入区：与消息流内容列对齐；右侧多 6px 抵掉滚动条占位 */}
-            <div className="shrink-0 bg-background pb-4 pl-3 pr-[18px] pt-3 sm:pb-5 lg:pl-4 lg:pr-[22px]">
-              <div className="mx-auto w-1/2 rounded-2xl border bg-card p-2 shadow-sm transition-all focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+            <div className="shrink-0 bg-background pb-4 pl-4 pr-[22px] pt-3 sm:pb-5 sm:pl-6 sm:pr-[30px]">
+              <div className="mx-auto w-full rounded-2xl border bg-card p-2 shadow-sm transition-all focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 sm:w-1/2">
                 <Textarea
                   ref={inputRef}
                   value={input}

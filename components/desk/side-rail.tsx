@@ -187,7 +187,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
       </CardHeader>
       <CardContent className="min-h-0 p-0 xl:flex-1">
         <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="h-full gap-0">
-          <div className="px-3 py-2.5">
+          <div className="px-4 py-2.5">
             <TabsList className="w-full">
               <TabsTrigger value="actions" className="flex-1">动作·{actions.length}</TabsTrigger>
               <TabsTrigger value="projects" className="flex-1">项目·{projects.length}</TabsTrigger>

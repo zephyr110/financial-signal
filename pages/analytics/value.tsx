@@ -93,7 +93,7 @@ export default function ValueReportPage() {
               </div>
 
               {/* ── 5 项指标 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-6 mb-6">
+              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
                 <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-primary" />
                   指标与阈值对照
@@ -146,7 +146,7 @@ export default function ValueReportPage() {
               </div>
 
               {/* ── 参考指标 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-6">
+              <div className="bg-card border rounded-xl p-4 sm:p-5">
                 <h3 className="text-sm font-semibold text-foreground mb-3">
                   参考指标（无阈值，仅观察）
                 </h3>

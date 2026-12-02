@@ -12,7 +12,7 @@ import { NotificationBell } from "./cockpit/notification-bell";
  */
 export default function AppTopbar({ title, subtitle = null, actions = null }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background px-3 sm:px-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 bg-background px-4 sm:px-6">
       {/* 交互色：默认 muted，hover 高亮 + accent 底，与刷新按钮一致 */}
       <SidebarTrigger
         className="-ml-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

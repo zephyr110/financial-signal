@@ -39,6 +39,27 @@
   --ck-radius: calc(var(--radius) * 1.4);
   --ck-radius-sm: var(--radius);
   --ck-max: 1120px;
+  /* 面板内边距：卡内统一 16/20，主视觉卡 20/24，与页面留白同一节奏 */
+  --ck-panel-pad: 16px;
+  --ck-hero-pad: 20px;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --ck-panel-pad: 20px;
+    --ck-hero-pad: 24px;
+  }
+}
+
+/* 主视觉卡里的自定义区块（简报表头/指标条/页脚）共用同一水平内边距 */
+.ck-hero-pad-x {
+  padding-left: var(--ck-hero-pad);
+  padding-right: var(--ck-hero-pad);
+}
+
+.ck-hero-inset {
+  margin-left: var(--ck-hero-pad);
+  margin-right: var(--ck-hero-pad);
 }
 
 .ck-root {
@@ -110,7 +131,7 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
-  padding: 8px 11px;
+  padding: 10px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-copper) 32%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
   background: color-mix(in srgb, var(--ck-copper-soft) 72%, var(--ck-surface));
@@ -218,7 +239,7 @@
 }
 
 .ck-card-pad {
-  padding: 16px;
+  padding: var(--ck-panel-pad);
 }
 
 .ck-link {
@@ -444,7 +465,7 @@ a.ck-chip:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 15px 18px 0;
+  padding: 16px var(--ck-hero-pad) 0;
 }
 
 .ck-hero-kicker {
@@ -463,7 +484,7 @@ a.ck-chip:hover {
 }
 
 .ck-hero-claim {
-  padding: 8px 18px 2px;
+  padding: 8px var(--ck-hero-pad) 2px;
   color: var(--ck-ink);
   font-family: var(--ck-sans);
   font-size: clamp(20px, 5vw, 26px);
@@ -487,7 +508,7 @@ a.ck-chip:hover {
   justify-content: space-between;
   gap: 10px;
   margin-top: 10px;
-  padding: 11px 18px;
+  padding: 12px var(--ck-hero-pad);
   border-top: 1px solid var(--ck-line);
   background: color-mix(in srgb, var(--ck-surface-2) 50%, transparent);
 }
@@ -507,7 +528,7 @@ a.ck-chip:hover {
 /* ---------- 证据脊柱 ---------- */
 
 .ck-spine {
-  margin: 12px 18px 14px;
+  margin: 12px var(--ck-hero-pad) 16px;
   padding: 0;
   list-style: none;
 }
@@ -628,7 +649,7 @@ a.ck-chip:hover {
 /* ---------- 行情快照 ---------- */
 
 .ck-snapshot {
-  margin: 12px 18px 0;
+  margin: 12px var(--ck-hero-pad) 0;
   padding-top: 11px;
   border-top: 1px solid var(--ck-line);
 }
@@ -810,7 +831,7 @@ a.ck-chip:hover {
   min-height: 48px;
   align-items: center;
   gap: 8px;
-  padding: 11px 14px;
+  padding: 12px var(--ck-panel-pad);
   color: var(--ck-ink);
   font-size: 15px;
   font-weight: 500;
@@ -878,7 +899,7 @@ a.ck-chip:hover {
 }
 
 .ck-disclosure-body {
-  padding: 0 14px 14px;
+  padding: 0 var(--ck-panel-pad) 16px;
 }
 
 /* 展开/收起：Base UI 在面板上暴露 --collapsible-panel-height，高度过渡无需 JS 测量 */
@@ -911,7 +932,7 @@ a.ck-chip:hover {
 /* 数据源状态：默认收起，只留一行摘要。 */
 .ck-source-status .ck-disclosure-head {
   min-height: 40px;
-  padding: 8px 12px;
+  padding: 10px var(--ck-panel-pad);
   font-size: 13px;
 }
 
@@ -926,7 +947,7 @@ a.ck-chip:hover {
 
 /* 首屏内的次级说明：叙述、置信度构成 */
 .ck-hero-extra {
-  margin: 10px 18px 0;
+  margin: 10px var(--ck-hero-pad) 0;
   overflow: hidden;
   border: 1px solid var(--ck-line);
   border-radius: var(--ck-radius-sm);
@@ -936,7 +957,7 @@ a.ck-chip:hover {
 
 .ck-hero-extra .ck-disclosure-head {
   min-height: 36px;
-  padding: 8px 11px;
+  padding: 10px 16px;
   color: var(--ck-muted);
   font-size: 12px;
   font-weight: 500;
@@ -948,7 +969,7 @@ a.ck-chip:hover {
 }
 
 .ck-hero-extra .ck-disclosure-body {
-  padding: 0 11px 10px;
+  padding: 0 16px 12px;
 }
 
 .ck-confidence-breakdown {
@@ -1033,7 +1054,7 @@ a.ck-chip:hover {
 
 .ck-index-card {
   min-width: 0;
-  padding: 11px 10px 9px;
+  padding: 12px;
 }
 
 .ck-index-head {
@@ -1096,7 +1117,7 @@ a.ck-chip:hover {
 }
 
 .ck-pulse-card {
-  padding: 13px 14px;
+  padding: 14px var(--ck-panel-pad);
 }
 
 .ck-pulse-head {
@@ -1237,7 +1258,7 @@ a.ck-chip:hover {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   gap: 10px;
-  padding: 14px 14px;
+  padding: 14px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -1301,7 +1322,7 @@ a.ck-chip:hover {
 
 .ck-doc {
   display: block;
-  padding: 13px 14px;
+  padding: 14px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -1344,7 +1365,7 @@ a.ck-chip:hover {
 /* ---------- 明日关注 ---------- */
 
 .ck-focus-list {
-  padding: 4px 14px;
+  padding: 4px var(--ck-panel-pad);
   list-style: none;
 }
 
@@ -1415,7 +1436,7 @@ a.ck-chip:hover {
 /* ---------- 空状态 ---------- */
 
 .ck-empty {
-  padding: 28px 18px;
+  padding: 32px var(--ck-panel-pad);
   /* 1px 虚线统一描边；上文行高已固定为整数像素，顶边不会落在半个设备像素上 */
   border: 1px dashed color-mix(in srgb, var(--ck-line-strong) 75%, transparent);
   border-radius: var(--ck-radius);
@@ -1448,7 +1469,7 @@ a.ck-chip:hover {
 
 .ck-error-banner {
   margin-bottom: 14px;
-  padding: 10px 12px;
+  padding: 12px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-critical) 35%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
   background: var(--ck-critical-soft);
@@ -1465,7 +1486,7 @@ a.ck-chip:hover {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-  padding: 10px 12px;
+  padding: 12px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-warning) 38%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
   background: var(--ck-warning-soft);
@@ -1597,7 +1618,7 @@ a.ck-chip:hover {
 
 .ck-metric {
   min-width: 0;
-  padding: 12px 13px;
+  padding: 14px 16px;
   border-radius: var(--ck-radius);
   background: var(--ck-surface);
 }
@@ -1640,7 +1661,7 @@ a.ck-chip:hover {
 }
 
 .ck-exposure-row {
-  padding: 11px 13px;
+  padding: 12px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -1772,8 +1793,12 @@ a.ck-chip:hover {
   white-space: nowrap;
 }
 
+.ck-positions-table .ck-table th {
+  padding: 8px var(--ck-panel-pad);
+}
+
 .ck-positions-table .ck-table td {
-  padding: 10px 12px;
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-table-ident {
@@ -1811,7 +1836,7 @@ a.ck-chip:hover {
 }
 
 .ck-position {
-  padding: 12px 14px;
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-position-head {
@@ -1958,7 +1983,7 @@ a.ck-chip:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px 12px;
-  padding: 10px 14px;
+  padding: 12px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -2259,7 +2284,7 @@ a.ck-chip:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px;
+  padding: var(--ck-panel-pad);
 }
 
 .ck-stock-id {
@@ -2307,7 +2332,7 @@ a.ck-chip:hover {
 }
 
 .ck-stock-chart {
-  padding: 0 16px 12px;
+  padding: 0 var(--ck-panel-pad) 12px;
 }
 
 .ck-stock-chart .ck-spark {
@@ -2372,7 +2397,7 @@ a.ck-chip:hover {
 }
 
 .ck-thesis-card {
-  padding: 13px 14px;
+  padding: 16px var(--ck-panel-pad);
 }
 
 .ck-thesis-top {
@@ -2456,7 +2481,7 @@ a.ck-chip:hover {
 /* ---------- 表单 ---------- */
 
 .ck-form {
-  padding: 14px;
+  padding: var(--ck-panel-pad);
 }
 
 .ck-form-title {
@@ -2547,7 +2572,7 @@ a.ck-chip:hover {
 }
 
 .ck-journal-item {
-  padding: 12px 14px;
+  padding: 12px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -2605,7 +2630,7 @@ a.ck-chip:hover {
 /* ---------- 任务中心 ---------- */
 
 .ck-task-composer {
-  padding: 14px;
+  padding: var(--ck-panel-pad);
 }
 
 .ck-task-composer-title {
@@ -2626,7 +2651,7 @@ a.ck-chip:hover {
 .ck-task-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
   margin-top: 10px;
 }
 
@@ -2638,7 +2663,7 @@ a.ck-chip:hover {
   align-items: start;
   justify-content: flex-start;
   gap: 8px;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--ck-line);
   border-radius: var(--ck-radius-sm);
   background: var(--ck-surface);
@@ -2710,7 +2735,7 @@ a.ck-chip:hover {
 }
 
 .ck-task {
-  padding: 13px 14px;
+  padding: 14px var(--ck-panel-pad);
 }
 
 .ck-task-head {
@@ -2801,7 +2826,7 @@ a.ck-chip:hover {
 
 .ck-task-result {
   margin-top: 9px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-left: 2px solid var(--ck-line-strong);
   background: color-mix(in srgb, var(--ck-surface-2) 60%, transparent);
   color: var(--ck-muted);
@@ -2835,7 +2860,7 @@ a.ck-chip:hover {
   color: var(--ck-faint);
   font-size: 13px;
   text-align: center;
-  padding: 24px 12px;
+  padding: 24px var(--ck-panel-pad);
 }
 
 /* ---------- 响应式 ---------- */
@@ -2886,12 +2911,6 @@ a.ck-chip:hover {
     max-width: 72ch;
   }
 
-  .ck-snapshot,
-  .ck-hero-extra {
-    margin-right: 22px;
-    margin-left: 22px;
-  }
-
   .ck-positions-cards {
     display: none;
   }
@@ -2916,11 +2935,11 @@ a.ck-chip:hover {
 
   .ck-impact {
     grid-template-columns: 68px minmax(0, 1fr);
-    padding: 15px 16px;
+    padding: 15px var(--ck-panel-pad);
   }
 
   .ck-index-card {
-    padding: 13px 14px 11px;
+    padding: 14px;
   }
 
   .ck-index-name {
@@ -2931,30 +2950,8 @@ a.ck-chip:hover {
     font-size: 23px;
   }
 
-  .ck-hero-top,
-  .ck-hero-claim {
-    padding-right: 22px;
-    padding-left: 22px;
-  }
-
   .ck-hero-top {
-    padding-top: 18px;
-  }
-
-  .ck-spine {
-    margin-right: 22px;
-    margin-left: 22px;
-  }
-
-  .ck-hero-foot {
-    padding-right: 22px;
-    padding-left: 22px;
-  }
-
-  .ck-card-pad,
-  .ck-form,
-  .ck-task-composer {
-    padding: 18px;
+    padding-top: 20px;
   }
 
   .ck-table {
@@ -3007,7 +3004,7 @@ a.ck-chip:hover {
   }
 
   .ck-index-card {
-    padding: 9px 7px;
+    padding: 10px 8px;
   }
 
   .ck-index-value {
@@ -3296,7 +3293,7 @@ a.ck-chip:hover {
   align-items: center;
   gap: 10px 18px;
   margin-bottom: 12px;
-  padding: 13px 16px;
+  padding: 14px var(--ck-panel-pad);
 }
 
 .ck-live-index-head {
@@ -3397,7 +3394,6 @@ a.ck-chip:hover {
 @media (max-width: 640px) {
   .ck-live-index {
     align-items: flex-start;
-    padding: 12px 14px;
   }
 
   .ck-live-index-main {
@@ -3418,7 +3414,7 @@ a.ck-chip:hover {
 
 .ck-leverage {
   margin-bottom: 12px;
-  padding: 13px 16px;
+  padding: 14px var(--ck-panel-pad);
 }
 
 .ck-leverage-head {
@@ -3603,10 +3599,6 @@ a.ck-chip:hover {
 }
 
 @media (max-width: 640px) {
-  .ck-leverage {
-    padding: 12px 14px;
-  }
-
   .ck-leverage-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

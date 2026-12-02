@@ -111,7 +111,7 @@ export default function SignalDetail({
   return (
     <div className="space-y-6">
       {/* ── Header ── */}
-      <div className="bg-card border rounded-xl p-4 sm:p-6">
+      <div className="bg-card border rounded-xl p-4 sm:p-5">
         <div className="flex items-start gap-3 mb-3">
           <SignalBadge score={signal.signal_score} size="lg" />
           <div className="min-w-0 flex-1">
@@ -172,7 +172,7 @@ export default function SignalDetail({
       </div>
 
       {/* ── Deep Analysis ── */}
-      <div className="bg-card border rounded-xl p-4 sm:p-6">
+      <div className="bg-card border rounded-xl p-4 sm:p-5">
         <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
           <Zap className="h-4 w-4 text-primary" />
           深度分析
@@ -190,7 +190,7 @@ export default function SignalDetail({
 
       {/* ── Industry Backtest ── */}
       {backtest && backtest.length > 0 && (
-        <div className="bg-card border rounded-xl p-4 sm:p-6">
+        <div className="bg-card border rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
             <TrendingUp className="h-4 w-4 text-primary" />
             行业回测
@@ -273,7 +273,7 @@ export default function SignalDetail({
 
       {/* ── Event Thread Context ── */}
       {signal.event_thread && (
-        <div className="bg-card border rounded-xl p-4 sm:p-6">
+        <div className="bg-card border rounded-xl p-4 sm:p-5">
           <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
             <AlertCircle className="h-4 w-4 text-primary" />
             所属事件线索
@@ -305,7 +305,7 @@ export default function SignalDetail({
       )}
 
       {/* ── Original News ── */}
-      <div className="bg-card border rounded-xl p-4 sm:p-6">
+      <div className="bg-card border rounded-xl p-4 sm:p-5">
         <h3 className="text-sm font-semibold text-foreground mb-3">
           原始快讯
         </h3>

@@ -305,7 +305,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className={`shrink-0 pt-6 ${CONTENT_GUTTER}`}>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-3 py-2 text-[13px] text-muted-foreground ring-1 ring-foreground/10">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-4 py-2 text-[13px] text-muted-foreground ring-1 ring-foreground/10">
               <span className="flex items-center gap-1.5 font-medium text-foreground">
                 <Radar className="size-3.5" />
                 交易日 {snapshot.tradeDate || status.tradeDate || '—'}
@@ -323,7 +323,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
 
           {error && (
             <div className={`shrink-0 pt-2 ${CONTENT_GUTTER}`}>
-              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive" role="alert">{error}</div>
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2 text-[13px] text-destructive" role="alert">{error}</div>
             </div>
           )}
 

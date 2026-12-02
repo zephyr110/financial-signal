@@ -258,12 +258,12 @@ export function PaperOverview({
           </div>
         </div>
         <h2 className="ck-hero-claim" id="paper-headline">{today.headline}</h2>
-        <p className="px-[18px] text-[12px] leading-5 text-muted-foreground">
+        <p className="ck-hero-pad-x text-[12px] leading-5 text-muted-foreground">
           {formatDateCn(today.tradeDate)} · 上海时间 {today.now} · 确认截止 {today.cutoffAt}
           {!today.isTradingDay && ' · 今天只采集新闻与政策'}
         </p>
 
-        <div className="mx-[18px] mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
+        <div className="ck-hero-inset mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
           <div className="bg-card p-3">
             <span className="block text-[11px] text-muted-foreground">虚拟总资产</span>
             <b className="mt-0.5 block text-lg font-semibold tabular-nums">

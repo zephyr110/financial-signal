@@ -409,12 +409,12 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         <h2 className="ck-hero-claim" id="agent-headline">
           先看判断准不准，再看赚没赚。
         </h2>
-        <p className="px-[18px] text-[12px] leading-5 text-muted-foreground">
+        <p className="ck-hero-pad-x text-[12px] leading-5 text-muted-foreground">
           正确率按“方向命中”计算：看多后上涨、看空后下跌；alpha 为相对 {dashboard.experiment.benchmarkCode} 的超额。
           所有决策（含未执行）都计入判断样本，执行结果单独列出。
         </p>
 
-        <div className="mx-[18px] mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
+        <div className="ck-hero-inset mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
           <HeroStat
             label={`T+${horizon} 方向正确率`}
             value={pct(stats?.directionHitRate)}
@@ -440,7 +440,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
           />
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-[18px]">
+        <div className="ck-hero-pad-x mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5" role="tablist" aria-label="评估周期">
             {HORIZONS.map((item) => (
               <button
@@ -477,7 +477,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
             </Button>
           </div>
         </div>
-        {queued && <p className="mx-[18px] mt-2 text-[11px] text-muted-foreground">{queued}</p>}
+        {queued && <p className="ck-hero-inset mt-2 text-[11px] text-muted-foreground">{queued}</p>}
 
         {dashboard.curve.length > 1 && (
           <div className="ck-hero-foot">

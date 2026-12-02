@@ -144,7 +144,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
           {thread ? (
             <>
               {/* ── 段① 起因：线索头部 + 最早信号 + 原文 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-6 mb-6">
+              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
                 <div className="flex items-center gap-2 flex-wrap mb-2">
                   {thread.confidence === "high" ? (
                     <Zap className="h-4 w-4 text-amber-500 shrink-0" />
@@ -226,7 +226,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
               </div>
 
               {/* ── 段② 进展时间线 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-6 mb-6">
+              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
                 <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
                   <History className="h-4 w-4 text-primary" />
                   进展时间线（{signals.length} 条）
@@ -280,7 +280,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
               </div>
 
               {/* ── 段③ 市场反应：今日板块涨跌 + 行业回测 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-6 mb-6">
+              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
                 <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
                   <TrendingUp className="h-4 w-4 text-primary" />
                   市场反应
@@ -395,7 +395,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
 
               {/* ── 段④ 后续关注 ── */}
               {hasFollowUp && (
-                <div className="bg-card border rounded-xl p-4 sm:p-6">
+                <div className="bg-card border rounded-xl p-4 sm:p-5">
                   <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
                     <ListChecks className="h-4 w-4 text-primary" />
                     后续关注
