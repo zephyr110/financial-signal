@@ -21,7 +21,8 @@ const INDEXES = [
   { code: '399001.SZ', name: '深证成指', exchange: 'SZSE' },
   { code: '399006.SZ', name: '创业板指', exchange: 'SZSE' },
 ] as const
-const HISTORY_DAYS = 45
+// 与免费源同口径：MA60 需要 ≥60 个交易日，45 天窗口不够。
+const HISTORY_DAYS = 150
 const HISTORY_LOOKBACK_BARS = 20
 const MAX_HISTORY_CODES = 60
 const CALENDAR_WINDOW_DAYS = 30
