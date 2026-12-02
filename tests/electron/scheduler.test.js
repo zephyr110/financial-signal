@@ -135,7 +135,7 @@ describe('createScheduler', () => {
 
   function makeScheduler({
     port, intervalMs = 60000, getSettings, dbPath: db = dbPath, onRunEnd,
-    isDbAvailable, getLlmConfigured,
+    isDbAvailable, getLlmConfigured, now,
   } = {}) {
     return createScheduler({
       baseUrl: `http://127.0.0.1:${port}`,
@@ -148,6 +148,7 @@ describe('createScheduler', () => {
       onRunEnd,
       firstRunDelayMs: 20, // 测试注入:不等待默认 15s
       minIntervalMs: 10,
+      ...(now ? { now } : {}),
     })
   }
 
@@ -201,6 +202,34 @@ describe('createScheduler', () => {
       if (saved.deep === undefined) delete process.env.DEEPSEEK_API_KEY
       else process.env.DEEPSEEK_API_KEY = saved.deep
     }
+  })
+
+  it('runIfOverdue 按墙钟补跑:未到间隔跳过,到点才跑(睡眠后补跑依赖它)', async () => {
+    const paths = []
+    const { port } = await startServer((req, res) => { paths.push(req.url); res.end('{}') })
+    let clock = 1_000_000
+    const scheduler = makeScheduler({ port, intervalMs: 60_000, now: () => clock })
+
+    const fetchRuns = () => paths.filter((p) => p === '/api/cron/fetch').length
+    await scheduler.runIfOverdue({ graceMs: 1_000 }) // 从未跑过 → 立即跑一轮
+    expect(fetchRuns()).toBe(1)
+
+    clock += 30_000
+    expect(await scheduler.runIfOverdue({ graceMs: 1_000 })).toBe('not-due')
+    expect(fetchRuns()).toBe(1) // 未到点不重复请求
+
+    clock += 29_500 // 距上一轮 59.5s ≥ interval - grace
+    await scheduler.runIfOverdue({ graceMs: 1_000 })
+    expect(fetchRuns()).toBe(2)
+  })
+
+  it('stop() 后 runIfOverdue 不再发起请求', async () => {
+    const paths = []
+    const { port } = await startServer((req, res) => { paths.push(req.url); res.end('{}') })
+    const scheduler = makeScheduler({ port })
+    scheduler.stop()
+    expect(await scheduler.runIfOverdue()).toBe('stopped')
+    expect(paths).toHaveLength(0)
   })
 
   it('start() runs after the first-run delay, then on each interval until stop()', async () => {

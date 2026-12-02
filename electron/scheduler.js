@@ -85,6 +85,7 @@ function createScheduler({
   getConfig = loadConfig, getSettings = getAppSettings,
   isDbAvailable, getLlmConfigured,
   firstRunDelayMs = FIRST_RUN_DELAY_MS, minIntervalMs = MIN_INTERVAL_MS,
+  now = () => Date.now(),
 }) {
   const cfg = getConfig(configFile, { intervalMs: DEFAULT_INTERVAL_MS, notifyLastRunAt: null });
   const interval = normalizeIntervalMs(cfg.intervalMs, minIntervalMs);
@@ -92,6 +93,8 @@ function createScheduler({
   let firstRunTimer = null;
   let running = false;
   let stopped = false;
+  // 墙钟上的上一轮起点:睡眠会跳过 setInterval,唤醒后据此判断是否该补跑。
+  let lastAttemptAt = null;
 
   async function runOnce() {
     if (running) return 'running'; // 上一轮仍在跑:跳过并如实上报(不再静默当成功)
@@ -107,6 +110,7 @@ function createScheduler({
       return 'no-db';
     }
     running = true;
+    lastAttemptAt = now();
     try {
       let llmConfigured;
       if (getLlmConfigured) {
@@ -144,6 +148,17 @@ function createScheduler({
     }
   }
 
+  /** 系统唤醒/解锁后补跑:睡眠期间 setInterval 不累积,不补就会一直滞后。
+   *  graceMs 吸收定时器正常抖动,避免刚跑完又被唤醒重复触发。 */
+  async function runIfOverdue({ graceMs = 60_000 } = {}) {
+    if (running) return 'running';
+    if (stopped) return 'stopped';
+    if (lastAttemptAt != null && now() - lastAttemptAt < Math.max(0, interval - graceMs)) {
+      return 'not-due';
+    }
+    return runOnce();
+  }
+
   function start() {
     // 幂等:重复 start(未 stop)先清掉旧定时器,避免双 interval 双发
     if (timer) clearInterval(timer);
@@ -166,7 +181,7 @@ function createScheduler({
     firstRunTimer = null;
   }
 
-  return { start, stop, runOnce };
+  return { start, stop, runOnce, runIfOverdue };
 }
 
 module.exports = {

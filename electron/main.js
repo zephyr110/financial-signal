@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, shell, dialog } = require('electron');
+const { app, BrowserWindow, shell, dialog, powerSaveBlocker, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -27,6 +27,8 @@ let serverManager = null;
 let tray = null;
 // will-quit 后置位:阻止导入链在退出过程中重新拉起 server(幽灵子进程)。
 let appQuitting = false;
+// 调度器运行期间持有的电源断言(0 是合法 id,用 null 判断未持有)。
+let schedulerPowerBlockerId = null;
 
 const isDev = !app.isPackaged;
 if (isDev) {
@@ -91,8 +93,30 @@ function updateSchedulerConfig(patch = {}) {
   return readSchedulerConfig();
 }
 
+/**
+ * 调度器启用期间阻止 macOS App Nap/空闲睡眠:后台时 Electron 会被整体挂起,
+ * setInterval 整段丢失(桌面端出现过数小时抓取空洞,而同时 dev 的 Node 进程
+ * 在 Maintenance Wake 里照常跑)。屏幕仍可熄灭;合盖强制睡眠无法阻止,
+ * 由唤醒后的 runIfOverdue 补跑。
+ */
+function acquireSchedulerPowerBlocker() {
+  if (schedulerPowerBlockerId != null && powerSaveBlocker.isStarted(schedulerPowerBlockerId)) return;
+  schedulerPowerBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+}
+
+function releaseSchedulerPowerBlocker() {
+  if (schedulerPowerBlockerId == null) return;
+  try {
+    if (powerSaveBlocker.isStarted(schedulerPowerBlockerId)) powerSaveBlocker.stop(schedulerPowerBlockerId);
+  } catch (err) {
+    console.error('[scheduler] release power blocker failed:', err.message);
+  }
+  schedulerPowerBlockerId = null;
+}
+
 /** 停掉并丢弃调度器(3 处共用:启动替换、换库重启、崩溃后重建)。 */
 function stopScheduler() {
+  releaseSchedulerPowerBlocker();
   if (scheduler) {
     scheduler.stop();
     scheduler = null;
@@ -214,6 +238,7 @@ async function startScheduler() {
   stopScheduler();
   ensureScheduler();
   scheduler.start();
+  acquireSchedulerPowerBlocker();
 }
 
 /** 首次启动尚无 db 时不要启动调度器(管线会因缺表失败);真正防止建库的是
@@ -337,6 +362,16 @@ if (!gotLock) {
       // 已被切断(见 pages/api/health.ts)。用户做出选择(导入/全新开始)后
       // restartAfterDbChange 内会无条件 startScheduler()(此时 db 必已存在)。
       maybeStartScheduler();
+      // 睡眠期间定时器不累积:唤醒/解锁后按墙钟补跑一轮(是否够时长由调度器判定)。
+      // 监听器只注册一次,scheduler 被重建时仍取当前实例。
+      const catchUpAfterWake = () => {
+        if (isDev || !scheduler) return;
+        scheduler.runIfOverdue().catch((err) => {
+          console.error('[scheduler] wake catch-up failed:', err.message);
+        });
+      };
+      powerMonitor.on('resume', catchUpAfterWake);
+      powerMonitor.on('unlock-screen', catchUpAfterWake);
       registerIpc({
         getDbPath: () => dbPath,
         onImported,
@@ -384,6 +419,7 @@ if (!gotLock) {
   // 退出前停掉 standalone 子进程、销毁托盘(避免残留 node 进程/常驻图标)
   app.on('will-quit', () => {
     appQuitting = true;
+    stopScheduler(); // 释放电源断言并停掉定时器
     if (serverManager) serverManager.stop();
     if (tray) {
       try {
