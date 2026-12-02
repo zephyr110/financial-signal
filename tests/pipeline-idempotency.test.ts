@@ -28,6 +28,7 @@ import {
   createAgentShare,
   getSharedSession,
   deleteAgentSession,
+  normalizeThreadTitle,
 } from '../lib/db';
 import { runBacktest } from '../lib/market';
 import { startPipelineRun, finishPipelineRun, withPipelineRun, getPipelineHealth, isJobFresh } from '../lib/pipeline';
@@ -140,6 +141,116 @@ describe('event_threads 幂等（dedup_key UNIQUE + ON CONFLICT DO UPDATE）', (
     const rows = await db.execute("SELECT * FROM event_threads WHERE dedup_key = '半导体 设备 国产化'");
     expect(rows.rows.length).toBe(1);
     expect(rows.rows[0].stage).toBe('spreading');
+  });
+
+  it('标题改写但新闻集合重叠 → 更新原线索，保留首见标题并刷新识别时间', async () => {
+    const db = await getDb();
+    // 显式 id 隔离其他用例插入的新闻/信号
+    const mkSignals = async (analysisIds: number[]) => {
+      for (const id of analysisIds) {
+        await db.execute({
+          sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+          args: [97000 + id, 'test', `churn-${id}`, 't', 'c', new Date().toISOString()],
+        });
+        await db.execute({
+          sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+                VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+          args: [id, 97000 + id],
+        });
+      }
+      return analysisIds;
+    };
+
+    const firstIds = await mkSignals([9711, 9712, 9713, 9714]);
+    const firstTitle = '中东地缘风险升温与能源供应趋紧';
+    await saveEventThreads([{
+      title: firstTitle, news_ids: firstIds, narrative: 'v1', stage: 'brewing', confidence: 'high',
+      related_industries: ['石油'], key_watch_points: [],
+    }]);
+    const before = await db.execute('SELECT id, created_at FROM event_threads WHERE title = ?', [firstTitle]);
+    expect(before.rows.length).toBe(1);
+
+    // LLM 换措辞并补两条新闻：与首轮共享 4 条（Jaccard 4/6 ≈ 0.67）
+    const extraIds = await mkSignals([9715, 9716]);
+    const mergedIds = [...firstIds.slice(0, 3), extraIds[0], firstIds[3], extraIds[1]];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await saveEventThreads([{
+      title: '中东地缘冲突升级与霍尔木兹海峡风险', news_ids: mergedIds, narrative: 'v2', stage: 'spreading', confidence: 'medium',
+      related_industries: ['石油'], key_watch_points: ['油价'],
+    }]);
+
+    const rows = await db.execute(
+      'SELECT * FROM event_threads WHERE title IN (?, ?)',
+      [firstTitle, '中东地缘冲突升级与霍尔木兹海峡风险']
+    );
+    expect(rows.rows.length).toBe(1);
+    expect(Number(rows.rows[0].id)).toBe(Number(before.rows[0].id));
+    expect(rows.rows[0].title).toBe(firstTitle);
+    expect(rows.rows[0].stage).toBe('spreading');
+    expect(rows.rows[0].narrative).toBe('v2');
+    expect(String(rows.rows[0].created_at) > String(before.rows[0].created_at)).toBe(true);
+
+    const links = await db.execute({
+      sql: 'SELECT signal_id FROM event_thread_signal WHERE thread_id = ? ORDER BY signal_id',
+      args: [before.rows[0].id],
+    });
+    expect(links.rows.map((r) => Number(r.signal_id))).toEqual([...mergedIds].sort((a, b) => a - b));
+  });
+
+  it('新闻集合无重叠 → 新建线索（不同事件不合并）', async () => {
+    const db = await getDb();
+    const mkSignal = async (id: number) => {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [97000 + id, 'test', `disjoint-${id}`, 't', 'c', new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+        args: [id, 97000 + id],
+      });
+    };
+    for (const id of [9721, 9722, 9723, 9724]) await mkSignal(id);
+
+    await saveEventThreads([{ title: '事件甲', news_ids: [9721, 9722], narrative: 'a', stage: 'early', confidence: 'high', related_industries: [], key_watch_points: [] }]);
+    await saveEventThreads([{ title: '事件乙', news_ids: [9723, 9724], narrative: 'b', stage: 'early', confidence: 'high', related_industries: [], key_watch_points: [] }]);
+
+    const rows = await db.execute("SELECT title FROM event_threads WHERE title IN ('事件甲', '事件乙') ORDER BY title");
+    expect(rows.rows.map((r) => r.title)).toEqual(['事件乙', '事件甲']);
+  });
+
+  it('多条历史近似线索并存时更新首条（最小 id，同事件标题跨同步稳定）', async () => {
+    const db = await getDb();
+    for (const id of [9731, 9732, 9733, 9734, 9735]) {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [97000 + id, 'test', `legacy-${id}`, 't', 'c', new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+        args: [id, 97000 + id],
+      });
+    }
+    const insert = async (title: string, newsIds: number[], createdAt: string) => {
+      await db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
+              VALUES (?, ?, 'n', 'brewing', 'high', '[]', '[]', ?, ?)`,
+        args: [title, JSON.stringify(newsIds), normalizeThreadTitle(title), createdAt],
+      });
+    };
+    await insert('旧标题甲', [9731, 9732, 9733, 9734], '2026-11-30T01:00:00.000Z');
+    await insert('旧标题乙', [9733, 9734, 9735], '2026-12-01T01:00:00.000Z');
+
+    await saveEventThreads([{
+      title: '新措辞', news_ids: [9731, 9732, 9733, 9734], narrative: 'n2', stage: 'spreading', confidence: 'high',
+      related_industries: [], key_watch_points: [],
+    }]);
+
+    const rows = await db.execute("SELECT title, stage FROM event_threads WHERE title IN ('旧标题甲', '旧标题乙', '新措辞') ORDER BY id");
+    expect(rows.rows.map((r) => r.title)).toEqual(['旧标题甲', '旧标题乙']);
+    expect(rows.rows[0].stage).toBe('spreading');
+    expect(rows.rows[1].stage).toBe('brewing');
   });
 });
 

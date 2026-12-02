@@ -157,6 +157,32 @@ describe('SQL 聚合读路径', () => {
     expect(list.map((t) => Number(t.id))).not.toContain(focusId);
   });
 
+  it('getEventThreads 折叠历史近重复线索（同一事件只保留最早一条）', async () => {
+    const db = await mod.getDb();
+    const insert = (title: string, ids: number[], createdModifier = '+0 seconds') =>
+      db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, dedup_key, created_at)
+              VALUES (?, ?, 'n', 'early', 'high', ?, datetime('now', ?))`,
+        args: [title, JSON.stringify(ids), title, createdModifier],
+      });
+
+    // 同一事件、不同措辞：共享 3/5 条新闻（Jaccard 0.6）→ 只留首条
+    await insert('商业航天催化', [98701, 98702, 98703, 98704]);
+    await insert('卫星互联网订单落地', [98701, 98702, 98703, 98705], '+1 second');
+    // 仅共享 1 条新闻 → 视为不同事件，都保留
+    await insert('单条重叠甲', [98711, 98712]);
+    await insert('单条重叠乙', [98712, 98713]);
+    // 完全不相关 → 保留
+    await insert('独立事件', [98721, 98722]);
+
+    const titles = (await mod.getEventThreads(24)).map((t) => t.title);
+    expect(titles).toContain('商业航天催化');
+    expect(titles).not.toContain('卫星互联网订单落地');
+    expect(titles).toContain('单条重叠甲');
+    expect(titles).toContain('单条重叠乙');
+    expect(titles).toContain('独立事件');
+  });
+
   it('同一公司多空都有时按信号分权重决胜', async () => {
     const db = await mod.getDb();
     await db.execute({

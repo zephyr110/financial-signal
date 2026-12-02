@@ -2298,13 +2298,8 @@ function trendBucketConfig(hoursBack: number): { bucketHours: number; labelFn: (
   };
 }
 
-/** 同步 event_thread_signal（saveEventThreads 写侧维护） */
-async function syncEventThreadSignals(db, dedupKey: string, newsIds: unknown[]) {
-  const row = await db.execute({
-    sql: 'SELECT id FROM event_threads WHERE dedup_key = ?',
-    args: [dedupKey],
-  });
-  const threadId = row.rows[0]?.id;
+/** 同步 event_thread_signal（saveEventThreads 写侧维护），按线程 id 关联。 */
+async function syncEventThreadSignals(db, threadId: number, newsIds: unknown[]) {
   if (!threadId) return;
   await db.execute({
     sql: 'DELETE FROM event_thread_signal WHERE thread_id = ?',
@@ -2580,7 +2575,48 @@ export async function getIndustryTrend(hoursBack = 24, industries: string[] | nu
 
 // --- Event Threads CRUD ---
 
-/** Save detected event threads, replacing any existing ones. */
+/** news_ids 归一为去重的正整数集合（LLM 原数组或库里的 JSON 字符串）。 */
+function threadNewsIds(value: unknown): Set<number> {
+  const list = Array.isArray(value) ? value : tryParseJson(value);
+  const ids = new Set<number>();
+  for (const raw of list) {
+    const id = Number(raw);
+    if (Number.isFinite(id) && id > 0) ids.add(id);
+  }
+  return ids;
+}
+
+/**
+ * 同一事件判定：共享 ≥2 条新闻且 Jaccard ≥0.5。
+ * 返回匹配分数（0 = 不是同一事件）。LLM 重跑几乎不会复现同一标题（见 saveEventThreads）。
+ */
+function threadMatchScore(a: Set<number>, b: Set<number>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let shared = 0;
+  for (const id of a) if (b.has(id)) shared++;
+  if (shared < 2) return 0;
+  const jaccard = shared / (a.size + b.size - shared);
+  return jaccard >= 0.5 ? jaccard : 0;
+}
+
+/**
+ * 读侧兜底：折叠历史遗留的近重复线索（同一事件、不同措辞），保留 id 最小的一行，
+ * 与 saveEventThreads 的匹配口径一致。只影响列表展示，不改库；保留调用方的时间排序。
+ */
+function collapseDuplicateThreads(threads: any[]): any[] {
+  const kept: Array<{ newsIds: Set<number> }> = [];
+  const keptIds = new Set<number>();
+  const byId = [...threads].sort((a, b) => Number(a.id) - Number(b.id));
+  for (const row of byId) {
+    const newsIds = threadNewsIds(row.news_ids);
+    if (kept.some((k) => threadMatchScore(newsIds, k.newsIds) > 0)) continue;
+    kept.push({ newsIds });
+    keptIds.add(Number(row.id));
+  }
+  return threads.filter((row) => keptIds.has(Number(row.id)));
+}
+
+/** Save detected event threads, updating an existing event when only the LLM wording changed. */
 export async function saveEventThreads(threads) {
   if (!Array.isArray(threads)) return;
   const db = await getDb();
@@ -2592,33 +2628,71 @@ export async function saveEventThreads(threads) {
     args: [cutoff],
   });
 
+  // 标题是 LLM 的同义改写，不能当唯一身份：仅靠 dedup_key 会让每 6 小时的重跑
+  // 追加一批「同一事件、不同措辞」的新行。载入保留窗口内的线索，按新闻集合重叠匹配。
+  const existingResult = await db.execute({
+    sql: 'SELECT id, title, dedup_key, news_ids FROM event_threads',
+    args: [],
+  });
+  const existing = existingResult.rows
+    .map((r) => ({
+      id: Number(r.id),
+      dedupKey: String(r.dedup_key || normalizeThreadTitle(String(r.title))),
+      newsIds: threadNewsIds(r.news_ids),
+    }))
+    .sort((a, b) => a.id - b.id);
+
   const now = new Date().toISOString();
   for (const t of threads) {
-    // 幂等键 = 规范化标题：同标题线程不重复创建，而是更新内容（stage 演进语义）
-    await db.execute({
-      sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(dedup_key) DO UPDATE SET
-              title = excluded.title,
-              news_ids = excluded.news_ids,
-              narrative = excluded.narrative,
-              stage = excluded.stage,
-              confidence = excluded.confidence,
-              industries = excluded.industries,
-              watch_points = excluded.watch_points`,
-      args: [
-        t.title || '未命名事件',
-        JSON.stringify(t.news_ids || []),
-        t.narrative || '',
-        t.stage || 'early',
-        t.confidence || 'medium',
-        JSON.stringify(t.related_industries || []),
-        JSON.stringify(t.key_watch_points || []),
-        normalizeThreadTitle(t.title),
-        now,
-      ],
-    });
-    await syncEventThreadSignals(db, normalizeThreadTitle(t.title), t.news_ids || []);
+    const newsIds = threadNewsIds(t.news_ids);
+    const dedupKey = normalizeThreadTitle(t.title);
+    const content = [
+      t.narrative || '',
+      t.stage || 'early',
+      t.confidence || 'medium',
+      JSON.stringify(t.related_industries || []),
+      JSON.stringify(t.key_watch_points || []),
+    ];
+
+    // 先精确标题，再新闻重叠。重叠命中取 id 最小的一行（首条入库线索）：
+    // created_at 每次更新都会刷新，用它选会来回切换标题；id 稳定，
+    // 因此同一事件的首见标题跨重跑、跨数据同步实例保持不变，只演进阶段与内容。
+    const matched =
+      existing.find((e) => e.dedupKey === dedupKey) ||
+      existing.find((e) => threadMatchScore(newsIds, e.newsIds) > 0);
+
+    let threadId: number;
+    if (matched) {
+      await db.execute({
+        sql: `UPDATE event_threads
+              SET news_ids = ?, narrative = ?, stage = ?, confidence = ?, industries = ?, watch_points = ?, created_at = ?
+              WHERE id = ?`,
+        args: [JSON.stringify(t.news_ids || []), ...content, now, matched.id],
+      });
+      matched.newsIds = newsIds;
+      threadId = matched.id;
+    } else {
+      await db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(dedup_key) DO UPDATE SET
+                title = excluded.title,
+                news_ids = excluded.news_ids,
+                narrative = excluded.narrative,
+                stage = excluded.stage,
+                confidence = excluded.confidence,
+                industries = excluded.industries,
+                watch_points = excluded.watch_points`,
+        args: [t.title || '未命名事件', JSON.stringify(t.news_ids || []), ...content, dedupKey, now],
+      });
+      const inserted = await db.execute({
+        sql: 'SELECT id FROM event_threads WHERE dedup_key = ?',
+        args: [dedupKey],
+      });
+      threadId = Number(inserted.rows[0]?.id);
+      existing.push({ id: threadId, dedupKey, newsIds });
+    }
+    await syncEventThreadSignals(db, threadId, t.news_ids || []);
   }
   clearReadCache();
 }
@@ -2784,7 +2858,7 @@ export async function getEventThreads(
     sql: 'SELECT * FROM event_threads WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?',
     args: [since, safeLimit],
   });
-  const parsed = result.rows.map(parseEventThreadRow);
+  const parsed = collapseDuplicateThreads(result.rows.map(parseEventThreadRow));
   const watchedSet = new Set((industries || []).map((w) => industryDisplayName(w)));
   const filtered = !industries || industries.length === 0
     ? parsed
