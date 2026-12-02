@@ -25,3 +25,6 @@ seed/
 
 # pnpm 本地 store 兜底(全局 store 不可写时的回退产物,不入库)
 .pnpm-store/
+
+# Playwright MCP 会话日志(工具产物,不入库)
+.playwright-mcp/
