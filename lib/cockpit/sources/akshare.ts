@@ -11,11 +11,12 @@ import {
 
 /**
  * AKShare（T2 聚合）补充适配器：只补自选/持仓的日线与涨停池。
- * 日线用 INSERT ... DO NOTHING —— 同键的 T0/T1 行情先到就保留，T2 绝不覆盖。
+ * 日线同键只补缺失字段，绝不覆盖已有值——T0/T1 先到就保留。
  */
 
 const SOURCE_ID = 'akshare'
-const HISTORY_DAYS = 45
+// 与免费源同口径：MA60 需要 ≥60 个交易日，45 天窗口不够。
+const HISTORY_DAYS = 150
 const MAX_CODES = 20
 const TIMEOUT_MS = 30_000
 
@@ -203,16 +204,24 @@ async function writeBars(bars: BarInput[], fetchedAt: string): Promise<number> {
   let inserted = 0
   try {
     for (const bar of bars) {
+      // COALESCE 修复式 upsert 会把「补字段」也计入 rowsAffected，先查存在性才能如实统计新增。
+      const existing = await tx.execute({
+        sql: "SELECT 1 FROM market_bars WHERE code = ? AND trade_date = ? AND adjust_type = 'raw' LIMIT 1",
+        args: [bar.code, bar.tradeDate],
+      })
       const res = await tx.execute({
         sql: `INSERT INTO market_bars
               (code, trade_date, open, high, low, close, volume, amount, adj_factor, adjust_type,
                source_id, fetched_at, is_demo)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'raw', ?, ?, 0)
-              ON CONFLICT(code, trade_date, adjust_type) DO NOTHING`,
+              ON CONFLICT(code, trade_date, adjust_type) DO UPDATE SET
+                amount = COALESCE(market_bars.amount, excluded.amount),
+                volume = COALESCE(NULLIF(market_bars.volume, 0), excluded.volume)
+              WHERE market_bars.is_demo = 0`,
         args: [bar.code, bar.tradeDate, bar.open, bar.high, bar.low, bar.close,
           bar.volume, bar.amount, SOURCE_ID, fetchedAt],
       })
-      inserted += res.rowsAffected
+      if (existing.rows.length === 0 && res.rowsAffected > 0) inserted += 1
     }
     await tx.commit()
   } catch (err) {
@@ -358,7 +367,7 @@ export async function ingestAkshare(options: {
   const limitPoolWritten = await writeLimitPool(limitPool, tradeDate, fetchedAt)
   if (insertedBars < allBars.length) {
     warnings.push(
-      `${allBars.length - insertedBars} 根日线已有同键记录（T0/T1 或此前 T2），保留原来源，未覆盖`,
+      `${allBars.length - insertedBars} 根日线已有同键记录（T0/T1 或此前 T2），保留原来源，仅补缺失字段`,
     )
   }
 

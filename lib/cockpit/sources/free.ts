@@ -11,11 +11,12 @@ import {
 
 /**
  * 免费公开行情源（T2）：东方财富 → 新浪财经 → 腾讯财经。
- * 日线一律 INSERT ... DO NOTHING —— 同键的 T0/T1 行情先到就保留。
+ * 日线同键只补缺失字段（如新浪指数日线没有成交额），绝不覆盖已有值——T0/T1 先到就保留。
  * 全市场快照与涨停池只有东财提供；新浪/腾讯只兜底日线。
  */
 
-const HISTORY_DAYS = 45
+// 闸门 MA60 与个股趋势分要 ≥60 个交易日；45 天窗口只有约 30 根，永远算不出 MA60。
+const HISTORY_DAYS = 150
 const CALENDAR_WINDOW_DAYS = 30
 const LATEST_WINDOW_DAYS = 14
 const TIMEOUT_MS = 20_000
@@ -447,6 +448,51 @@ async function fetchBarsWithFallback(
   throw new Error(`免费源均未取到 ${code} 日线（${failures.join('；')}）`)
 }
 
+/**
+ * 收盘后从腾讯快照补指数成交额：新浪指数日线没有该字段，东财又常不可达。
+ * 响应是 GBK，按 UTF-8 解码中文会乱码，但数字字段全是 ASCII；f30=时间，f37=成交额（万元）。
+ */
+async function fillIndexAmountsFromTencent(
+  bars: BarInput[],
+  tradeDate: string,
+  fetchImpl: FetchLike,
+): Promise<boolean> {
+  const compactDate = tradeDate.replace(/-/g, '')
+  const targets = bars.filter((bar) => bar.tradeDate === tradeDate
+    && (bar.amount === null || bar.amount <= 0)
+    && INDEXES.some((index) => index.code === bar.code))
+  if (targets.length === 0) return false
+  try {
+    const query = targets.map((bar) => quoteSymbol(bar.code)).join(',')
+    const res = await fetchWithTimeout(fetchImpl, TIMEOUT_MS)(`https://qt.gtimg.cn/q=${query}`, {
+      method: 'GET',
+      headers: {
+        Accept: '*/*',
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36',
+        Referer: 'https://gu.qq.com/',
+      },
+    })
+    if (!res.ok) return false
+    const text = await res.text()
+    let filled = 0
+    for (const match of text.matchAll(/v_([a-z]{2}\d{6})="([^"]*)"/g)) {
+      const fields = match[2].split('~')
+      // 快照只是「今天」的收盘数据，历史日期不能拿它回填。
+      if (!str(fields[30]).replace(/\D/g, '').startsWith(compactDate)) continue
+      const prefix = match[1].slice(0, 2)
+      const code = `${match[1].slice(2)}.${prefix === 'sh' ? 'SH' : prefix === 'sz' ? 'SZ' : 'BJ'}`
+      const bar = targets.find((item) => item.code === code)
+      const amountWan = optNum(fields[37])
+      if (!bar || amountWan === null || amountWan <= 0) continue
+      bar.amount = amountWan * 10_000
+      filled += 1
+    }
+    return filled > 0
+  } catch {
+    return false
+  }
+}
+
 function chooseTradeDate(openDates: string[], explicit?: string): string {
   const now = nowDate()
   const today = todayOf(now)
@@ -751,7 +797,10 @@ async function writeBars(bars: BarInput[], fetchedAt: string): Promise<void> {
               (code, trade_date, open, high, low, close, volume, amount, adj_factor, adjust_type,
                source_id, fetched_at, is_demo)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'raw', ?, ?, 0)
-              ON CONFLICT(code, trade_date, adjust_type) DO NOTHING`,
+              ON CONFLICT(code, trade_date, adjust_type) DO UPDATE SET
+                amount = COALESCE(market_bars.amount, excluded.amount),
+                volume = COALESCE(NULLIF(market_bars.volume, 0), excluded.volume)
+              WHERE market_bars.is_demo = 0`,
         args: [bar.code, bar.tradeDate, bar.open, bar.high, bar.low, bar.close,
           bar.volume, bar.amount, bar.sourceId, fetchedAt],
       })
@@ -904,6 +953,11 @@ export async function ingestFreeMarket(options: {
       warnings.push(`${index.name}日线未取到：${messageOf(err)}`)
     }
   }
+  // 缺成交额时补一次腾讯快照，否则闸门的成交额因子会退化成 0（riskOff 误判）。
+  if (await fillIndexAmountsFromTencent(indexBars, tradeDate, fetchImpl)) {
+    providers.add('tencent')
+    log.ok.add('tencent')
+  }
 
   const codes = await researchCodes()
   const universeBars: BarInput[] = []
@@ -1028,6 +1082,9 @@ export async function ingestFreeSymbol(options: {
   const start = addDays(tradeDate, -HISTORY_DAYS)
   const { bars, provider } = await fetchBarsWithFallback(options.code, start, tradeDate, fetchImpl, log)
   const eligible = bars.filter((bar) => bar.tradeDate <= tradeDate)
+  if (INDEXES.some((index) => index.code === options.code)) {
+    await fillIndexAmountsFromTencent(eligible, tradeDate, fetchImpl)
+  }
   await writeBars(eligible, new Date().toISOString())
   await reportLog(log)
   return { code: options.code, tradeDate, bars: eligible.length, source: provider }

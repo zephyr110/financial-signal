@@ -159,7 +159,9 @@ export async function syncPaperSymbolMeta(input: {
       result.unchanged += 1
       continue
     }
-    if (existing) {
+    // 同日重复同步（如盘中补数后 listed_at 变化）不能先关闭再插入——同键 upsert 会把
+    // valid_to 留在「昨天」，当天就没有有效版本。直接覆盖当日行即可。
+    if (existing && str(existing.valid_from) !== input.tradeDate) {
       await db.execute({
         sql: `UPDATE paper_symbol_meta SET valid_to = ?
               WHERE symbol_code = ? AND valid_from = ? AND valid_to IS NULL`,
@@ -178,7 +180,8 @@ export async function syncPaperSymbolMeta(input: {
           is_st = excluded.is_st, lot_size = excluded.lot_size,
           limit_pct_bp = excluded.limit_pct_bp, no_price_limit = excluded.no_price_limit,
           listed_at = excluded.listed_at, delisted_at = excluded.delisted_at,
-          source_id = excluded.source_id, meta_hash = excluded.meta_hash`,
+          source_id = excluded.source_id, meta_hash = excluded.meta_hash,
+          valid_to = NULL`,
       args: [
         symbolCode, input.tradeDate, meta.name, meta.exchange, meta.board, meta.industryCode,
         meta.industryName, meta.isSt ? 1 : 0, meta.lotSize, meta.limitPctBp,
