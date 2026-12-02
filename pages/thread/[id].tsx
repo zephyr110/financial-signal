@@ -80,7 +80,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       <>
         <Head><title>加载中… · 财经信号</title></Head>
         <AppShell title="事件线索">
-          <div className={`flex min-h-full w-full flex-col pb-12 pt-8 ${CONTENT_GUTTER}`}>
+          <div className={`flex min-h-full w-full flex-col pb-12 pt-6 ${CONTENT_GUTTER}`}>
             <div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
               <span className="text-sm">加载中…</span>
@@ -96,10 +96,10 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       <>
         <Head><title>事件线索 · 财经信号</title></Head>
         <AppShell title="事件线索">
-          <div className={`w-full pb-12 pt-8 ${CONTENT_GUTTER}`}>
+          <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
             <Link
               href="/analysis"
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
+              className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               返回分析面板
@@ -132,10 +132,10 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       </Head>
 
       <AppShell title="事件线索">
-        <div className={`w-full pb-12 pt-8 ${CONTENT_GUTTER}`}>
+        <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
           <Link
             href={thread ? `/analysis?thread=${thread.id}#threads` : "/analysis"}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
+            className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             返回分析面板
