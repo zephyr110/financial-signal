@@ -219,7 +219,7 @@ describe('event_threads 幂等（dedup_key UNIQUE + ON CONFLICT DO UPDATE）', (
     expect(rows.rows.map((r) => r.title)).toEqual(['事件乙', '事件甲']);
   });
 
-  it('多条历史近似线索并存时更新首条（最小 id，同事件标题跨同步稳定）', async () => {
+  it('多条历史近似线索并存时更新组代表（最小 id），不新建行', async () => {
     const db = await getDb();
     for (const id of [9731, 9732, 9733, 9734, 9735]) {
       await db.execute({
@@ -239,8 +239,9 @@ describe('event_threads 幂等（dedup_key UNIQUE + ON CONFLICT DO UPDATE）', (
         args: [title, JSON.stringify(newsIds), normalizeThreadTitle(title), createdAt],
       });
     };
-    await insert('旧标题甲', [9731, 9732, 9733, 9734], '2026-11-30T01:00:00.000Z');
-    await insert('旧标题乙', [9733, 9734, 9735], '2026-12-01T01:00:00.000Z');
+    // 相对时间：7 天保留窗口内的两条历史行（甲、乙只共享 2/5 条，不是同一事件）
+    await insert('旧标题甲', [9731, 9732, 9733, 9734], iso(48));
+    await insert('旧标题乙', [9733, 9734, 9735], iso(24));
 
     await saveEventThreads([{
       title: '新措辞', news_ids: [9731, 9732, 9733, 9734], narrative: 'n2', stage: 'spreading', confidence: 'high',
@@ -251,6 +252,45 @@ describe('event_threads 幂等（dedup_key UNIQUE + ON CONFLICT DO UPDATE）', (
     expect(rows.rows.map((r) => r.title)).toEqual(['旧标题甲', '旧标题乙']);
     expect(rows.rows[0].stage).toBe('spreading');
     expect(rows.rows[1].stage).toBe('brewing');
+  });
+
+  it('标题命中历史重复行时更新写到组代表，被折叠行保持原样', async () => {
+    const db = await getDb();
+    for (const id of [9741, 9742, 9743, 9744, 9745]) {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [97000 + id, 'test', `representative-${id}`, 't', 'c', new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+        args: [id, 97000 + id],
+      });
+    }
+    const insert = (title: string, ids: number[], modifier: string) =>
+      db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
+              VALUES (?, ?, 'n', 'brewing', 'high', '[]', '[]', ?, datetime('now', ?))`,
+        args: [title, JSON.stringify(ids), normalizeThreadTitle(title), modifier],
+      });
+    // 甲先入库，乙是后续改写（共享 3/5，同一事件）；读侧只展示甲
+    await insert('代表行甲', [9741, 9742, 9743, 9744], '+0 seconds');
+    await insert('改写行乙', [9741, 9742, 9743, 9745], '+1 second');
+
+    // 新一跑措辞与乙相同：精确标题命中乙，但更新必须落到组代表甲
+    await saveEventThreads([{
+      title: '改写行乙', news_ids: [9741, 9742, 9743, 9745], narrative: 'v2', stage: 'spreading', confidence: 'high',
+      related_industries: [], key_watch_points: [],
+    }]);
+
+    const rows = await db.execute(
+      "SELECT title, stage, narrative FROM event_threads WHERE title IN ('代表行甲', '改写行乙') ORDER BY id"
+    );
+    expect(rows.rows.map((r) => r.title)).toEqual(['代表行甲', '改写行乙']);
+    expect(rows.rows[0].stage).toBe('spreading');
+    expect(rows.rows[0].narrative).toBe('v2');
+    expect(rows.rows[1].stage).toBe('brewing');
+    expect(rows.rows[1].narrative).toBe('n');
   });
 });
 

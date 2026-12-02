@@ -475,11 +475,14 @@ export default function Analysis({
     const normalize = (t: any) => ({
       ...t,
       industries: Array.isArray(t.industries) ? t.industries.map(industryDisplayName) : [],
+      group_industries: Array.isArray(t.group_industries) ? t.group_industries.map(industryDisplayName) : [],
     });
     const norm = (threads || []).map(normalize);
     const filtered = watchedEff.length === 0 ? norm : norm.filter(t => {
-      if (!t.industries || t.industries.length === 0) return true;
-      return t.industries.some((ind: string) => watchedEff.includes(ind));
+      // 折叠后代表行行业可能不含命中关注行业的重复行，用事件行业并集判断
+      const inds = t.group_industries.length > 0 ? t.group_industries : t.industries;
+      if (!inds || inds.length === 0) return true;
+      return inds.some((ind: string) => watchedEff.includes(ind));
     });
     if (!focusThreadId) return filtered;
     const targetId = String(focusThreadId);

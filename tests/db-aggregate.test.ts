@@ -183,6 +183,42 @@ describe('SQL 聚合读路径', () => {
     expect(titles).toContain('独立事件');
   });
 
+  it('关注行业过滤按事件组成员判断（代表行行业不同也不丢线索）', async () => {
+    const db = await mod.getDb();
+    const insert = (title: string, ids: number[], industries: string[]) =>
+      db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, dedup_key, industries, created_at)
+              VALUES (?, ?, 'n', 'early', 'high', ?, ?, datetime('now'))`,
+        args: [title, JSON.stringify(ids), title, JSON.stringify(industries)],
+      });
+    // 同一事件：代表行行业石油，被折叠行行业医药（共享 3/4，Jaccard 0.75）
+    await insert('代表行业石油', [98801, 98802, 98803, 98804], ['石油']);
+    await insert('重复行行业医药', [98801, 98802, 98803], ['医药']);
+
+    const hit = await mod.getEventThreads(24, 200, ['医药']);
+    expect(hit.map((t) => t.title)).toEqual(['代表行业石油']);
+    // 客户端还会按事件行业并集再过滤一次（代表行行业可能不含命中的重复行）
+    expect(hit[0].group_industries).toEqual(['石油', '医药']);
+    const miss = await mod.getEventThreads(24, 200, ['半导体']);
+    expect(miss).toHaveLength(0);
+  });
+
+  it('getEventThreads 时间窗按真实时间比较（ISO 写入格式不放大窗口）', async () => {
+    const db = await mod.getDb();
+    const insert = (title: string, offsetH: number) =>
+      db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, dedup_key, created_at)
+              VALUES (?, '[]', 'n', 'early', 'high', ?, ?)`,
+        args: [title, title, new Date(Date.now() - offsetH * 3600 * 1000).toISOString()],
+      });
+    await insert('近窗线索', 12);
+    await insert('窗外线索', 30);
+
+    const titles = (await mod.getEventThreads(24)).map((t) => t.title);
+    expect(titles).toContain('近窗线索');
+    expect(titles).not.toContain('窗外线索');
+  });
+
   it('同一公司多空都有时按信号分权重决胜', async () => {
     const db = await mod.getDb();
     await db.execute({

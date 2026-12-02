@@ -2305,9 +2305,8 @@ async function syncEventThreadSignals(db, threadId: number, newsIds: unknown[]) 
     sql: 'DELETE FROM event_thread_signal WHERE thread_id = ?',
     args: [threadId],
   });
-  const ids = (newsIds || [])
-    .map((id) => Number(id))
-    .filter((id) => Number.isFinite(id) && id > 0);
+  // 复用新闻 id 规范化（数组或 JSON 串都吃，去重非正整数）
+  const ids = [...threadNewsIds(newsIds)];
   if (ids.length === 0) return;
   const idPlaceholders = ids.map(() => '?').join(', ');
   const existing = await db.execute({
@@ -2599,21 +2598,32 @@ function threadMatchScore(a: Set<number>, b: Set<number>): number {
   return jaccard >= 0.5 ? jaccard : 0;
 }
 
+type NewsOverlapGroup<T> = { representative: T; members: T[] };
+
 /**
- * 读侧兜底：折叠历史遗留的近重复线索（同一事件、不同措辞），保留 id 最小的一行，
- * 与 saveEventThreads 的匹配口径一致。只影响列表展示，不改库；保留调用方的时间排序。
+ * 按新闻重叠聚成事件组：组代表 = id 最小的一行（首条入库线索）。
+ * 读侧折叠、关注行业过滤与写侧更新目标共用这一个口径。
  */
-function collapseDuplicateThreads(threads: any[]): any[] {
-  const kept: Array<{ newsIds: Set<number> }> = [];
-  const keptIds = new Set<number>();
-  const byId = [...threads].sort((a, b) => Number(a.id) - Number(b.id));
-  for (const row of byId) {
-    const newsIds = threadNewsIds(row.news_ids);
-    if (kept.some((k) => threadMatchScore(newsIds, k.newsIds) > 0)) continue;
-    kept.push({ newsIds });
-    keptIds.add(Number(row.id));
+function groupByNewsOverlap<T extends { id: number; newsIds: Set<number> }>(items: T[]): Array<NewsOverlapGroup<T>> {
+  const groups: Array<NewsOverlapGroup<T>> = [];
+  for (const item of [...items].sort((a, b) => a.id - b.id)) {
+    const group = groups.find((g) => threadMatchScore(item.newsIds, g.representative.newsIds) > 0);
+    if (group) group.members.push(item);
+    else groups.push({ representative: item, members: [item] });
   }
-  return threads.filter((row) => keptIds.has(Number(row.id)));
+  return groups;
+}
+
+/**
+ * 读侧折叠：历史遗留的近重复线索只展示组代表行（id 最小、首见标题），不改库。
+ * 返回事件组（含全部成员），关注行业过滤时任一成员命中即保留整组。
+ */
+function groupDuplicateThreads(threads: any[]) {
+  const items = threads.map((row) => ({ row, id: Number(row.id), newsIds: threadNewsIds(row.news_ids) }));
+  return groupByNewsOverlap(items).map((g) => ({
+    representative: g.representative.row,
+    members: g.members.map((m) => m.row),
+  }));
 }
 
 /** Save detected event threads, updating an existing event when only the LLM wording changed. */
@@ -2654,23 +2664,26 @@ export async function saveEventThreads(threads) {
       JSON.stringify(t.key_watch_points || []),
     ];
 
-    // 先精确标题，再新闻重叠。重叠命中取 id 最小的一行（首条入库线索）：
-    // created_at 每次更新都会刷新，用它选会来回切换标题；id 稳定，
-    // 因此同一事件的首见标题跨重跑、跨数据同步实例保持不变，只演进阶段与内容。
+    // 先精确标题，再新闻重叠；命中后把更新写到该事件的读侧代表（组内最小 id）。
+    // 读侧只展示代表行，更新若落在被折叠的重复行上，新内容永远不可见；
+    // id 稳定，代表行保留首见标题，只演进阶段与内容。
     const matched =
       existing.find((e) => e.dedupKey === dedupKey) ||
       existing.find((e) => threadMatchScore(newsIds, e.newsIds) > 0);
+    const target = matched
+      ? (groupByNewsOverlap(existing).find((g) => g.members.some((m) => m === matched))?.representative ?? matched)
+      : null;
 
     let threadId: number;
-    if (matched) {
+    if (target) {
       await db.execute({
         sql: `UPDATE event_threads
               SET news_ids = ?, narrative = ?, stage = ?, confidence = ?, industries = ?, watch_points = ?, created_at = ?
               WHERE id = ?`,
-        args: [JSON.stringify(t.news_ids || []), ...content, now, matched.id],
+        args: [JSON.stringify(t.news_ids || []), ...content, now, target.id],
       });
-      matched.newsIds = newsIds;
-      threadId = matched.id;
+      target.newsIds = newsIds;
+      threadId = target.id;
     } else {
       await db.execute({
         sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
@@ -2726,11 +2739,7 @@ type FocusWeight = {
 async function attachFocusStocks(db, threads: any[]): Promise<any[]> {
   const empty = { bullish: [], bearish: [], watch: [] };
   if (threads.length === 0) return [];
-  const ids = [...new Set(
-    threads.flatMap((t) => (Array.isArray(t.news_ids) ? t.news_ids : []))
-      .map((id) => Number(id))
-      .filter((id) => Number.isFinite(id) && id > 0),
-  )];
+  const ids = [...new Set(threads.flatMap((t) => [...threadNewsIds(t.news_ids)]))];
   if (ids.length === 0) return threads.map((t) => ({ ...t, focus_stocks: empty }));
 
   const rows = await db.execute({
@@ -2854,21 +2863,36 @@ export async function getEventThreads(
   const safeHours = Number.isFinite(hoursBack) ? Math.min(hoursBack, 24 * 30) : 24;
   const safeLimit = Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 1000) : 500;
   const since = isoToSqlite(new Date(Date.now() - safeHours * 60 * 60 * 1000));
+  // julianday 兼容两种时间格式（旧行 'YYYY-MM-DD HH:MM:SS'、新行 ISO 'T…Z'）；
+  // 字符串比较会把边界日整体算进窗口
   const result = await db.execute({
-    sql: 'SELECT * FROM event_threads WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?',
+    sql: `SELECT * FROM event_threads
+          WHERE julianday(created_at) >= julianday(?)
+          ORDER BY julianday(created_at) DESC
+          LIMIT ?`,
     args: [since, safeLimit],
   });
-  const parsed = collapseDuplicateThreads(result.rows.map(parseEventThreadRow));
+  const parsed = result.rows.map(parseEventThreadRow);
   const watchedSet = new Set((industries || []).map((w) => industryDisplayName(w)));
-  const filtered = !industries || industries.length === 0
-    ? parsed
-    : parsed.filter((t) => {
-        // 线索行业(LLM 原始名)与关注行业(板块名)归一后比对
-        const inds = (t.industries as string[]) || [];
-        if (inds.length === 0) return false;
-        return inds.some((ind) => watchedSet.has(industryDisplayName(ind)));
-      });
-  return attachFocusStocks(db, filtered);
+  const groups = groupDuplicateThreads(parsed).filter((group) => {
+    if (!industries || industries.length === 0) return true;
+    // 代表行的行业可能来自更早的措辞；同组任一成员命中关注行业即保留整个事件
+    return group.members.some((t) => {
+      const inds = (t.industries as string[]) || [];
+      return inds.length > 0 && inds.some((ind) => watchedSet.has(industryDisplayName(ind)));
+    });
+  });
+  const groupByRepresentative = new Map(groups.map((g) => [Number(g.representative.id), g]));
+  const visible = parsed
+    .filter((t) => groupByRepresentative.has(Number(t.id)))
+    .map((t) => ({
+      ...t,
+      // 事件全部重复行的行业并集：客户端按关注行业再过滤器时，代表行自身行业可能不含命中的那个
+      group_industries: [...new Set(
+        groupByRepresentative.get(Number(t.id))!.members.flatMap((m) => (m.industries as string[]) || []),
+      )],
+    }));
+  return attachFocusStocks(db, visible);
     },
   );
 }
@@ -2904,9 +2928,7 @@ async function fetchThreadSignals(db, threadId: number, newsIds: unknown[]) {
   if (sigResult.rows.length > 0) {
     return sigResult.rows.map(mapThreadSignalRow);
   }
-  const ids = (newsIds || [])
-    .map((id) => Number(id))
-    .filter((id) => Number.isFinite(id) && id > 0);
+  const ids = [...threadNewsIds(newsIds)];
   if (ids.length === 0) return [];
   const placeholders = ids.map(() => '?').join(', ');
   const fallback = await db.execute({
