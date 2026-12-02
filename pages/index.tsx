@@ -261,7 +261,7 @@ export default function Home({ todayItems: ssgToday, pastDates: ssgDates, today:
         </div>
 
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
-        <div className={`w-full pb-12 ${CONTENT_GUTTER}`}>
+        <div className={`w-full pb-10 sm:pb-14 ${CONTENT_GUTTER}`}>
           {/* 页头与收盘简报同构：顶栏与视图 Tab 已给出页面名，这里只留日期、新鲜度与筛选口径 */}
           <header className="flex flex-wrap items-start justify-between gap-3 pb-5 pt-6">
             <div className="min-w-0">

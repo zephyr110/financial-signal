@@ -31,6 +31,7 @@ export default function NewsCard({ item, index }: NewsCardProps) {
   return (
     <Card
       className={cn(
+        "py-0", // 垂直内边距交给 CardContent，避免与 py-(--card-spacing) 叠加
         isAnimated && "news-card",
         analysis && !hasSignal && "opacity-80"
       )}

@@ -324,7 +324,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
               </div>
               {!loading && memories.length === 0 && <EmptyHint>还没有长期记忆。研究助手会在后续对话中带上这些偏好与结论。</EmptyHint>}
               {memories.map((memory) => (
-                <div key={memory.id} className="group relative flex items-start gap-2 px-4 py-2.5 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
+                <div key={memory.id} className="group relative flex items-start gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <Badge variant="outline" className="h-5 px-1.5 text-[11px]">{SCOPE_LABEL[memory.scope]}</Badge>

@@ -130,7 +130,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   padding: 10px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-copper) 32%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
@@ -507,7 +507,7 @@ a.ck-chip:hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 12px;
   padding: 12px var(--ck-hero-pad);
   border-top: 1px solid var(--ck-line);
   background: color-mix(in srgb, var(--ck-surface-2) 50%, transparent);
@@ -528,7 +528,7 @@ a.ck-chip:hover {
 /* ---------- 证据脊柱 ---------- */
 
 .ck-spine {
-  margin: 12px var(--ck-hero-pad) 16px;
+  margin: 12px var(--ck-hero-pad) 12px;
   padding: 0;
   list-style: none;
 }
@@ -947,7 +947,7 @@ a.ck-chip:hover {
 
 /* 首屏内的次级说明：叙述、置信度构成 */
 .ck-hero-extra {
-  margin: 10px var(--ck-hero-pad) 0;
+  margin: 12px var(--ck-hero-pad) 0;
   overflow: hidden;
   border: 1px solid var(--ck-line);
   border-radius: var(--ck-radius-sm);
@@ -1836,7 +1836,7 @@ a.ck-chip:hover {
 }
 
 .ck-position {
-  padding: 12px var(--ck-panel-pad);
+  padding: 14px var(--ck-panel-pad);
 }
 
 .ck-position-head {
@@ -2397,7 +2397,7 @@ a.ck-chip:hover {
 }
 
 .ck-thesis-card {
-  padding: 16px var(--ck-panel-pad);
+  padding: 14px var(--ck-panel-pad);
 }
 
 .ck-thesis-top {
@@ -2521,7 +2521,7 @@ a.ck-chip:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 11px;
+  margin-top: 12px;
 }
 
 .ck-inline-actions {
@@ -2572,7 +2572,7 @@ a.ck-chip:hover {
 }
 
 .ck-journal-item {
-  padding: 12px var(--ck-panel-pad);
+  padding: 14px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -2652,7 +2652,7 @@ a.ck-chip:hover {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .ck-task-quick {
@@ -2720,7 +2720,7 @@ a.ck-chip:hover {
 }
 
 .ck-task-forms {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .ck-task-forms .ck-disclosure {
@@ -2935,7 +2935,6 @@ a.ck-chip:hover {
 
   .ck-impact {
     grid-template-columns: 68px minmax(0, 1fr);
-    padding: 15px var(--ck-panel-pad);
   }
 
   .ck-index-card {
