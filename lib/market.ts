@@ -298,17 +298,23 @@ async function saveSectorMisses(map: SectorMissMap): Promise<void> {
   }
 }
 
-/** 线索与信号里出现过的行业名；市场反应面板需要它们对应的板块行情。 */
+/** 线索与信号里出现过的行业名；市场反应面板需要它们对应的板块行情。
+ * 信号侧只看近 30 天（与回测/深分窗口一致），避免每次市场抓取都展开全表 JSON。 */
 async function collectIndustryNames(): Promise<string[]> {
   try {
     const db = await getDb();
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const res = await db.execute({
       sql: `SELECT DISTINCT value AS name FROM event_threads, json_each(event_threads.industries)
             WHERE event_threads.industries IS NOT NULL AND json_valid(event_threads.industries)
             UNION
-            SELECT DISTINCT value AS name FROM analysis_result, json_each(analysis_result.industries)
-            WHERE analysis_result.industries IS NOT NULL AND json_valid(analysis_result.industries)`,
-      args: [],
+            SELECT DISTINCT j.value AS name
+            FROM analysis_result a
+            JOIN news_archive n ON n.id = a.news_id
+            CROSS JOIN json_each(a.industries) AS j
+            WHERE a.industries IS NOT NULL AND json_valid(a.industries)
+              AND n.published_at >= ?`,
+      args: [since],
     });
     return res.rows
       .map((row) => String(row.name ?? '').trim())

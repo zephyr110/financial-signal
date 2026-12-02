@@ -33,9 +33,13 @@ import { computeSentimentBreakdown } from "@/lib/sentiment";
 import { safeParse } from "../lib/utils";
 import { CONTENT_GUTTER } from "@/lib/layout-classes";
 import { http } from "@/lib/http/client";
+import { isRemoteDbConfigured } from "../lib/db-config";
 
 // 本地库读取代价低：可见时静默对齐已生成的数据；只读接口，不触发任何 LLM 调用。
 const ANALYSIS_AUTO_REFRESH_MS = 30_000;
+// Turso 远端按读取行数计费：Web 端对齐间隔放宽到 5 分钟（与服务端 s-maxage 一致），
+// 桌面端继续跑本地库，保持 30 秒的即时性。
+const ANALYSIS_AUTO_REFRESH_MS_REMOTE = 300_000;
 
 function applyFilters(allItems, cardFilter, scoreFilter, maxScore) {
   let filtered = allItems;
@@ -128,7 +132,9 @@ export default function Analysis({
   sentimentBreakdown: ssgSentimentBreakdown,
   marketToday: ssgMarketToday,
   error: ssgError,
+  dataMode,
 }) {
+  const autoRefreshMs = dataMode === "remote" ? ANALYSIS_AUTO_REFRESH_MS_REMOTE : ANALYSIS_AUTO_REFRESH_MS;
   const router = useRouter();
   const [items, setItems] = useState(() => normSignalItems(ssgItems));
   // 定位目标独立于列表：只用于时间线/线索定位，不参与统计、提醒与分页
@@ -315,14 +321,14 @@ export default function Analysis({
       if (isSearchActiveRef.current || loadingMoreRef.current) return;
       void doAutoRefresh();
     };
-    const timer = window.setInterval(refreshIfIdle, ANALYSIS_AUTO_REFRESH_MS);
+    const timer = window.setInterval(refreshIfIdle, autoRefreshMs);
     // 切回标签页立即对齐，不必再等满一个轮询周期。
     document.addEventListener("visibilitychange", refreshIfIdle);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshIfIdle);
     };
-  }, [doAutoRefresh]);
+  }, [doAutoRefresh, autoRefreshMs]);
 
   // Apply industry filter first, then score/card filters on top。
   // 定位目标在展示层另行动态置顶，不能进入这里：统计与提醒只应看到当前筛选范围。
@@ -469,11 +475,14 @@ export default function Analysis({
     const normalize = (t: any) => ({
       ...t,
       industries: Array.isArray(t.industries) ? t.industries.map(industryDisplayName) : [],
+      group_industries: Array.isArray(t.group_industries) ? t.group_industries.map(industryDisplayName) : [],
     });
     const norm = (threads || []).map(normalize);
     const filtered = watchedEff.length === 0 ? norm : norm.filter(t => {
-      if (!t.industries || t.industries.length === 0) return true;
-      return t.industries.some((ind: string) => watchedEff.includes(ind));
+      // 折叠后代表行行业可能不含命中关注行业的重复行，用事件行业并集判断
+      const inds = t.group_industries.length > 0 ? t.group_industries : t.industries;
+      if (!inds || inds.length === 0) return true;
+      return inds.some((ind: string) => watchedEff.includes(ind));
     });
     if (!focusThreadId) return filtered;
     const targetId = String(focusThreadId);
@@ -794,6 +803,9 @@ export default function Analysis({
 }
 
 export async function getStaticProps() {
+  // 远端库（Vercel）ISR 再生成次数受套餐与读取计费约束：放长 revalidate 并让客户端降频。
+  const remote = isRemoteDbConfigured();
+  const dataMode = remote ? "remote" : "local";
   try {
     const [news, stats, heatmap, trend, threads, companyHeatmap, sentimentRows, marketToday] = await Promise.all([
       getAnalyzedNews({ minScore: 1, hoursBack: 24, limit: 50 }),
@@ -826,8 +838,9 @@ export async function getStaticProps() {
         companyHeatmap: companyHeatmap || [],
         sentimentBreakdown: aggregateSentimentRows(sentimentRows),
         marketToday: marketToday || [],
+        dataMode,
       },
-      revalidate: 600,
+      revalidate: remote ? 1800 : 600,
     };
   } catch (e) {
     console.error("Analysis getStaticProps error:", e);
@@ -842,6 +855,7 @@ export async function getStaticProps() {
         companyHeatmap: [],
         sentimentBreakdown: [],
         marketToday: [],
+        dataMode,
       },
       revalidate: 60,
     };

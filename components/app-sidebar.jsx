@@ -54,7 +54,7 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" {...props}>
+      <Sidebar {...props} collapsible="icon">
         {/* 高度与顶栏 h-14 一致并垂直居中，品牌块与右侧标题同一水平线 */}
         <SidebarHeader className="h-14 shrink-0 justify-center px-2 py-0 group-data-[collapsible=icon]:p-0">
           <SidebarMenu className={SIDEBAR_ICON_RAIL_MENU}>
@@ -82,21 +82,15 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
         <SidebarContent className="gap-0">
           {SIDEBAR_GROUPS.map((group, index) => (
             <Fragment key={group.label}>
-              {/* 收起态组标题隐藏，靠细分隔线区分 日常/研究/系统；两端内缩对齐图标轴。
-                  mb 比 mt 多 2px：组标题 -mt-8 上溢 2px，抵消后线上下各留 12px */}
+              {/* 收起态组标题隐藏，靠细分隔线分区；mx-3 两端对齐图标区。
+                  线上下各留 12px：上 = 末组 pb-1 + mt-2；下 = mb-0.5 + 组 pt-3 + 标题净高(-6) + gap-1 */}
               {index > 0 && (
                 <div
                   aria-hidden="true"
-                  className="mx-3 mt-2 mb-3.5 hidden h-px shrink-0 bg-sidebar-border group-data-[collapsible=icon]:block"
+                  className="mx-3 mt-2 mb-0.5 hidden h-px shrink-0 bg-sidebar-border group-data-[collapsible=icon]:block"
                 />
               )}
-              <SidebarGroup
-                className={cn(
-                  "gap-1 px-2 pb-1 pt-3 first:pt-1",
-                  // 只有线下方的组需要归零上内边距（否则第一组图标上移被内容区裁切）
-                  index > 0 && "group-data-[collapsible=icon]:pt-0!",
-                )}
-              >
+              <SidebarGroup className="gap-1 px-2 pb-1 pt-3 first:pt-1">
                 <SidebarGroupLabel className="mb-0.5 h-6 px-2 text-[11px] font-medium tracking-wide text-sidebar-foreground/55">
                   {group.label}
                 </SidebarGroupLabel>

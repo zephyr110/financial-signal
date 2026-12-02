@@ -20,20 +20,111 @@ Installable as a PWA on mobile, and shipped as an Electron desktop app for fully
 
 ## Research pipeline
 
+### Data & processing flow
+
+```mermaid
+flowchart TB
+  subgraph sources["Data sources"]
+    news["7×24 flash news<br/>Sina · 10jqka · Wallstreetcn"]
+    filings["T0 official filings<br/>SSE · CNINFO · CSRC"]
+    quotes["Market data<br/>Tushare Pro (T1) · AKShare (T2)"]
+    overseas["Overnight moves<br/>CBOE delayed quotes"]
+    realtime["Optional paid snapshot<br/>delay-labeled items only"]
+  end
+
+  subgraph signal["Signal pipeline"]
+    fetch["fetch — news ingest"]
+    analyze["analyze — LLM score 1–5"]
+    deep["deep-analyze<br/>industries · companies · tags"]
+    threads["event-threads<br/>clusters + stage"]
+    market["fetch-market<br/>sector quotes + backtest"]
+  end
+
+  subgraph cockpit["Cockpit pipeline"]
+    close["daily_close<br/>bars · filings · closing brief"]
+    snap["market_snapshot<br/>sector daily bars"]
+    tick["desk_tick<br/>breadth · judgments · alerts"]
+    evaluate["evaluations<br/>1 / 5 / 20 trading days"]
+    investigate["desk_investigation<br/>agent evidence pull"]
+  end
+
+  subgraph store["SQLite / libSQL — local file, Turso on Vercel"]
+    newsdb[("news_archive · analysis_result<br/>event_threads · backtest_result")]
+    mkdb[("market_data · market_bars<br/>industry_daily · overseas_quotes")]
+    ckdb[("reports · judgments · alerts<br/>judgment_evidence · judgment_evaluations")]
+    wdb[("tasks · notifications · theses<br/>portfolio · agent_* · llm_usage")]
+  end
+
+  subgraph app["Next.js 16 · Pages Router"]
+    pages["ISR pages + JSON APIs"]
+    worker["single task worker<br/>core / interactive lanes"]
+    sse["SSE — task events · agent chat"]
+  end
+
+  clients["Web PWA (Turso) · Electron desktop (local DB)"]
+
+  news --> fetch --> analyze --> deep --> threads
+  fetch --> newsdb
+  analyze --> newsdb
+  deep --> newsdb
+  threads --> newsdb
+  newsdb --> market
+  quotes --> market --> mkdb
+  news --> close
+  filings --> close
+  quotes --> close
+  close --> ckdb
+  close --> mkdb
+  quotes --> snap --> mkdb
+  newsdb --> tick
+  mkdb --> tick
+  tick --> ckdb
+  tick --> evaluate
+  evaluate --> ckdb
+  ckdb --> investigate --> worker
+  overseas --> mkdb
+  realtime --> newsdb
+  newsdb --> pages
+  mkdb --> pages
+  ckdb --> pages
+  wdb --> pages
+  pages --> clients
+  pages -->|enqueue| worker
+  worker --> wdb
+  worker --> sse --> clients
 ```
-T0 official disclosures ─┐
-Tushare Pro market data ─┼─► industry aggregation ─► market + industry judgments
-news sources ────────────┘                              │
-                                                        ├─► alerts ─► investigations (agent)
-CBOE delayed quotes ─────► overnight context            └─► evaluations (1/5/20 trading days)
-        │
-        ▼
-   SQLite / libSQL  ─►  Next.js 16 (Pages Router)  ─►  cockpit UI (PWA)
+
+### Scheduling
+
+```mermaid
+flowchart LR
+  subgraph hosted["Vercel + Turso"]
+    qstash["QStash<br/>every 30 min"]
+    gh["GitHub Actions<br/>daily 21:17 UTC (fallback)"]
+    cron["Vercel Cron<br/>fetch 01:17 · analyze 01:47 UTC"]
+    endpoints["/api/cron/fetch · analyze · deep-analyze<br/>event-threads · fetch-market<br/>idempotent · CRON_SECRET · self-throttled"]
+  end
+  subgraph localrun["Local web & desktop"]
+    sched["In-process scheduler (self-hosted web)<br/>30 s tick · 15:35 close chain<br/>news pass every 30 min"]
+    esched["Electron scheduler (desktop)<br/>every 30 min, configurable"]
+    worker["task worker<br/>core / interactive lanes"]
+  end
+  db[("SQLite / Turso")]
+
+  qstash --> endpoints
+  gh --> endpoints
+  cron --> endpoints
+  endpoints --> db
+  sched --> worker
+  esched --> worker
+  worker --> db
 ```
 
 - **Daily close (`daily_close`)** pulls quotes, ingests official announcements and produces the verified closing brief.
 - **Desk tick (`desk_tick`)** aggregates industry breadth, turnover and momentum, writes judgments and evidence in one transaction, then evaluates matured judgments against realized returns.
 - **Investigations (`desk_investigation`)** run on the interactive lane so slow evidence collection never blocks the closing pipeline.
+
+The desktop app bundles the same pipelines and runs them inside Electron against its local SQLite file. On the web (Turso) the jobs above are triggered by the schedulers shown, and read-heavy pages are served through ISR, HTTP caching and in-process TTL caches to keep per-visit row reads bounded.
 
 ## Data sources
 
@@ -59,7 +150,7 @@ pnpm install
 pnpm dev        # http://localhost:3000
 pnpm build
 pnpm start
-pnpm test       # Vitest, 832 tests
+pnpm test       # Vitest, 1,140 tests
 pnpm typecheck  # tsc --noEmit
 ```
 

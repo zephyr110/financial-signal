@@ -17,6 +17,7 @@ import {
   getPipelineCursor,
   setPipelineCursor,
   resetStuckCursor,
+  getNeedsDeepAnalysis,
   getUnanalyzedNews,
   getEventAnalytics,
   getEventMetrics,
@@ -27,6 +28,7 @@ import {
   createAgentShare,
   getSharedSession,
   deleteAgentSession,
+  normalizeThreadTitle,
 } from '../lib/db';
 import { runBacktest } from '../lib/market';
 import { startPipelineRun, finishPipelineRun, withPipelineRun, getPipelineHealth, isJobFresh } from '../lib/pipeline';
@@ -140,6 +142,156 @@ describe('event_threads 幂等（dedup_key UNIQUE + ON CONFLICT DO UPDATE）', (
     expect(rows.rows.length).toBe(1);
     expect(rows.rows[0].stage).toBe('spreading');
   });
+
+  it('标题改写但新闻集合重叠 → 更新原线索，保留首见标题并刷新识别时间', async () => {
+    const db = await getDb();
+    // 显式 id 隔离其他用例插入的新闻/信号
+    const mkSignals = async (analysisIds: number[]) => {
+      for (const id of analysisIds) {
+        await db.execute({
+          sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+          args: [97000 + id, 'test', `churn-${id}`, 't', 'c', new Date().toISOString()],
+        });
+        await db.execute({
+          sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+                VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+          args: [id, 97000 + id],
+        });
+      }
+      return analysisIds;
+    };
+
+    const firstIds = await mkSignals([9711, 9712, 9713, 9714]);
+    const firstTitle = '中东地缘风险升温与能源供应趋紧';
+    await saveEventThreads([{
+      title: firstTitle, news_ids: firstIds, narrative: 'v1', stage: 'brewing', confidence: 'high',
+      related_industries: ['石油'], key_watch_points: [],
+    }]);
+    const before = await db.execute('SELECT id, created_at FROM event_threads WHERE title = ?', [firstTitle]);
+    expect(before.rows.length).toBe(1);
+
+    // LLM 换措辞并补两条新闻：与首轮共享 4 条（Jaccard 4/6 ≈ 0.67）
+    const extraIds = await mkSignals([9715, 9716]);
+    const mergedIds = [...firstIds.slice(0, 3), extraIds[0], firstIds[3], extraIds[1]];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await saveEventThreads([{
+      title: '中东地缘冲突升级与霍尔木兹海峡风险', news_ids: mergedIds, narrative: 'v2', stage: 'spreading', confidence: 'medium',
+      related_industries: ['石油'], key_watch_points: ['油价'],
+    }]);
+
+    const rows = await db.execute(
+      'SELECT * FROM event_threads WHERE title IN (?, ?)',
+      [firstTitle, '中东地缘冲突升级与霍尔木兹海峡风险']
+    );
+    expect(rows.rows.length).toBe(1);
+    expect(Number(rows.rows[0].id)).toBe(Number(before.rows[0].id));
+    expect(rows.rows[0].title).toBe(firstTitle);
+    expect(rows.rows[0].stage).toBe('spreading');
+    expect(rows.rows[0].narrative).toBe('v2');
+    expect(String(rows.rows[0].created_at) > String(before.rows[0].created_at)).toBe(true);
+
+    const links = await db.execute({
+      sql: 'SELECT signal_id FROM event_thread_signal WHERE thread_id = ? ORDER BY signal_id',
+      args: [before.rows[0].id],
+    });
+    expect(links.rows.map((r) => Number(r.signal_id))).toEqual([...mergedIds].sort((a, b) => a - b));
+  });
+
+  it('新闻集合无重叠 → 新建线索（不同事件不合并）', async () => {
+    const db = await getDb();
+    const mkSignal = async (id: number) => {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [97000 + id, 'test', `disjoint-${id}`, 't', 'c', new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+        args: [id, 97000 + id],
+      });
+    };
+    for (const id of [9721, 9722, 9723, 9724]) await mkSignal(id);
+
+    await saveEventThreads([{ title: '事件甲', news_ids: [9721, 9722], narrative: 'a', stage: 'early', confidence: 'high', related_industries: [], key_watch_points: [] }]);
+    await saveEventThreads([{ title: '事件乙', news_ids: [9723, 9724], narrative: 'b', stage: 'early', confidence: 'high', related_industries: [], key_watch_points: [] }]);
+
+    const rows = await db.execute("SELECT title FROM event_threads WHERE title IN ('事件甲', '事件乙') ORDER BY title");
+    expect(rows.rows.map((r) => r.title)).toEqual(['事件乙', '事件甲']);
+  });
+
+  it('多条历史近似线索并存时更新组代表（最小 id），不新建行', async () => {
+    const db = await getDb();
+    for (const id of [9731, 9732, 9733, 9734, 9735]) {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [97000 + id, 'test', `legacy-${id}`, 't', 'c', new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+        args: [id, 97000 + id],
+      });
+    }
+    const insert = async (title: string, newsIds: number[], createdAt: string) => {
+      await db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
+              VALUES (?, ?, 'n', 'brewing', 'high', '[]', '[]', ?, ?)`,
+        args: [title, JSON.stringify(newsIds), normalizeThreadTitle(title), createdAt],
+      });
+    };
+    // 相对时间：7 天保留窗口内的两条历史行（甲、乙只共享 2/5 条，不是同一事件）
+    await insert('旧标题甲', [9731, 9732, 9733, 9734], iso(48));
+    await insert('旧标题乙', [9733, 9734, 9735], iso(24));
+
+    await saveEventThreads([{
+      title: '新措辞', news_ids: [9731, 9732, 9733, 9734], narrative: 'n2', stage: 'spreading', confidence: 'high',
+      related_industries: [], key_watch_points: [],
+    }]);
+
+    const rows = await db.execute("SELECT title, stage FROM event_threads WHERE title IN ('旧标题甲', '旧标题乙', '新措辞') ORDER BY id");
+    expect(rows.rows.map((r) => r.title)).toEqual(['旧标题甲', '旧标题乙']);
+    expect(rows.rows[0].stage).toBe('spreading');
+    expect(rows.rows[1].stage).toBe('brewing');
+  });
+
+  it('标题命中历史重复行时更新写到组代表，被折叠行保持原样', async () => {
+    const db = await getDb();
+    for (const id of [9741, 9742, 9743, 9744, 9745]) {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [97000 + id, 'test', `representative-${id}`, 't', 'c', new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (id, news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, ?, 4, 'industry', 'significant', 'positive', 's')`,
+        args: [id, 97000 + id],
+      });
+    }
+    const insert = (title: string, ids: number[], modifier: string) =>
+      db.execute({
+        sql: `INSERT INTO event_threads (title, news_ids, narrative, stage, confidence, industries, watch_points, dedup_key, created_at)
+              VALUES (?, ?, 'n', 'brewing', 'high', '[]', '[]', ?, datetime('now', ?))`,
+        args: [title, JSON.stringify(ids), normalizeThreadTitle(title), modifier],
+      });
+    // 甲先入库，乙是后续改写（共享 3/5，同一事件）；读侧只展示甲
+    await insert('代表行甲', [9741, 9742, 9743, 9744], '+0 seconds');
+    await insert('改写行乙', [9741, 9742, 9743, 9745], '+1 second');
+
+    // 新一跑措辞与乙相同：精确标题命中乙，但更新必须落到组代表甲
+    await saveEventThreads([{
+      title: '改写行乙', news_ids: [9741, 9742, 9743, 9745], narrative: 'v2', stage: 'spreading', confidence: 'high',
+      related_industries: [], key_watch_points: [],
+    }]);
+
+    const rows = await db.execute(
+      "SELECT title, stage, narrative FROM event_threads WHERE title IN ('代表行甲', '改写行乙') ORDER BY id"
+    );
+    expect(rows.rows.map((r) => r.title)).toEqual(['代表行甲', '改写行乙']);
+    expect(rows.rows[0].stage).toBe('spreading');
+    expect(rows.rows[0].narrative).toBe('v2');
+    expect(rows.rows[1].stage).toBe('brewing');
+    expect(rows.rows[1].narrative).toBe('n');
+  });
 });
 
 describe('backtest 幂等（UNIQUE(signal_date, industry) + INSERT OR REPLACE）', () => {
@@ -213,19 +365,67 @@ describe('批处理游标（P1.3）', () => {
     expect(mine.some((r) => Number(r.id) === 9604)).toBe(false); // 90 天前被过滤
   });
 
-  it('resetStuckCursor：游标前残留超阈值则重置为 0', async () => {
+  it('resetStuckCursor：深分滞留只看待深分信号，未分析新闻积压不触发复位', async () => {
     const db = await getDb();
-    // 21 条未分析新闻全部位于游标之前（id 9500-9520）
-    for (let i = 0; i < 21; i++) {
+    // 25 条近期待分析新闻（id 9450-9474）属常规积压，深分任务不处理它们
+    for (let i = 0; i < 25; i++) {
       await db.execute({
         sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
-        args: [9500 + i, 'test', `stuck-${i}`, `t${i}`, `c${i}`, new Date().toISOString()],
+        args: [9450 + i, 'test', `unanalyzed-${i}`, `t${i}`, `c${i}`, new Date().toISOString()],
+      });
+    }
+    await setPipelineCursor('deep-analyze', 9474);
+    const c = await resetStuckCursor('deep-analyze', 9474);
+    expect(c).toBe(9474);
+    expect(await getPipelineCursor('deep-analyze')).toBe(9474);
+  });
+
+  it('resetStuckCursor：游标前待深分信号超阈值则重置为 0', async () => {
+    const db = await getDb();
+    // 21 条「已分析(≥3)但缺深分」的信号全部位于游标之前（id 9500-9520）
+    for (let i = 0; i < 21; i++) {
+      const id = 9500 + i;
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [id, 'test', `stuck-${i}`, `t${i}`, `c${i}`, new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, 3, 'industry', 'moderate', 'neutral', ?)`,
+        args: [id, `pending-deep-${i}`],
       });
     }
     await setPipelineCursor('deep-analyze', 9520);
     const c = await resetStuckCursor('deep-analyze', 9520);
     expect(c).toBe(0);
     expect(await getPipelineCursor('deep-analyze')).toBe(0);
+  });
+
+  it('getNeedsDeepAnalysis：只返回 30 天窗内的待深分信号，按 news_id 升序', async () => {
+    const db = await getDb();
+    const ins = async (id: number, publishedAt: string) => {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [id, 'test', `deep-${id}`, `t${id}`, `c${id}`, publishedAt],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, 3, 'industry', 'moderate', 'neutral', ?)`,
+        args: [id, `deep-${id}`],
+      });
+    };
+    // 倒序插入，输出仍应按 news_id 升序；9540 在 30 天窗外应被过滤
+    await ins(9531, new Date().toISOString());
+    await ins(9530, new Date().toISOString());
+    await ins(9540, new Date(Date.now() - 40 * 24 * 3600_000).toISOString());
+
+    const rows = await getNeedsDeepAnalysis(50, 0);
+    const mine = rows.filter((r) => [9530, 9531, 9540].includes(Number(r.id)));
+    expect(mine.map((r) => Number(r.id))).toEqual([9530, 9531]);
+
+    const after = (await getNeedsDeepAnalysis(50, 9530)).map((r) => Number(r.id));
+    expect(after).not.toContain(9530);
+    expect(after).toContain(9531);
   });
 
   it('resetStuckCursor：残留未超阈值不重置游标', async () => {

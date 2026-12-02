@@ -20,15 +20,104 @@
 
 ## 研究链路
 
+### 数据与处理流程
+
+```mermaid
+flowchart TB
+  subgraph sources["数据来源"]
+    news["7×24 快讯<br/>新浪 · 同花顺 · 华尔街见闻"]
+    filings["T0 官方披露<br/>上交所 · 巨潮资讯 · 证监会"]
+    quotes["行情数据<br/>Tushare Pro (T1) · AKShare (T2)"]
+    overseas["隔夜外盘<br/>CBOE 延迟行情"]
+    realtime["可选付费快照<br/>仅收带延迟标注的条目"]
+  end
+
+  subgraph signal["信号管线"]
+    fetch["fetch — 新闻入库"]
+    analyze["analyze — LLM 打分 1–5"]
+    deep["deep-analyze<br/>行业 · 公司 · 标签"]
+    threads["event-threads<br/>事件聚类 + 阶段"]
+    market["fetch-market<br/>板块行情 + 回测"]
+  end
+
+  subgraph cockpit["驾驶舱管线"]
+    close["daily_close<br/>日线 · 公告 · 收盘简报"]
+    snap["market_snapshot<br/>行业板块日行情"]
+    tick["desk_tick<br/>行业宽度 · 判断 · 预警"]
+    evaluate["evaluations<br/>1 / 5 / 20 个交易日后验"]
+    investigate["desk_investigation<br/>研究助手拉取证据"]
+  end
+
+  subgraph store["SQLite / libSQL — 本地文件，Vercel 上为 Turso"]
+    newsdb[("news_archive · analysis_result<br/>event_threads · backtest_result")]
+    mkdb[("market_data · market_bars<br/>industry_daily · overseas_quotes")]
+    ckdb[("reports · judgments · alerts<br/>judgment_evidence · judgment_evaluations")]
+    wdb[("tasks · notifications · theses<br/>portfolio · agent_* · llm_usage")]
+  end
+
+  subgraph app["Next.js 16 · Pages Router"]
+    pages["ISR 页面 + JSON API"]
+    worker["单 worker 任务队列<br/>core / interactive lane"]
+    sse["SSE — 任务事件 · 研究助手会话"]
+  end
+
+  clients["Web PWA（Turso）· Electron 桌面端（本地库）"]
+
+  news --> fetch --> analyze --> deep --> threads
+  fetch --> newsdb
+  analyze --> newsdb
+  deep --> newsdb
+  threads --> newsdb
+  newsdb --> market
+  quotes --> market --> mkdb
+  news --> close
+  filings --> close
+  quotes --> close
+  close --> ckdb
+  close --> mkdb
+  quotes --> snap --> mkdb
+  newsdb --> tick
+  mkdb --> tick
+  tick --> ckdb
+  tick --> evaluate
+  evaluate --> ckdb
+  ckdb --> investigate --> worker
+  overseas --> mkdb
+  realtime --> newsdb
+  newsdb --> pages
+  mkdb --> pages
+  ckdb --> pages
+  wdb --> pages
+  pages --> clients
+  pages -->|入队| worker
+  worker --> wdb
+  worker --> sse --> clients
 ```
-T0 官方披露 ─┐
-Tushare 行情 ─┼─► 行业聚合 ─► 市场 + 行业判断
-新闻源 ───────┘                  │
-                                 ├─► 风险预警 ─► 深挖调查（研究助手）
-CBOE 延迟行情 ─► 隔夜外盘背景     └─► 事后验证（1/5/20 个交易日）
-        │
-        ▼
-   SQLite / libSQL  ─►  Next.js 16 (Pages Router)  ─►  驾驶舱界面（PWA）
+
+### 调度
+
+```mermaid
+flowchart LR
+  subgraph hosted["Vercel + Turso"]
+    qstash["QStash<br/>每 30 分钟"]
+    gh["GitHub Actions<br/>每日 21:17 UTC（兜底）"]
+    cron["Vercel Cron<br/>fetch 01:17 · analyze 01:47 UTC"]
+    endpoints["/api/cron/fetch · analyze · deep-analyze<br/>event-threads · fetch-market<br/>幂等 · CRON_SECRET · 自节流"]
+  end
+  subgraph localrun["本地 Web 与桌面端"]
+    sched["进程内调度器（自托管 Web）<br/>30 秒 tick · 15:35 收盘链路<br/>新闻链路每 30 分钟"]
+    esched["Electron 调度器（桌面端）<br/>默认每 30 分钟，可配置"]
+    worker["任务 worker<br/>core / interactive lane"]
+  end
+  db[("SQLite / Turso")]
+
+  qstash --> endpoints
+  gh --> endpoints
+  cron --> endpoints
+  endpoints --> db
+  sched --> worker
+  esched --> worker
+  worker --> db
 ```
 
 - **每日收盘（`daily_close`）** 拉取行情、抓取官方公告，生成并校验收盘简报。
@@ -61,7 +150,7 @@ pnpm install
 pnpm dev        # http://localhost:3000
 pnpm build
 pnpm start
-pnpm test       # Vitest，832 项
+pnpm test       # Vitest，1,140 项
 pnpm typecheck  # tsc --noEmit
 ```
 
