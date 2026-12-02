@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
@@ -80,39 +80,55 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
         </SidebarHeader>
 
         <SidebarContent className="gap-0">
-          {SIDEBAR_GROUPS.map((group) => (
-            <SidebarGroup className="gap-1 px-2 pb-1 pt-3 first:pt-1" key={group.label}>
-              <SidebarGroupLabel className="mb-0.5 h-6 px-2 text-[11px] font-medium tracking-wide text-sidebar-foreground/55">
-                {group.label}
-              </SidebarGroupLabel>
-              <SidebarMenu className="gap-0.5">
-                {group.items.map((item) => {
-                  const active = item.match(router.pathname);
-                  // 只有 href 就是当前路径时才说“当前页”；子页面只标记所属分区。
-                  const current = router.pathname === item.href;
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        render={
-                          <Link
-                            href={item.href}
-                            aria-current={active ? (current ? "page" : "true") : undefined}
-                            className="no-underline"
-                          />
-                        }
-                        isActive={active}
-                        tooltip={item.label}
-                        onClick={closeOnMobile}
-                        className="h-9 gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-sidebar-accent/70 data-active:!bg-sidebar-primary/10 data-active:!text-sidebar-primary"
-                      >
-                        <item.icon />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroup>
+          {SIDEBAR_GROUPS.map((group, index) => (
+            <Fragment key={group.label}>
+              {/* 收起态组标题隐藏，靠细分隔线区分 日常/研究/系统；两端内缩对齐图标轴。
+                  mb 比 mt 多 2px：组标题 -mt-8 上溢 2px，抵消后线上下各留 12px */}
+              {index > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="mx-3 mt-2 mb-3.5 hidden h-px shrink-0 bg-sidebar-border group-data-[collapsible=icon]:block"
+                />
+              )}
+              <SidebarGroup
+                className={cn(
+                  "gap-1 px-2 pb-1 pt-3 first:pt-1",
+                  // 只有线下方的组需要归零上内边距（否则第一组图标上移被内容区裁切）
+                  index > 0 && "group-data-[collapsible=icon]:pt-0!",
+                )}
+              >
+                <SidebarGroupLabel className="mb-0.5 h-6 px-2 text-[11px] font-medium tracking-wide text-sidebar-foreground/55">
+                  {group.label}
+                </SidebarGroupLabel>
+                <SidebarMenu className="gap-0.5">
+                  {group.items.map((item) => {
+                    const active = item.match(router.pathname);
+                    // 只有 href 就是当前路径时才说“当前页”；子页面只标记所属分区。
+                    const current = router.pathname === item.href;
+                    return (
+                      <SidebarMenuItem key={item.href}>
+                        <SidebarMenuButton
+                          render={
+                            <Link
+                              href={item.href}
+                              aria-current={active ? (current ? "page" : "true") : undefined}
+                              className="no-underline"
+                            />
+                          }
+                          isActive={active}
+                          tooltip={item.label}
+                          onClick={closeOnMobile}
+                          className="h-9 gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-sidebar-accent/70 data-active:!bg-sidebar-primary/10 data-active:!text-sidebar-primary"
+                        >
+                          <item.icon />
+                          <span>{item.label}</span>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroup>
+            </Fragment>
           ))}
 
           {sidebarExtra}
