@@ -224,11 +224,6 @@ export async function getTaskEvents(id: string, afterSeq = 0): Promise<TaskEvent
   }))
 }
 
-/**
- * 同 type + 参数 + 交易日只允许一个任务。显式 key 可用于“今天只生成一次日报”。
- * 排队/运行/成功任务原样返回；失败或取消的任务重置为排队，让同参数可以重试。
- * force 时已成功任务改用唯一 key 新建，真正触发重建而不是被幂等键吞掉。
- */
 /** 两融是 T-1 附加数据：抓取失败只记 warning，不能让行情或收盘任务整体失败。 */
 async function ingestMarginSafe(): Promise<{
   margin: { tradeDate: string; rows: number } | null
@@ -243,6 +238,11 @@ async function ingestMarginSafe(): Promise<{
   }
 }
 
+/**
+ * 同 type + 参数 + 交易日只允许一个任务。显式 key 可用于“今天只生成一次日报”。
+ * 排队/运行/成功任务原样返回；失败或取消的任务重置为排队，让同参数可以重试。
+ * force 时已成功任务改用唯一 key 新建，真正触发重建而不是被幂等键吞掉。
+ */
 export async function enqueueTask(input: {
   type: TaskType
   params?: Record<string, unknown>

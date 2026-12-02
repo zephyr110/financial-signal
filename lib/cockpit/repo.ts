@@ -146,10 +146,13 @@ export async function getLatestMarketDate(): Promise<string | null> {
   return res.rows[0]?.d ? String(res.rows[0].d) : null
 }
 
-function dayDiff(from: string, to: string): number {
-  return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
-  )
+export async function getLatestMarginDate(): Promise<string | null> {
+  const db = await getDb()
+  const res = await db.execute({
+    sql: 'SELECT MAX(trade_date) AS d FROM margin_overview WHERE is_demo = 0 AND total_balance > 0',
+    args: [],
+  })
+  return res.rows[0]?.d ? String(res.rows[0].d) : null
 }
 
 function trailingChange(values: number[], days: number): number | null {
@@ -162,7 +165,7 @@ function trailingChange(values: number[], days: number): number | null {
 
 /**
  * 两融杠杆温度：最新余额、20 日趋势、近 3 年分位与融资买入占比。
- * 数据天然 T-1；滞后几个交易日按交易日历计算，日历缺覆盖时只显示截至日期、不猜 T-N。
+ * 数据天然 T-1；滞后按交易日历两端覆盖计算，缺覆盖时只显示截至日期，不猜 T-N 或滞后。
  */
 export async function getLeverageView(): Promise<LeverageView | null> {
   const db = await getDb()
@@ -171,7 +174,7 @@ export async function getLeverageView(): Promise<LeverageView | null> {
       sql: `SELECT trade_date, financing_balance, securities_balance, total_balance,
                    financing_buy, circulating_mv, financing_pct
             FROM margin_overview
-            WHERE is_demo = 0
+            WHERE is_demo = 0 AND total_balance > 0
             ORDER BY trade_date DESC LIMIT 800`,
       args: [],
     }),
@@ -200,10 +203,11 @@ export async function getLeverageView(): Promise<LeverageView | null> {
       ? round2((num(latest.financing_balance) / latestCirculating) * 100)
       : null
 
-  // 近 3 年分位：同一比值序列，样本不足 120 个交易日（约半年）不给分位，避免过度解读。
+  // 近 3 年分位：必须取到 3 年前的样本；不足 3 年或有效比值不足 120 个都不给分位。
   const cutoff = new Date(`${asOf}T00:00:00Z`)
   cutoff.setUTCFullYear(cutoff.getUTCFullYear() - 3)
   const cutoffDate = cutoff.toISOString().slice(0, 10)
+  const coversCutoff = rows.some((row) => str(row.trade_date) < cutoffDate)
   const ratios: number[] = []
   for (const row of rows) {
     if (str(row.trade_date) < cutoffDate) continue
@@ -211,7 +215,7 @@ export async function getLeverageView(): Promise<LeverageView | null> {
     const total = num(row.total_balance)
     if (circ > 0 && total > 0) ratios.push((total / circ) * 100)
   }
-  const percentile3y = ratios.length >= 120 && latestRatio != null
+  const percentile3y = coversCutoff && ratios.length >= 120 && latestRatio != null
     ? Math.round((ratios.filter((value) => value <= latestRatio + 1e-9).length / ratios.length) * 100)
     : null
 
@@ -219,7 +223,7 @@ export async function getLeverageView(): Promise<LeverageView | null> {
   const financingBuys = rows.map((row) => num(row.financing_buy))
   const latestBuy = num(latest.financing_buy)
   const priorBuys = financingBuys.slice(-21, -1)
-  const financingBuy20dAvg = priorBuys.length >= 5
+  const financingBuy20dAvg = priorBuys.length >= 20
     ? round2(priorBuys.reduce((sum, value) => sum + value, 0) / priorBuys.length)
     : null
   const financingBuyVs20dAvg = financingBuy20dAvg != null && financingBuy20dAvg > 0
@@ -244,18 +248,21 @@ export async function getLeverageView(): Promise<LeverageView | null> {
     } else if (marketDate > asOf) {
       const coverage = await db.execute({
         sql: `SELECT COUNT(*) AS total,
-                     COALESCE(SUM(CASE WHEN is_open = 1 THEN 1 ELSE 0 END), 0) AS open
-              FROM trading_calendar WHERE trade_date > ? AND trade_date <= ?`,
-        args: [asOf, marketDate],
+                     COALESCE(SUM(CASE WHEN is_open = 1 THEN 1 ELSE 0 END), 0) AS open,
+                     COALESCE(SUM(CASE WHEN trade_date = ? AND is_open = 1 THEN 1 ELSE 0 END), 0) AS has_asof,
+                     COALESCE(SUM(CASE WHEN trade_date = ? AND is_open = 1 THEN 1 ELSE 0 END), 0) AS has_market
+              FROM trading_calendar WHERE trade_date >= ? AND trade_date <= ?`,
+        args: [asOf, marketDate, asOf, marketDate],
       })
-      // 只有日历确实覆盖这段区间才给出 T-N；否则留空，别把缺日历误标成 T-0。
-      asOfLag = Number(coverage.rows[0]?.total || 0) > 0
-        ? Number(coverage.rows[0]?.open || 0)
-        : null
+      // 两端都在日历里才敢算 T-N；缺任一端就留空，别把部分日历当成完整覆盖。
+      const covered = Number(coverage.rows[0]?.total || 0) > 0
+        && Number(coverage.rows[0]?.has_asof || 0) > 0
+        && Number(coverage.rows[0]?.has_market || 0) > 0
+      asOfLag = covered ? Math.max(0, Number(coverage.rows[0]?.open || 0) - 1) : null
     }
   }
-  const referenceDate = marketDate || asOf
-  const stale = asOfLag != null ? asOfLag > 1 : dayDiff(asOf, referenceDate) > 4
+  // 日历缺覆盖时不猜滞后；只显示截至日期，避免长假被误标为“数据滞后”。
+  const stale = asOfLag != null && asOfLag > 1
 
   const securities = num(latest.securities_balance)
   return {

@@ -19,6 +19,7 @@ export function sendData<T>(res: NextApiResponse, data: T, meta?: Partial<ApiMet
   res.status(200).json({
     data,
     meta: {
+      ...meta,
       asOf: meta?.asOf || new Date().toISOString(),
       sourceHealth: meta?.sourceHealth || [],
     },

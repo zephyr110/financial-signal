@@ -59,7 +59,7 @@ function parseDate(value: unknown): string | null {
   return match ? match[1] : null
 }
 
-/** 解析东财 RPTA_RZRQ_LSHJ 的 data 数组；缺字段或负值的行整行丢弃，不补零。 */
+/** 解析东财 RPTA_RZRQ_LSHJ 的 data 数组；缺字段、负值或总额非正的行整行丢弃，不补零。 */
 export function parseMarginRows(raw: unknown): MarginRow[] {
   if (!Array.isArray(raw)) return []
   const byDate = new Map<string, MarginRow>()
@@ -72,7 +72,7 @@ export function parseMarginRows(raw: unknown): MarginRow[] {
     const total = optNum(row.RZRQYE)
     const buy = optNum(row.RZMRE)
     if (!tradeDate || financing == null || securities == null || total == null || buy == null) continue
-    if (financing < 0 || securities < 0 || total < 0 || buy < 0) continue
+    if (financing < 0 || securities < 0 || total <= 0 || buy < 0) continue
     const circ = optNum(row.LTSZ)
     byDate.set(tradeDate, {
       tradeDate,
@@ -144,7 +144,7 @@ async function previousOpenDate(today: string): Promise<string | null> {
 
 /**
  * 交易所只在下一交易日开市前公布前一交易日汇总。早上抓取时以“上一开市日是否已入库”
- * 判定是否真的更新；未更新交给调度器重试，不能把旧一日的行当成今晨已完成。
+ * 判定是否真的更新；日历缺失或查询失败时无法确认披露，updated 保持 false，交给调度器重试。
  */
 export async function ingestMarginIfPublished(
   today: string,
@@ -154,10 +154,10 @@ export async function ingestMarginIfPublished(
   tradeDate: string
   expected: string | null
 }> {
-  const expected = await previousOpenDate(today).catch(() => null)
+  const expected = await previousOpenDate(today)
   const result = await ingestMargin({ fetchImpl: options.fetchImpl })
   return {
-    updated: expected == null || result.tradeDate >= expected,
+    updated: expected != null && result.tradeDate >= expected,
     tradeDate: result.tradeDate,
     expected,
   }

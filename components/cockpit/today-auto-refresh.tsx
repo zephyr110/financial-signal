@@ -24,9 +24,10 @@ export function TodayAutoRefresh({ signature }: { signature: string }) {
         if (!res.ok) return
         const json = await res.json() as {
           data?: { tradeDate?: string; issueNo?: number; generatedAt?: string }
+          meta?: { marginAsOf?: string | null }
         }
         const next = json.data
-          ? `${json.data.tradeDate}|${json.data.issueNo}|${json.data.generatedAt}`
+          ? `${json.data.tradeDate}|${json.data.issueNo}|${json.data.generatedAt}|${json.meta?.marginAsOf ?? ''}`
           : ''
         if (!cancelled && next && next !== signatureRef.current) {
           await router.replace(router.asPath, undefined, { scroll: false })

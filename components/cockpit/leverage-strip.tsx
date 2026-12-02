@@ -76,7 +76,7 @@ export default function LeverageStrip({ view }: { view: LeverageView | null }) {
 
         <div className="ck-leverage-trend">
           <div className="ck-leverage-trend-head">
-            <span className="ck-leverage-label">20 日走势</span>
+            <span className="ck-leverage-label">{view.series.length} 日走势</span>
             <span className="ck-leverage-change">
               {view.change20d == null ? '—' : formatSignedPct(view.change20d)}
             </span>

@@ -163,9 +163,6 @@ function FocusStockRow({ tone, stocks }: { tone: Tone; stocks: FocusStock[] }) {
             key={`${stock.code || stock.name}-${index}`}
             className="inline-flex items-center gap-1"
           >
-            {index > 0 && (
-              <span className="text-muted-foreground" aria-hidden="true">、</span>
-            )}
             {stock.code ? (
               <Link
                 href={`/stock/${encodeURIComponent(stock.code)}`}
@@ -182,6 +179,10 @@ function FocusStockRow({ tone, stocks }: { tone: Tone; stocks: FocusStock[] }) {
               </span>
             )}
             <AddToWatchlist stock={stock} />
+            {/* 分隔符归前一个名字，换行时不会以「、」开头 */}
+            {index < stocks.length - 1 && (
+              <span className="text-muted-foreground" aria-hidden="true">、</span>
+            )}
           </span>
         ))}
       </div>

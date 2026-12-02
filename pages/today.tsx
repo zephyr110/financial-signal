@@ -5,7 +5,13 @@ import type { LeverageView, SourceHealth, TodayPayload } from '@/lib/cockpit/typ
 import { formatDateCn, formatTime, todayShanghai } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isChinaMarketOpen } from '@/lib/china-calendar'
-import { getLatestMarketDate, getLeverageView, getSourceHealth, getTodayPayload } from '@/lib/cockpit/repo'
+import {
+  getLatestMarginDate,
+  getLatestMarketDate,
+  getLeverageView,
+  getSourceHealth,
+  getTodayPayload,
+} from '@/lib/cockpit/repo'
 import { todayBriefState, type TodayBriefState } from '@/lib/cockpit/today-state'
 import { serializable } from '@/lib/cockpit/page-data'
 import { stripToolProtocolFromAnswer } from '@/lib/agent/format'
@@ -36,17 +42,19 @@ interface TodayProps {
   briefState: TodayBriefState
   liveQuote: RealtimeQuoteView | null
   leverage: LeverageView | null
+  marginAsOf: string | null
   loadError?: string
 }
 
 export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [payload, sourceHealth, latestMarketDate, leverage] = await Promise.all([
+    const [payload, sourceHealth, latestMarketDate, leverage, marginAsOf] = await Promise.all([
       getTodayPayload(),
       getSourceHealth(),
       getLatestMarketDate(),
       getLeverageView().catch(() => null),
+      getLatestMarginDate().catch(() => null),
     ])
     const today = todayShanghai()
     // 当日简报以收盘快照为准；盘中快照只在简报尚未更新到当天时出现，避免同一指数出现两次。
@@ -59,7 +67,7 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
     const briefState = payload
       ? todayBriefState({ reportDate: payload.tradeDate, today, latestMarketDate, marketOpen })
       : 'current'
-    return { props: serializable({ payload, sourceHealth, briefState, liveQuote, leverage }) }
+    return { props: serializable({ payload, sourceHealth, briefState, liveQuote, leverage, marginAsOf }) }
   } catch (err) {
     console.error('[today]', err instanceof Error ? err.message : err)
     return {
@@ -69,13 +77,22 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
         briefState: 'current',
         liveQuote: null,
         leverage: null,
+        marginAsOf: null,
         loadError: '数据暂时不可用。请稍后刷新，或到任务中心重新生成收盘简报。',
       },
     }
   }
 }
 
-export default function TodayPage({ payload, sourceHealth, briefState, liveQuote, leverage, loadError }: TodayProps) {
+export default function TodayPage({
+  payload,
+  sourceHealth,
+  briefState,
+  liveQuote,
+  leverage,
+  marginAsOf,
+  loadError,
+}: TodayProps) {
   if (!payload) {
     return (
       <>
@@ -152,7 +169,9 @@ export default function TodayPage({ payload, sourceHealth, briefState, liveQuote
         sourceHealth={sourceHealth}
         dataQuality={dataQuality}
       >
-        <TodayAutoRefresh signature={`${payload.tradeDate}|${payload.issueNo}|${payload.generatedAt}`} />
+        <TodayAutoRefresh
+          signature={`${payload.tradeDate}|${payload.issueNo}|${payload.generatedAt}|${marginAsOf ?? ''}`}
+        />
         {notice && (
           <aside
             className={`ck-brief-notice${briefState === 'closed' ? ' is-closed' : ''}`}

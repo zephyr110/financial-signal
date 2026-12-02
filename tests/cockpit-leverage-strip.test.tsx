@@ -59,6 +59,18 @@ describe('今日面板 · 杠杆温度', () => {
     expect(screen.queryByText(/涨跌幅：/)).toBeNull()
   })
 
+  it('走势标题按实际序列长度标注，不写死 20 日', () => {
+    const base = makeView()
+    const { container } = render(<LeverageStrip view={{ ...base, series: base.series.slice(-3) }} />)
+
+    expect(screen.getByText('3 日走势')).toBeTruthy()
+    expect(screen.queryByText('20 日走势')).toBeNull()
+    expect(container.querySelector('.ck-spark')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('两融余额近 3 个交易日走势'),
+    )
+  })
+
   it('同日成交额缺失时显示破折号并说明口径', () => {
     render(<LeverageStrip view={makeView({ financingBuyRatio: null })} />)
 

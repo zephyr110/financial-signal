@@ -110,12 +110,12 @@ export interface LeverageView {
   totalPctOfCirculating: number | null
   /** 融资余额 / 流通市值（东财口径）。 */
   financingPctOfCirculating: number | null
-  /** 当前两融余额占流通市值的近 3 年分位（0-100）；样本不足时为 null。 */
+  /** 当前两融余额占流通市值的近 3 年分位（0-100）；样本未覆盖 3 年时为 null。 */
   percentile3y: number | null
   change5d: number | null
   change20d: number | null
   financingBuy: number
-  /** 此前 20 个交易日的融资买入均值；不足 5 个交易日为 null。 */
+  /** 此前 20 个交易日的融资买入均值；不足 20 个交易日为 null。 */
   financingBuy20dAvg: number | null
   financingBuyVs20dAvg: number | null
   /** 融资买入额 / 两市成交额；同日成交额未入库时为 null。 */
@@ -376,4 +376,6 @@ export interface ValidationResult {
 export interface ApiMeta {
   asOf: string
   sourceHealth: SourceHealth[]
+  /** 两融汇总的最近数据日；用于轮询时感知早间更新。 */
+  marginAsOf?: string | null
 }
