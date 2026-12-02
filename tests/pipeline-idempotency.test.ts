@@ -17,6 +17,7 @@ import {
   getPipelineCursor,
   setPipelineCursor,
   resetStuckCursor,
+  getNeedsDeepAnalysis,
   getUnanalyzedNews,
   getEventAnalytics,
   getEventMetrics,
@@ -213,19 +214,67 @@ describe('批处理游标（P1.3）', () => {
     expect(mine.some((r) => Number(r.id) === 9604)).toBe(false); // 90 天前被过滤
   });
 
-  it('resetStuckCursor：游标前残留超阈值则重置为 0', async () => {
+  it('resetStuckCursor：深分滞留只看待深分信号，未分析新闻积压不触发复位', async () => {
     const db = await getDb();
-    // 21 条未分析新闻全部位于游标之前（id 9500-9520）
-    for (let i = 0; i < 21; i++) {
+    // 25 条近期待分析新闻（id 9450-9474）属常规积压，深分任务不处理它们
+    for (let i = 0; i < 25; i++) {
       await db.execute({
         sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
-        args: [9500 + i, 'test', `stuck-${i}`, `t${i}`, `c${i}`, new Date().toISOString()],
+        args: [9450 + i, 'test', `unanalyzed-${i}`, `t${i}`, `c${i}`, new Date().toISOString()],
+      });
+    }
+    await setPipelineCursor('deep-analyze', 9474);
+    const c = await resetStuckCursor('deep-analyze', 9474);
+    expect(c).toBe(9474);
+    expect(await getPipelineCursor('deep-analyze')).toBe(9474);
+  });
+
+  it('resetStuckCursor：游标前待深分信号超阈值则重置为 0', async () => {
+    const db = await getDb();
+    // 21 条「已分析(≥3)但缺深分」的信号全部位于游标之前（id 9500-9520）
+    for (let i = 0; i < 21; i++) {
+      const id = 9500 + i;
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [id, 'test', `stuck-${i}`, `t${i}`, `c${i}`, new Date().toISOString()],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, 3, 'industry', 'moderate', 'neutral', ?)`,
+        args: [id, `pending-deep-${i}`],
       });
     }
     await setPipelineCursor('deep-analyze', 9520);
     const c = await resetStuckCursor('deep-analyze', 9520);
     expect(c).toBe(0);
     expect(await getPipelineCursor('deep-analyze')).toBe(0);
+  });
+
+  it('getNeedsDeepAnalysis：只返回 30 天窗内的待深分信号，按 news_id 升序', async () => {
+    const db = await getDb();
+    const ins = async (id: number, publishedAt: string) => {
+      await db.execute({
+        sql: 'INSERT OR IGNORE INTO news_archive (id, source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?, ?)',
+        args: [id, 'test', `deep-${id}`, `t${id}`, `c${id}`, publishedAt],
+      });
+      await db.execute({
+        sql: `INSERT OR IGNORE INTO analysis_result (news_id, signal_score, category, impact_level, sentiment, summary)
+              VALUES (?, 3, 'industry', 'moderate', 'neutral', ?)`,
+        args: [id, `deep-${id}`],
+      });
+    };
+    // 倒序插入，输出仍应按 news_id 升序；9540 在 30 天窗外应被过滤
+    await ins(9531, new Date().toISOString());
+    await ins(9530, new Date().toISOString());
+    await ins(9540, new Date(Date.now() - 40 * 24 * 3600_000).toISOString());
+
+    const rows = await getNeedsDeepAnalysis(50, 0);
+    const mine = rows.filter((r) => [9530, 9531, 9540].includes(Number(r.id)));
+    expect(mine.map((r) => Number(r.id))).toEqual([9530, 9531]);
+
+    const after = (await getNeedsDeepAnalysis(50, 9530)).map((r) => Number(r.id));
+    expect(after).not.toContain(9530);
+    expect(after).toContain(9531);
   });
 
   it('resetStuckCursor：残留未超阈值不重置游标', async () => {

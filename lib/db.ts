@@ -192,6 +192,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 19, name: '纸面模拟盘账本/决策卡/元数据', up: migrationPaperSchema },
   { version: 20, name: '模拟盘投资经理 agent 决策留痕与事后评估', up: migrationPaperAgentSchema },
   { version: 21, name: '两融余额日汇总（融资/融券/买入/流通市值）', up: migrationMarginOverview },
+  { version: 22, name: '待深分信号部分索引', up: migrationAnalysisDeepPendingIndex },
 ];
 
 /** v5：backtest_result 补 direction 列（事件极性:long/short/neutral/mixed;NULL=迁移前遗留）。
@@ -1643,6 +1644,20 @@ async function migrationMarginOverview(db) {
   `);
 }
 
+/** v22：待深分部分索引。getNeedsDeepAnalysis 与深分游标自愈都按
+ * signal_score≥3 AND deep_analysis IS NULL 过滤；普通 news_id 索引需逐行回表判定，
+ * 游标复位时会放大成全窗口扫描。部分索引只收录待处理行，空转读取接近 0。 */
+async function migrationAnalysisDeepPendingIndex(db) {
+  try {
+    await db.execute({
+      sql: `CREATE INDEX IF NOT EXISTS idx_analysis_deep_pending
+            ON analysis_result(news_id)
+            WHERE signal_score >= 3 AND deep_analysis IS NULL`,
+      args: [],
+    });
+  } catch { /* 并发实例已先建索引 */ }
+}
+
 /** 表是否存在：迁移需兼容 PRAGMA 时代跳过了 v1 的库。 */
 async function tableExists(db, table: string): Promise<boolean> {
   const r = await db.execute({
@@ -2009,41 +2024,59 @@ export async function setPipelineCursor(jobName, lastNewsId) {
   });
 }
 
+/** 待分析/待深分集合的公共时间窗（与 getUnanalyzedNews 一致）。 */
+const PENDING_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
- * 游标自愈：游标之前的未处理条目（分析失败/跳过残留）超过阈值时
- * 重置游标回 0 重试（已分析条目幂等跳过，仅失败条目消耗 LLM）。
+ * 游标自愈：游标之前的未处理条目（失败/跳过残留）超过阈值时重置游标回 0。
+ * 滞留指标必须按 job 实际处理的对象统计——deep-analyze 若用「未分析新闻」计数，
+ * 永久积压会把游标每轮顶回 0、再从 0 全量扫；改为待深分信号后命中部分索引，
+ * LIMIT threshold+1 仅判断是否超阈值，不再数完整积压。
  */
 export async function resetStuckCursor(jobName, cursor, threshold = 20) {
   if (cursor <= 0) return cursor;
   const db = await getDb();
-  const r = await db.execute({
-    sql: `SELECT COUNT(*) as n
-          FROM news_archive n
-          LEFT JOIN analysis_result a ON a.news_id = n.id
-          WHERE a.id IS NULL AND n.id <= ?`,
-    args: [cursor],
-  });
-  if (Number(r.rows[0]?.n || 0) > threshold) {
-    console.warn(`[cursor] ${jobName}: ${r.rows[0].n} items stuck before cursor ${cursor}, resetting to 0`);
+  const since = new Date(Date.now() - PENDING_WINDOW_MS).toISOString();
+  const sql = jobName === 'deep-analyze'
+    ? `SELECT 1
+       FROM analysis_result a
+       JOIN news_archive n ON n.id = a.news_id
+       WHERE a.signal_score >= 3 AND a.deep_analysis IS NULL
+         AND a.news_id <= ? AND n.published_at >= ?
+       LIMIT ?`
+    : `SELECT 1
+       FROM news_archive n
+       LEFT JOIN analysis_result a ON a.news_id = n.id
+       WHERE a.id IS NULL AND n.id <= ? AND n.published_at >= ?
+       LIMIT ?`;
+  const r = await db.execute({ sql, args: [cursor, since, threshold + 1] });
+  if (r.rows.length > threshold) {
+    console.warn(`[cursor] ${jobName}: >${threshold} items stuck before cursor ${cursor}, resetting to 0`);
     await setPipelineCursor(jobName, 0);
     return 0;
   }
   return cursor;
 }
 
-/** Get analyzed news (signal ≥ 3) without deep analysis for Step 2 processing. */
+/**
+ * Get analyzed news (signal ≥ 3) without deep analysis for Step 2 processing.
+ * analysis_result 驱动并按 news_id 排序，命中部分索引 idx_analysis_deep_pending；
+ * 30 天窗口避免首次部署把历史积压整体翻出来，游标复位时也不会扫 news 全表。
+ */
 export async function getNeedsDeepAnalysis(limit = 30, afterId = 0) {
   const db = await getDb();
+  const since = new Date(Date.now() - PENDING_WINDOW_MS).toISOString();
   const result = await db.execute({
     sql: `
       SELECT n.*, a.signal_score, a.category, a.industries, a.companies, a.summary
-      FROM news_archive n
-      JOIN analysis_result a ON a.news_id = n.id
-      WHERE a.signal_score >= 3 AND a.deep_analysis IS NULL AND n.id > ?
-      ORDER BY n.id ASC
+      FROM analysis_result a
+      JOIN news_archive n ON n.id = a.news_id
+      WHERE a.signal_score >= 3 AND a.deep_analysis IS NULL
+        AND a.news_id > ? AND n.published_at >= ?
+      ORDER BY a.news_id ASC
       LIMIT ?
     `,
-    args: [afterId, limit],
+    args: [afterId, since, limit],
   });
   return result.rows;
 }
@@ -3842,40 +3875,47 @@ export async function getCompanyHeatmap(hoursBack = 24, industries: string[] | n
  * 低样本行业在 UI 显示「数据积累中」占位而非被 SQL 静默吃掉。
  */
 export async function getBacktestByIndustry(daysBack = 30) {
-  const db = await getDb();
   const safeDays = Number.isFinite(daysBack) ? Math.max(1, daysBack) : 30;
-  const since = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const result = await db.execute({
-    sql: `
-      SELECT industry,
-             COUNT(*) as samples,
-             COALESCE(ROUND(AVG(day_1_return), 2), 0) as avg_d1,
-             COALESCE(ROUND(AVG(day_3_return), 2), 0) as avg_d3,
-             COALESCE(ROUND(AVG(day_7_return), 2), 0) as avg_d7,
-             SUM(CASE WHEN direction IN ('long', 'short') THEN 1 ELSE 0 END) as directional_count,
-             -- 方向命中率:看多事件次日涨/看空事件次日跌为胜;
-             -- 分母 = 仅带方向(long/short)事件;中性/混合/遗留 NULL 不计(口径见 UI tooltip)
-             ROUND(SUM(CASE WHEN (direction = 'long' AND day_1_return > 0) OR (direction = 'short' AND day_1_return < 0) THEN 1 ELSE 0 END) * 100.0 / NULLIF(SUM(CASE WHEN direction IN ('long', 'short') THEN 1 ELSE 0 END), 0), 1) as win_rate
-      FROM backtest_result
-      WHERE day_1_return IS NOT NULL
-        AND industry IS NOT NULL
-        AND signal_date >= ?
-      GROUP BY industry
-      HAVING COUNT(*) >= 3
-      ORDER BY samples DESC
-    `,
-    args: [since],
-  });
+  // 信号/线索页 ISR 与多处调用重复取同一份聚合，按窗口缓存（回测每交易日只重建数次）
+  return cachedRead(
+    readCacheKey(['backtestByIndustry', safeDays]),
+    READ_CACHE_TTL.analysisAgg,
+    async () => {
+      const db = await getDb();
+      const since = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const result = await db.execute({
+        sql: `
+          SELECT industry,
+                 COUNT(*) as samples,
+                 COALESCE(ROUND(AVG(day_1_return), 2), 0) as avg_d1,
+                 COALESCE(ROUND(AVG(day_3_return), 2), 0) as avg_d3,
+                 COALESCE(ROUND(AVG(day_7_return), 2), 0) as avg_d7,
+                 SUM(CASE WHEN direction IN ('long', 'short') THEN 1 ELSE 0 END) as directional_count,
+                 -- 方向命中率:看多事件次日涨/看空事件次日跌为胜;
+                 -- 分母 = 仅带方向(long/short)事件;中性/混合/遗留 NULL 不计(口径见 UI tooltip)
+                 ROUND(SUM(CASE WHEN (direction = 'long' AND day_1_return > 0) OR (direction = 'short' AND day_1_return < 0) THEN 1 ELSE 0 END) * 100.0 / NULLIF(SUM(CASE WHEN direction IN ('long', 'short') THEN 1 ELSE 0 END), 0), 1) as win_rate
+          FROM backtest_result
+          WHERE day_1_return IS NOT NULL
+            AND industry IS NOT NULL
+            AND signal_date >= ?
+          GROUP BY industry
+          HAVING COUNT(*) >= 3
+          ORDER BY samples DESC
+        `,
+        args: [since],
+      });
 
-  return result.rows.map((row: Record<string, unknown>) => ({
-    industry: row.industry,
-    samples: row.samples,
-    avg_d1: row.avg_d1,
-    avg_d3: row.avg_d3,
-    avg_d7: row.avg_d7,
-    directional_count: row.directional_count,
-    win_rate: row.win_rate,
-  }));
+      return result.rows.map((row: Record<string, unknown>) => ({
+        industry: row.industry,
+        samples: row.samples,
+        avg_d1: row.avg_d1,
+        avg_d3: row.avg_d3,
+        avg_d7: row.avg_d7,
+        directional_count: row.directional_count,
+        win_rate: row.win_rate,
+      }));
+    },
+  );
 }
 
 /**
