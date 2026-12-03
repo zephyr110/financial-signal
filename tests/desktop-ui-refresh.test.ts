@@ -24,6 +24,18 @@ describe('uiRefreshIntervalMs', () => {
     expect(uiRefreshIntervalMs(auto, new Date('2026-12-05T10:00:00+08:00'))).toBe(300_000)
   })
 
+  it('自动挡的长空档截断到最近的时段边界', () => {
+    const auto = { enabled: true, interval: 'auto' as const }
+    const at = (time: string) => new Date(`2026-12-03T${time}+08:00`)
+    // 盘前/午休/收盘前的长间隔不能把开盘后的提速拖晚一整拍
+    expect(uiRefreshIntervalMs(auto, at('09:29:50'))).toBe(10_000)
+    expect(uiRefreshIntervalMs(auto, at('11:29:10'))).toBe(50_000)
+    expect(uiRefreshIntervalMs(auto, at('12:59:30'))).toBe(30_000)
+    expect(uiRefreshIntervalMs(auto, at('14:59:50'))).toBe(10_000)
+    // 边界外仍按固定节拍
+    expect(uiRefreshIntervalMs(auto, at('13:00:10'))).toBe(60_000)
+  })
+
   it('固定间隔按配置换算', () => {
     expect(uiRefreshIntervalMs({ enabled: true, interval: '30' })).toBe(30_000)
     expect(uiRefreshIntervalMs({ enabled: true, interval: '60' })).toBe(60_000)

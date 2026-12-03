@@ -39,6 +39,16 @@ describe('liveQuoteWins', () => {
     expect(liveQuoteWins(undefined, { tradeTime: '2026-12-02T07:00:00.000Z' }, TODAY)).toBe(false)
   })
 
+  it('未来日期的快照不覆盖', () => {
+    const tomorrow = { tradeTime: '2026-12-04T01:35:00.000Z' } // 上海 12-04 09:35
+    expect(liveQuoteWins(undefined, tomorrow, TODAY)).toBe(false)
+    expect(liveQuoteWins(
+      { tradeDate: TODAY, fetchedAt: '2026-12-03T00:00:00.000Z' },
+      tomorrow,
+      TODAY,
+    )).toBe(false)
+  })
+
   it('时间戳无效时不覆盖', () => {
     expect(liveQuoteWins(
       { tradeDate: TODAY, fetchedAt: 'garbage' },

@@ -25,6 +25,13 @@ function num(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback
 }
 
+/** 与 num 不同：脏文本返回 null，不能伪装成 0（否则会显示 +0.00%）。 */
+function numOrNull(value: unknown): number | null {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
 function str(value: unknown, fallback = ''): string {
   return value == null ? fallback : String(value)
 }
@@ -84,13 +91,18 @@ function quoteOverlayMap(rows: unknown[], sourceMap: Map<string, Row>): Map<stri
     const price = num(row.price)
     if (!code || !(price > 0)) continue
     const sourceId = str(row.source_id)
-    const changePct = row.change_pct == null ? null : num(row.change_pct)
+    // 快照缺涨跌时用昨收现算；不能回退到上一交易日的日线涨跌
+    const previousClose = numOrNull(row.previous_close)
+    const reported = numOrNull(row.change_pct)
+    const changePct = reported ?? (previousClose !== null && previousClose > 0
+      ? round2(((price - previousClose) / previousClose) * 100)
+      : null)
     const tradeTime = str(row.trade_time)
     // 来源芯片直接展示 asOf，ISO 原文对读者不可读
     const tradeLabel = tradeTime ? `${dateShanghai(tradeTime)} ${formatTime(tradeTime)}` : ''
     quotes.set(code, {
       price,
-      changePct: changePct !== null && Number.isFinite(changePct) ? changePct : null,
+      changePct,
       source: sourceRef(sourceMap.get(sourceId), sourceId, tradeLabel),
       tradeTime,
     })
@@ -324,16 +336,15 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
   const db = await getDb()
   const quotesPromise = options.live === true
     ? db.execute({
-        sql: `SELECT q.code, q.price, q.change_pct, q.trade_time, q.source_id
+        // 相关子查询走 (code, trade_time) 主键，避免把整张快照表 GROUP BY 一遍
+        sql: `SELECT q.code, q.price, q.previous_close, q.change_pct, q.trade_time, q.source_id
               FROM realtime_quotes q
-              JOIN (
-                SELECT q2.code, MAX(q2.trade_time) AS mt
-                FROM realtime_quotes q2
-                JOIN watchlist_items w ON w.code = q2.code
-                WHERE q2.is_demo = 0
-                GROUP BY q2.code
-              ) latest ON latest.code = q.code AND latest.mt = q.trade_time
-              WHERE q.is_demo = 0`,
+              JOIN watchlist_items w ON w.code = q.code
+              WHERE q.is_demo = 0
+                AND q.trade_time = (
+                  SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+                  WHERE q2.code = q.code AND q2.is_demo = 0
+                )`,
         args: [],
       })
     : Promise.resolve(null)
@@ -414,7 +425,7 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
       code,
       name: nameMap.get(code) || code,
       price: liveQuote ? liveQuote.price : closePrice,
-      changePct: liveQuote ? liveQuote.changePct ?? closeChangePct : closeChangePct,
+      changePct: liveQuote ? liveQuote.changePct : closeChangePct,
       sparkline: closes,
       note: str(item.note) || undefined,
       thesisStatus: thesisMap.get(code) as WatchlistItem['thesisStatus'],
@@ -447,14 +458,12 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     ? db.execute({
         sql: `SELECT q.code, q.price, q.change_pct, q.trade_time, q.source_id
               FROM realtime_quotes q
-              JOIN (
-                SELECT q2.code, MAX(q2.trade_time) AS mt
-                FROM realtime_quotes q2
-                JOIN positions p ON p.code = q2.code
-                WHERE p.account_id = ? AND p.shares > 0 AND q2.is_demo = 0
-                GROUP BY q2.code
-              ) latest ON latest.code = q.code AND latest.mt = q.trade_time
-              WHERE q.is_demo = 0`,
+              JOIN positions p ON p.code = q.code AND p.account_id = ? AND p.shares > 0
+              WHERE q.is_demo = 0
+                AND q.trade_time = (
+                  SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+                  WHERE q2.code = q.code AND q2.is_demo = 0
+                )`,
         args: [accountId],
       })
     : Promise.resolve(null)
@@ -562,7 +571,8 @@ export async function getStockDetail(
   if (!symbol) return null
   const quotePromise = options.live === true
     ? db.execute({
-        sql: `SELECT code, price, change_pct, trade_time, source_id FROM realtime_quotes
+        sql: `SELECT code, price, previous_close, change_pct, trade_time, source_id
+              FROM realtime_quotes
               WHERE code = ? AND is_demo = 0
               ORDER BY trade_time DESC LIMIT 1`,
         args: [code],
@@ -612,7 +622,7 @@ export async function getStockDetail(
       : undefined
     if (quote && liveQuoteWins(lastBar, quote, todayShanghai())) {
       price = quote.price
-      changePct = quote.changePct ?? closeChangePct
+      changePct = quote.changePct
       asOf = quote.tradeTime
       priceSource = quote.source
     }

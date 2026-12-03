@@ -3,7 +3,7 @@
  * 只存在于桌面壳（preload 暴露 IPC），Web 端保持原有行为与 Turso 读取量。
  */
 
-import { aSharePhase } from './cockpit/market-hours'
+import { aSharePhase, msUntilNextPhaseBoundary } from './cockpit/market-hours'
 
 export type UiRefreshInterval = 'auto' | '30' | '60' | '300'
 
@@ -11,8 +11,6 @@ export interface UiRefreshConfig {
   enabled: boolean
   interval: UiRefreshInterval
 }
-
-export const UI_REFRESH_INTERVALS: UiRefreshInterval[] = ['auto', '30', '60', '300']
 
 export const DEFAULT_UI_REFRESH: UiRefreshConfig = { enabled: true, interval: 'auto' }
 
@@ -26,6 +24,9 @@ export const UI_REFRESH_OPTIONS: Array<{ value: UiRefreshInterval; label: string
   { value: '300', label: '5 分钟' },
 ]
 
+/** 白名单直接由选项派生，新增间隔时不会只改一处导致设置被回落。 */
+export const UI_REFRESH_INTERVALS: UiRefreshInterval[] = UI_REFRESH_OPTIONS.map((option) => option.value)
+
 const ACTIVE_MS = 60_000
 const IDLE_MS = 5 * 60_000
 
@@ -34,7 +35,9 @@ export function uiRefreshIntervalMs(config: UiRefreshConfig, now = new Date()): 
   if (!config.enabled) return null
   if (config.interval === 'auto') {
     const phase = aSharePhase(now)
-    return phase === 'morning' || phase === 'afternoon' ? ACTIVE_MS : IDLE_MS
+    const base = phase === 'morning' || phase === 'afternoon' ? ACTIVE_MS : IDLE_MS
+    // 长空档不能跨过时段边界，否则开盘/午后要晚一整拍才提速
+    return Math.max(1000, Math.min(base, msUntilNextPhaseBoundary(now)))
   }
   const seconds = Number(config.interval)
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null

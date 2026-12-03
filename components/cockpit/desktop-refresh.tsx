@@ -93,12 +93,22 @@ export function DesktopRefreshProvider({ children }: { children: ReactNode }) {
     let cancelled = false
     let timer: number | null = null
     let replacing = false
+    let navigating = false
+    let lastBeatAt = 0
+    // 用户导航进行中再 replace 会让 Next 取消那次跳转，等它落地
+    const routeStart = () => { navigating = true }
+    const routeEnd = () => { navigating = false }
+    const events = routerRef.current.events
+    events?.on('routeChangeStart', routeStart)
+    events?.on('routeChangeComplete', routeEnd)
+    events?.on('routeChangeError', routeEnd)
 
     const runOnce = () => {
       if (cancelled) return
       if (document.visibilityState !== 'visible' || editableFocused() || modalOpen()) return
-      setTick((value) => (value + 1) % 1_000_000)
-      if (replacing || skipsPageRefresh(routerRef.current.pathname)) return
+      lastBeatAt = Date.now()
+      setTick((value) => value + 1)
+      if (replacing || navigating || skipsPageRefresh(routerRef.current.pathname)) return
       replacing = true
       Promise.resolve()
         .then(() => routerRef.current.replace(routerRef.current.asPath, undefined, { scroll: false }))
@@ -119,11 +129,12 @@ export function DesktopRefreshProvider({ children }: { children: ReactNode }) {
       }, delay)
     }
 
-    // 切回应用时先补一拍，避免后台期间留下的旧快照继续显示
+    // 切回应用时先补一拍，避免后台期间留下的旧快照继续显示；
+    // 离开不足 10 秒就切回不补拍，免得频繁切换反复重读本地库
     const onVisible = () => {
       if (document.visibilityState !== 'visible' || cancelled) return
       if (timer != null) window.clearTimeout(timer)
-      runOnce()
+      if (Date.now() - lastBeatAt >= 10_000) runOnce()
       schedule()
     }
 
@@ -133,6 +144,9 @@ export function DesktopRefreshProvider({ children }: { children: ReactNode }) {
       cancelled = true
       if (timer != null) window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onVisible)
+      events?.off('routeChangeStart', routeStart)
+      events?.off('routeChangeComplete', routeEnd)
+      events?.off('routeChangeError', routeEnd)
     }
   }, [isDesktop, config.enabled, config.interval])
 

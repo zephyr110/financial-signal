@@ -190,8 +190,12 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
     return () => window.clearInterval(timer)
   }, [isDesktop, reload])
 
+  // 挂载时记下当前拍：provider 的 tick 跨页面存活，非零的旧值不能触发重复拉取
+  const handledTick = useRef(tick)
   useEffect(() => {
-    if (!isDesktop || tick === 0) return
+    if (!isDesktop) return
+    if (tick === handledTick.current) return
+    handledTick.current = tick
     if (refreshingRef.current || document.visibilityState !== 'visible') return
     void reload().catch(() => {})
   }, [isDesktop, tick, reload])

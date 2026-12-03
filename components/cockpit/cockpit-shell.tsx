@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Database } from 'lucide-react'
 import type { DataQualityItem, SourceHealth } from '@/lib/cockpit/types'
-import { briefQualityHint, formatTime, sourceHealthHint } from '@/lib/cockpit/format'
+import { briefQualityHint, formatTimeWithDate, sourceHealthHint } from '@/lib/cockpit/format'
 import AppShell from '@/components/app-shell'
 import { CONTENT_GUTTER } from '@/lib/layout-classes'
 import { BriefQualityList, DemoBanner, Disclosure, SourceHealthRail } from './bits'
@@ -54,7 +54,7 @@ export function CockpitShell({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                   {eyebrow && <span>{eyebrow}</span>}
                   {eyebrow && asOf && <span aria-hidden="true">·</span>}
-                  {asOf && <span>更新 {formatTime(asOf)}</span>}
+                  {asOf && <span>更新 {formatTimeWithDate(asOf)}</span>}
                 </div>
               )}
               {subtitle && (

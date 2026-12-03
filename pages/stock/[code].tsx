@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import type { GetServerSideProps } from 'next'
 import type { SourceHealth, StockDetail } from '@/lib/cockpit/types'
-import { formatDateCn, formatPrice, formatTime } from '@/lib/cockpit/format'
+import { formatDateCn, formatPrice, formatTimeWithDate } from '@/lib/cockpit/format'
 import { watchAnchorId } from '@/lib/cockpit/anchor'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isDesktopMode } from '@/lib/cockpit/desktop'
@@ -102,7 +102,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         title={detail.name}
         eyebrow={`${detail.code} · ${detail.exchange}`}
         subtitle={priceSource
-          ? `${detail.industry} · 盘中快照 ${formatTime(detail.asOf)} · 来源 ${priceSource.name}`
+          ? `${detail.industry} · 盘中快照 ${formatTimeWithDate(detail.asOf)} · 来源 ${priceSource.name}`
           : `${detail.industry} · ${lastBar ? `行情截至 ${formatDateCn(lastBar.date)}` : '暂无行情日期'}${source ? ` · 来源 ${source.name}` : ''}`}
         asOf={detail.asOf}
         isDemo={detail.isDemo}
@@ -174,7 +174,11 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
                 )}
               </>
             ) : (
-              <p className="ck-empty-text">已登记该标的，但还没有行情记录；价格、涨跌和走势图暂不展示。</p>
+              <p className="ck-empty-text">
+                {detail.price === null
+                  ? '已登记该标的，但还没有行情记录；价格、涨跌和走势图暂不展示。'
+                  : '还没有历史收盘价可画走势；当前价格来自盘中快照。'}
+              </p>
             )}
           </div>
         </article>
@@ -226,7 +230,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         </section>
 
         <p className="ck-inline-meta" style={{ marginTop: 18 }}>
-          {priceSource ? '盘中价更新于' : '数据更新于'} {formatTime(detail.asOf)}
+          {priceSource ? '盘中价更新于' : '数据更新于'} {formatTimeWithDate(detail.asOf)}
           {source && <> · <span>{source.name}</span></>}
         </p>
       </CockpitShell>

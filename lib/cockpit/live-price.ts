@@ -17,7 +17,9 @@ export interface QuoteStamp {
 export function liveQuoteWins(bar: BarStamp | undefined, quote: QuoteStamp, today: string): boolean {
   const quoteDate = dateShanghai(quote.tradeTime)
   if (!quoteDate) return false
-  if (!bar) return today !== '' && quoteDate >= today
+  // 未来日期的快照多半是源端时钟错位，不能拿它覆盖今天
+  if (today !== '' && quoteDate > today) return false
+  if (!bar) return today !== '' && quoteDate === today
   if (quoteDate !== bar.tradeDate) return quoteDate > bar.tradeDate
   const quoteAt = Date.parse(quote.tradeTime)
   const barAt = Date.parse(bar.fetchedAt)

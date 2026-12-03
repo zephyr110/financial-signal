@@ -64,6 +64,8 @@ beforeAll(async () => {
     ['600519.SH', '贵州茅台', '食品饮料'],
     ['000001.SZ', '平安银行', '银行'],
     ['300750.SZ', '宁德时代', '电力设备'],
+    ['601318.SH', '中国平安', '非银金融'],
+    ['600036.SH', '招商银行', '银行'],
   ] as const) {
     await db.execute({
       sql: `INSERT INTO symbols (code, name, exchange, industry_l1, source_id, updated_at)
@@ -88,6 +90,8 @@ beforeAll(async () => {
     { code: '000001.SZ', tradeDate: today, close: 12.5, fetchedAt: at(today, '15:05') },
     // 快照来自更早的交易日 → 日线应胜出
     { code: '300750.SZ', tradeDate: today, close: 220, fetchedAt: at(today, '08:00') },
+    { code: '601318.SH', tradeDate: today, close: 50, fetchedAt: at(today, '08:00') },
+    { code: '600036.SH', tradeDate: today, close: 30, fetchedAt: at(today, '08:00') },
   ]
   for (const code of ['600519.SH', '000001.SZ', '300750.SZ']) {
     await db.execute({
@@ -111,6 +115,19 @@ beforeAll(async () => {
       args: [quote.code, quote.price, quote.previousClose, quote.changePct, quote.tradeTime, now],
     })
   }
+  // 缺 change_pct 的快照靠昨收推导；脏文本不能被当成 0
+  await db.execute({
+    sql: `INSERT INTO realtime_quotes
+            (code, name, price, previous_close, change_pct, trade_time, delay_seconds, source_id, fetched_at, is_demo)
+          VALUES (?, NULL, ?, ?, ?, ?, 15, 'test_quote_source', ?, 0)`,
+    args: ['601318.SH', 51, 50, null, at(today, '09:35'), now],
+  })
+  await db.execute({
+    sql: `INSERT INTO realtime_quotes
+            (code, name, price, previous_close, change_pct, trade_time, delay_seconds, source_id, fetched_at, is_demo)
+          VALUES (?, NULL, ?, ?, ?, ?, 15, 'test_quote_source', ?, 0)`,
+    args: ['600036.SH', 31, null, 'oops', at(today, '09:35'), now],
+  })
 })
 
 afterAll(() => {
@@ -152,6 +169,15 @@ describe('桌面端盘中价覆盖', () => {
     expect(web.find((item) => item.code === '600519.SH')?.price).toBe(1600)
     // Web 涨跌按日线收盘算（1.27%），快照的 1.25% 不应泄漏
     expect(web.find((item) => item.code === '600519.SH')?.changePct).toBe(1.27)
+  })
+
+  it('快照缺涨跌时按昨收推导，脏值不当成 0', async () => {
+    const live = await repo.getWatchlist({ live: true })
+    expect(live.find((item) => item.code === '601318.SH')?.changePct).toBe(2)
+    expect(live.find((item) => item.code === '600036.SH')?.changePct).toBeNull()
+
+    const detail = await repo.getStockDetail('601318.SH', { live: true })
+    expect(detail?.changePct).toBe(2)
   })
 
   it('个股：桌面端标记 priceSource，Web 不标记', async () => {

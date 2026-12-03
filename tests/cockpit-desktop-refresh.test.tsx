@@ -1,11 +1,27 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const routerState = vi.hoisted(() => ({
-  pathname: '/portfolio',
-  asPath: '/portfolio',
-  replace: vi.fn(),
-}))
+const routerState = vi.hoisted(() => {
+  const handlers = new Map<string, Set<() => void>>()
+  return {
+    pathname: '/portfolio',
+    asPath: '/portfolio',
+    replace: vi.fn(),
+    events: {
+      on(event: string, handler: () => void) {
+        const set = handlers.get(event) ?? new Set<() => void>()
+        set.add(handler)
+        handlers.set(event, set)
+      },
+      off(event: string, handler: () => void) {
+        handlers.get(event)?.delete(handler)
+      },
+      emit(event: string) {
+        handlers.get(event)?.forEach((handler) => handler())
+      },
+    },
+  }
+})
 
 vi.mock('next/router', () => ({
   useRouter: () => ({
@@ -14,6 +30,7 @@ vi.mock('next/router', () => ({
     query: {},
     push: vi.fn(),
     replace: routerState.replace,
+    events: routerState.events,
   }),
 }))
 
@@ -134,6 +151,48 @@ describe('桌面端全局刷新时钟', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(screen.getByTestId('probe').textContent).toBe('true:1')
+  })
+
+  it('短暂切走又切回不补拍，避免频繁重读', async () => {
+    render(
+      <DesktopRefreshProvider>
+        <Probe />
+      </DesktopRefreshProvider>,
+    )
+    await flush()
+    await advance(30_000)
+    expect(screen.getByTestId('probe').textContent).toBe('true:1')
+    expect(routerState.replace).toHaveBeenCalledTimes(1)
+
+    visible('hidden')
+    visible('visible')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.getByTestId('probe').textContent).toBe('true:1')
+    expect(routerState.replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('用户导航进行中不原地替换，避免取消跳转', async () => {
+    render(
+      <DesktopRefreshProvider>
+        <Probe />
+      </DesktopRefreshProvider>,
+    )
+    await flush()
+
+    await act(async () => {
+      routerState.events.emit('routeChangeStart')
+    })
+    await advance(30_000)
+    expect(screen.getByTestId('probe').textContent).toBe('true:1')
+    expect(routerState.replace).not.toHaveBeenCalled()
+
+    await act(async () => {
+      routerState.events.emit('routeChangeComplete')
+    })
+    await advance(30_000)
+    expect(routerState.replace).toHaveBeenCalledTimes(1)
   })
 
   it('设置面板暂停后立即停拍', async () => {

@@ -17,6 +17,8 @@ export interface MarketClock {
   weekday: number
   /** 当日分钟数。 */
   minutes: number
+  /** 当日秒数（0-59）。 */
+  seconds: number
 }
 
 const SHANGHAI_PARTS = new Intl.DateTimeFormat('en-US', {
@@ -26,6 +28,7 @@ const SHANGHAI_PARTS = new Intl.DateTimeFormat('en-US', {
   day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
+  second: '2-digit',
   hourCycle: 'h23',
 })
 
@@ -36,6 +39,7 @@ const NEW_YORK_PARTS = new Intl.DateTimeFormat('en-US', {
   day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
+  second: '2-digit',
   hourCycle: 'h23',
 })
 
@@ -47,6 +51,7 @@ function clockOf(formatter: Intl.DateTimeFormat, now: Date): MarketClock {
     date,
     weekday: new Date(`${date}T00:00:00Z`).getUTCDay(),
     minutes: Number(value('hour')) * 60 + Number(value('minute')),
+    seconds: Number(value('second')) || 0,
   }
 }
 
@@ -80,6 +85,35 @@ export function aSharePhase(now = new Date()): ASharePhase {
   if (minutes >= AFTERNOON_OPEN && minutes < CLOSE) return 'afternoon'
   if (minutes >= CLOSE && minutes < POSTCLOSE_END) return 'postclose'
   return 'closed'
+}
+
+const DAY_MS = 24 * 60 * MINUTE_MS
+
+/**
+ * 距下一个时段边界（开盘/午休/收盘等）的毫秒数。
+ * 自动刷新把等待截断到边界，避免午休或盘前的长空档把开盘拖晚一整拍。
+ */
+export function msUntilNextPhaseBoundary(now = new Date()): number {
+  const { weekday, minutes, seconds } = shanghaiClock(now)
+  const msOfDay = (minutes * 60 + seconds) * 1000
+  const at = (minute: number) => minute * MINUTE_MS
+  if (weekday === 0 || weekday === 6) {
+    const daysAhead = weekday === 6 ? 2 : 1
+    return daysAhead * DAY_MS + at(PREOPEN) - msOfDay
+  }
+  if (msOfDay < at(PREOPEN)) return at(PREOPEN) - msOfDay
+  if (msOfDay < at(OPEN)) return at(OPEN) - msOfDay
+  if (msOfDay < at(MORNING_END)) return at(MORNING_END) - msOfDay
+  if (msOfDay < at(AFTERNOON_OPEN)) return at(AFTERNOON_OPEN) - msOfDay
+  if (msOfDay < at(CLOSE)) return at(CLOSE) - msOfDay
+  if (msOfDay < at(POSTCLOSE_END)) return at(POSTCLOSE_END) - msOfDay
+  let daysAhead = 1
+  let dow = (weekday + 1) % 7
+  while (dow === 0 || dow === 6) {
+    daysAhead += 1
+    dow = (dow + 1) % 7
+  }
+  return daysAhead * DAY_MS + at(PREOPEN) - msOfDay
 }
 
 const US_OPEN = 9 * 60 + 30

@@ -28,6 +28,12 @@ interface WatchlistProps {
   loadError?: string
 }
 
+/** 快照价可能先于日线到达；补库是否结束要看日线缺口，不能只看价格。 */
+function backfillPending(item: WatchlistItem): boolean {
+  return (item.price === null || item.sparkline.length === 0)
+    && (item.backfill === 'queued' || item.backfill === 'running')
+}
+
 /** 补库开始后轮询；任务结束（成功或失败）时重新取服务端数据。 */
 function BackfillRefresh({ active }: { active: boolean }) {
   const router = useRouter()
@@ -37,9 +43,7 @@ function BackfillRefresh({ active }: { active: boolean }) {
       void (async () => {
         try {
           const json = await http.get<{ data?: WatchlistItem[] }>('/api/cockpit/watchlist')
-          const waiting = (json.data || []).some((item) =>
-            item.price === null && (item.backfill === 'queued' || item.backfill === 'running'))
-          if (!waiting) await router.replace(router.asPath)
+          if (!(json.data || []).some(backfillPending)) await router.replace(router.asPath)
         } catch {
           // 网络抖动交给下一次轮询。
         }
@@ -95,8 +99,7 @@ export default function WatchlistPage({ items, sourceHealth, livePricing = false
   const sortedItems = useMemo(() => sortWatchlistItems(items, sort), [items, sort])
   const sortIndex = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === sort))
   const isDemo = items.some((item) => item.source?.id.startsWith('demo-'))
-  const backfillActive = items.some((item) =>
-    item.price === null && (item.backfill === 'queued' || item.backfill === 'running'))
+  const backfillActive = items.some(backfillPending)
 
   return (
     <>
