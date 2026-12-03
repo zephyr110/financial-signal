@@ -10,6 +10,7 @@ import {
   sendError,
 } from '../../../lib/cockpit/api'
 import { normalizeCode } from '../../../lib/cockpit/codes'
+import { isDesktopMode } from '../../../lib/cockpit/desktop'
 import { ensureCockpitDemoSeed } from '../../../lib/cockpit/demo'
 import { getPortfolio } from '../../../lib/cockpit/repo'
 
@@ -50,9 +51,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!ensureMethod(req, res, ['GET', 'POST', 'DELETE'])) return
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
+    // 桌面端用盘中快照估值；web 端保持日线口径，避免额外的 Turso 读取。
+    const live = isDesktopMode()
 
     if (req.method === 'GET') {
-      return sendData(res, await getPortfolio(), await buildMeta())
+      return sendData(res, await getPortfolio({ live }), await buildMeta())
     }
 
     if (!ensureSameOrigin(req)) return sendError(req, res, 403, 'ORIGIN_MISMATCH', '拒绝跨站写入')
@@ -79,7 +82,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         })
       }
       noStore(res)
-      return res.status(200).json({ data: await getPortfolio(), meta: await buildMeta() })
+      return res.status(200).json({ data: await getPortfolio({ live }), meta: await buildMeta() })
     }
 
     const accountId = await resolveAccount()
@@ -129,7 +132,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       throw err
     }
     noStore(res)
-    return res.status(201).json({ data: await getPortfolio(), meta: await buildMeta() })
+    return res.status(201).json({ data: await getPortfolio({ live }), meta: await buildMeta() })
   } catch (err) {
     console.error('[cockpit/portfolio]', err instanceof Error ? err.message : err)
     return sendError(req, res, 500, 'PORTFOLIO_FAILED', '读写持仓失败')

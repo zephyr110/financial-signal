@@ -258,6 +258,8 @@ export interface StockDetail {
   price: number | null
   changePct: number | null
   asOf: string
+  /** 桌面端盘中快照覆盖价格时的快照来源；未覆盖则价格按日线收盘展示。 */
+  priceSource?: SourceRef
   bars: Array<{ date: string; close: number }>
   evidence: EvidenceItem[]
   documents: DocumentSummary[]

@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import NextApp, { type AppContext, type AppProps } from "next/app";
 import type { ReactElement } from "react";
 import DynamicFavicon from "@/components/DynamicFavicon";
+import { DesktopRefreshProvider } from "@/components/cockpit/desktop-refresh";
 import {
   SidebarDefaultOpenContext,
   parseSidebarOpen,
@@ -26,10 +27,12 @@ const App: CustomApp = function App({ Component, pageProps, sidebarDefaultOpen =
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
       <SidebarDefaultOpenContext.Provider value={sidebarDefaultOpen}>
-        <DynamicFavicon />
-        {/* key=asPath:客户端导航时强制 remount 页面组件。否则 /signal/1 → /signal/2
-            复用同一实例,useState 保留旧 id 的 ssgData,详情页显示旧数据(串页)。 */}
-        <Component key={router.asPath} {...pageProps} />
+        <DesktopRefreshProvider>
+          <DynamicFavicon />
+          {/* key=asPath:客户端导航时强制 remount 页面组件。否则 /signal/1 → /signal/2
+              复用同一实例,useState 保留旧 id 的 ssgData,详情页显示旧数据(串页)。 */}
+          <Component key={router.asPath} {...pageProps} />
+        </DesktopRefreshProvider>
       </SidebarDefaultOpenContext.Provider>
       {vercelInsights ? <SpeedInsights /> : null}
     </ThemeProvider>

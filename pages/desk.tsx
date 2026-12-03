@@ -11,6 +11,7 @@ import { JudgmentSheet } from '@/components/desk/judgment-sheet'
 import { SideRail } from '@/components/desk/side-rail'
 import { deskApi } from '@/components/desk/api'
 import { AlertRow, ConfidenceBadge, DeskPanel, EmptyHint, JudgmentRow, StanceBadge, confidenceText, stanceText } from '@/components/desk/ui'
+import { useDesktopRefresh } from '@/components/cockpit/desktop-refresh'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { formatPrice, formatQuoteAge, formatSignedPct } from '@/lib/cockpit/format'
 import { serializable } from '@/lib/cockpit/page-data'
@@ -154,6 +155,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
   const refreshingRef = useRef(false)
   const openedAlertRef = useRef('')
   const router = useRouter()
+  const { isDesktop, tick } = useDesktopRefresh()
 
   useEffect(() => () => {
     if (refreshTimer.current) window.clearInterval(refreshTimer.current)
@@ -178,14 +180,21 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
     setInvestigationTarget({ kind: 'alert', alert })
   }, [router.query.alert, snapshot.alerts])
 
-  // 驾驶舱常驻：页面可见时每分钟静默对齐一次快照
+  // 驾驶舱常驻：Web 每分钟静默对齐；桌面端跟随全局刷新节拍（/desk 不重跑 GSSP）
   useEffect(() => {
+    if (isDesktop) return
     const timer = window.setInterval(() => {
       if (refreshingRef.current || document.visibilityState !== 'visible') return
       void reload().catch(() => {})
     }, 60_000)
     return () => window.clearInterval(timer)
-  }, [reload])
+  }, [isDesktop, reload])
+
+  useEffect(() => {
+    if (!isDesktop || tick === 0) return
+    if (refreshingRef.current || document.visibilityState !== 'visible') return
+    void reload().catch(() => {})
+  }, [isDesktop, tick, reload])
 
   const stopRefreshing = () => {
     if (refreshTimer.current) window.clearInterval(refreshTimer.current)

@@ -4,6 +4,7 @@ import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import type { SourceHealth, WatchlistItem } from '@/lib/cockpit/types'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
+import { isDesktopMode } from '@/lib/cockpit/desktop'
 import { getSourceHealth, getWatchlist } from '@/lib/cockpit/repo'
 import { serializable } from '@/lib/cockpit/page-data'
 import { sortWatchlistItems, type WatchlistSort } from '@/lib/cockpit/watchlist-sort'
@@ -22,6 +23,8 @@ const SORT_OPTIONS: Array<{ value: WatchlistSort; label: string; ariaLabel: stri
 interface WatchlistProps {
   items: WatchlistItem[]
   sourceHealth: SourceHealth[]
+  /** 桌面端允许盘中快照覆盖价格；Web 受 Turso 额度限制保持收盘价口径。 */
+  livePricing?: boolean
   loadError?: string
 }
 
@@ -69,8 +72,12 @@ function FocusWatchRow() {
 export const getServerSideProps: GetServerSideProps<WatchlistProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [items, sourceHealth] = await Promise.all([getWatchlist(), getSourceHealth()])
-    return { props: serializable({ items, sourceHealth }) }
+    const livePricing = isDesktopMode()
+    const [items, sourceHealth] = await Promise.all([
+      getWatchlist({ live: livePricing }),
+      getSourceHealth(),
+    ])
+    return { props: serializable({ items, sourceHealth, livePricing }) }
   } catch (err) {
     console.error('[watchlist]', err instanceof Error ? err.message : err)
     return {
@@ -83,7 +90,7 @@ export const getServerSideProps: GetServerSideProps<WatchlistProps> = async () =
   }
 }
 
-export default function WatchlistPage({ items, sourceHealth, loadError }: WatchlistProps) {
+export default function WatchlistPage({ items, sourceHealth, livePricing = false, loadError }: WatchlistProps) {
   const [sort, setSort] = useState<WatchlistSort>('default')
   const sortedItems = useMemo(() => sortWatchlistItems(items, sort), [items, sort])
   const sortIndex = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === sort))
@@ -116,7 +123,9 @@ export default function WatchlistPage({ items, sourceHealth, loadError }: Watchl
           <SectionHeader
             id="watchlist-title"
             title={`${items.length} 只自选个股`}
-            detail="按最新收盘价与论点状态展示；点击整行展开证据，或进入完整个股页。"
+            detail={livePricing
+              ? '按最新价展示（盘中优先实时快照）；点击整行展开证据，或进入完整个股页。'
+              : '按最新收盘价与论点状态展示；点击整行展开证据，或进入完整个股页。'}
             actionClassName="ck-section-action-plain"
             action={items.length > 1 ? (
               <div className="ck-watch-sort" role="group" aria-label="自选个股排序">
