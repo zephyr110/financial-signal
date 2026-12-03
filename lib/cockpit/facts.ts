@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { getLatestMarketDate } from './repo'
 import type {
   Breadth,
   DataQualityItem,
@@ -102,7 +103,7 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
   const overview = overviewRes.rows[0] as Row | undefined
   if (!overview) throw new Error(`没有 ${tradeDate} 的市场概览，先完成收盘数据入库`)
 
-  const [sourcesRes, symbolsRes, barsRes, docsRes, positionsRes, thesesRes] = await Promise.all([
+  const [sourcesRes, symbolsRes, barsRes, docsRes, positionsRes, thesesRes, latestMarketDate] = await Promise.all([
     db.execute({ sql: 'SELECT * FROM source_registry ORDER BY tier, id', args: [] }),
     db.execute({ sql: 'SELECT * FROM symbols ORDER BY code', args: [] }),
     db.execute({
@@ -145,6 +146,7 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
       sql: 'SELECT id, code, title, status, confidence, invalidation_json FROM theses ORDER BY code, id',
       args: [],
     }),
+    getLatestMarketDate(),
   ])
 
   const sourceRows = sourcesRes.rows as unknown as SourceRow[]
@@ -160,7 +162,8 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
   }
 
   const overviewSourceId = str(overview.source_id)
-  const overviewAsOf = str(overview.created_at, new Date().toISOString())
+  // asOf 说数据日期：created_at 只是入库时间，不能说明行情属于哪一天
+  const overviewAsOf = str(overview.trade_date, tradeDate)
   const overviewSource = refFrom(sourceMap.get(overviewSourceId), overviewSourceId, overviewAsOf)
   const breadthRaw = parseJson<Partial<Breadth>>(overview.breadth_json, {})
   const breadth: Breadth = {
@@ -206,7 +209,7 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
     const closes = bars.slice(-20).map((b) => num(b.close))
     if (closes.length === 0) continue
     const sourceId = str(row.source_id)
-    const asOf = str(row.fetched_at, overviewAsOf)
+    const asOf = str(row.trade_date, overviewAsOf)
     const source = refFrom(sourceMap.get(sourceId), sourceId, asOf)
     const name = str(symbols.get(code)?.name, code)
     const industry = str(symbols.get(code)?.industry_l1)
@@ -278,6 +281,7 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
   return {
     tradeDate,
     asOf: latestAsOf,
+    latestMarketDate: latestMarketDate ?? tradeDate,
     indices: indices.sort((a, b) => a.code.localeCompare(b.code)),
     breadth,
     turnover,

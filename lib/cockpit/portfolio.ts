@@ -1,3 +1,4 @@
+import { formatShortDate } from './format'
 import type { PortfolioRisk, PortfolioView, PositionInput, PositionView, SourceRef } from './types'
 
 export interface PortfolioComputeInput {
@@ -6,6 +7,10 @@ export interface PortfolioComputeInput {
   names?: Record<string, string>
   industries?: Record<string, string>
   sources?: Record<string, SourceRef>
+  /** 每个代码计价所用的行情日期。 */
+  priceDates?: Record<string, string>
+  /** 全市场最新交易日；早于它的价格会被标记为旧价。 */
+  latestTradeDate?: string | null
   isDemo?: boolean
 }
 
@@ -45,6 +50,9 @@ export function computePortfolio(input: PortfolioComputeInput): PortfolioView {
     }
     const marketValue = Math.round(price * 100) * p.shares
     const pnl = marketValue - cost
+    const priceDate = input.priceDates?.[p.code] || undefined
+    // 旧价仍计入市值，但必须显式标记，否则读者会把过时市值当成最新
+    const stalePrice = Boolean(priceDate && input.latestTradeDate && priceDate < input.latestTradeDate)
     totalValue += marketValue
     totalPnl += pnl
     costBasis += cost
@@ -60,6 +68,8 @@ export function computePortfolio(input: PortfolioComputeInput): PortfolioView {
       weight: 0,
       industry: input.industries?.[p.code] || '未分类',
       source: input.sources?.[p.code],
+      priceDate,
+      stalePrice,
     })
   }
 
@@ -91,6 +101,14 @@ export function computePortfolio(input: PortfolioComputeInput): PortfolioView {
       level: 'warn',
       title: `${missingCodes.length} 只持仓缺少最新价`,
       detail: `${missingCodes.join('、')} 未计入市值与盈亏；请先补齐行情再判断仓位。`,
+    })
+  }
+  const staleRows = rows.filter((row) => row.stalePrice)
+  if (staleRows.length > 0) {
+    risks.push({
+      level: 'warn',
+      title: `${staleRows.length} 只持仓按旧行情计价`,
+      detail: `${staleRows.map((row) => `${row.name}（${row.priceDate ? formatShortDate(row.priceDate) : '日期缺失'}）`).join('、')} 早于最新交易日 ${input.latestTradeDate}，市值与盈亏未反映之后的变化。`,
     })
   }
   const top = rows[0]

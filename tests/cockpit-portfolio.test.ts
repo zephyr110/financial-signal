@@ -42,6 +42,24 @@ describe('computePortfolio', () => {
     expect(result.risks.some((r) => r.title.includes('缺少最新价'))).toBe(true)
   })
 
+  it('行情早于最新交易日时标记旧价并给出风险', () => {
+    const result = computePortfolio({
+      positions: [
+        { code: 'A', shares: 10, avgCostCents: 1000 },
+        { code: 'B', shares: 10, avgCostCents: 2000 },
+      ],
+      prices: { A: 12, B: 20 },
+      names: { A: '甲', B: '乙' },
+      priceDates: { A: '2026-12-02', B: '2026-11-27' },
+      latestTradeDate: '2026-12-02',
+    })
+    expect(result.positions.find((p) => p.code === 'A')?.stalePrice).toBe(false)
+    const stale = result.positions.find((p) => p.code === 'B')
+    expect(stale?.stalePrice).toBe(true)
+    expect(stale?.priceDate).toBe('2026-11-27')
+    expect(result.risks.some((r) => r.title.includes('旧行情计价'))).toBe(true)
+  })
+
   it('空持仓是引导而不是风险', () => {
     const result = computePortfolio({ positions: [], prices: {} })
     expect(result.totalValue).toBe(0)

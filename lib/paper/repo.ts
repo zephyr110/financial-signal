@@ -682,6 +682,33 @@ export async function loadLatestClosePriceCents(
   return r.rows.length ? yuanToCents(r.rows[0].close) : null
 }
 
+/** 持仓估值用：一次取回每个代码在 onOrBefore 及之前最近的收盘价与日期。 */
+export async function loadLatestClosePrices(
+  symbolCodes: string[],
+  onOrBefore: string,
+): Promise<Record<string, { priceCents: number; tradeDate: string }>> {
+  const codes = [...new Set(symbolCodes.filter(Boolean))]
+  if (!codes.length) return {}
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT code, trade_date, close FROM (
+            SELECT code, trade_date, close,
+                   ROW_NUMBER() OVER (PARTITION BY code ORDER BY trade_date DESC) AS rn
+            FROM market_bars
+            WHERE code IN (${codes.map(() => '?').join(',')})
+              AND trade_date <= ? AND adjust_type = 'raw'
+          ) WHERE rn = 1`,
+    args: [...codes, onOrBefore],
+  })
+  const out: Record<string, { priceCents: number; tradeDate: string }> = {}
+  for (const row of r.rows) {
+    const priceCents = yuanToCents(row.close)
+    if (priceCents == null) continue
+    out[str(row.code)] = { priceCents, tradeDate: str(row.trade_date) }
+  }
+  return out
+}
+
 /** 各批次未代扣的红利（税前）；卖出时据此随平仓预扣红利税。 */
 export async function loadPendingDividendGrossByLot(
   accountId: string,

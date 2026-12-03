@@ -19,7 +19,6 @@ describe('今日面板 · 上证指数快照', () => {
       previousClose: 3400,
       changePct: 0.63,
       tradeTime: new Date(Date.now() - 12_000).toISOString(),
-      delaySeconds: 12,
       sourceId: 'eastmoney',
       fetchedAt: new Date().toISOString(),
     }
@@ -41,7 +40,6 @@ describe('今日面板 · 上证指数快照', () => {
       previousClose: 3400,
       changePct: 0.63,
       tradeTime: new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
-      delaySeconds: 7200,
       sourceId: 'sina',
       fetchedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
     }

@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 interface TodaySignalSummaryProps {
   items: any[];
+  /** 当日快讯总数；列表只取最新 N 条时用它作分母。 */
+  totalNews?: number;
 }
 
 /**
@@ -12,7 +14,7 @@ interface TodaySignalSummaryProps {
  * Displays counts of today's AI-analyzed signals (shadcn card + badge style).
  * Only renders when at least 1 item has been analyzed.
  */
-export default function TodaySignalSummary({ items }: TodaySignalSummaryProps) {
+export default function TodaySignalSummary({ items, totalNews: totalNewsProp }: TodaySignalSummaryProps) {
   if (!items || items.length === 0) return null;
 
   // Count analyzed items with scores >= 3
@@ -32,7 +34,9 @@ export default function TodaySignalSummary({ items }: TodaySignalSummaryProps) {
     (item: any) => item.analysis.signal_score === 3
   ).length;
 
-  const totalNews = items.length;
+  const loadedNews = items.length;
+  const totalNews = Math.max(loadedNews, totalNewsProp ?? loadedNews);
+  const truncated = totalNews > loadedNews;
 
   return (
     <Link
@@ -45,7 +49,7 @@ export default function TodaySignalSummary({ items }: TodaySignalSummaryProps) {
         </span>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
           <span className="text-sm text-muted-foreground">
-            {totalNews} 条快讯中，AI 识别{" "}
+            {truncated ? `今日共 ${totalNews} 条快讯，最新 ${loadedNews} 条中 AI 识别` : `${totalNews} 条快讯中，AI 识别`}{" "}
             <span className="font-semibold text-foreground">
               {analyzed.length} 条值得关注信号
             </span>

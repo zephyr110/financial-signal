@@ -116,7 +116,6 @@ export function IndexTrendTable({ indices }: { indices: MarketIndex[] }) {
         <thead>
           <tr>
             <th scope="col">指数</th>
-            <th scope="col" className="ck-num">涨跌幅</th>
             {Array.from({ length: TREND_DAYS }, (_, position) => (
               <th scope="col" className="ck-num" key={position}>T-{TREND_DAYS - 1 - position}</th>
             ))}
@@ -132,7 +131,6 @@ export function IndexTrendTable({ indices }: { indices: MarketIndex[] }) {
                   {index.name}
                   <code className="ck-table-sub">{index.code}</code>
                 </th>
-                <td className="ck-num"><DeltaValue value={index.changePct} /></td>
                 {Array.from({ length: TREND_DAYS }, (_, position) => {
                   const value = position < offset ? null : recent[position - offset]
                   return (

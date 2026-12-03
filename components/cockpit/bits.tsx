@@ -205,6 +205,7 @@ export function Disclosure({
   id,
   summaryLabel,
   icon,
+  keepMounted = true,
   children,
 }: {
   title: string
@@ -215,6 +216,7 @@ export function Disclosure({
   id?: string
   summaryLabel?: string
   icon?: ReactNode
+  keepMounted?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(defaultOpen)
@@ -256,7 +258,7 @@ export function Disclosure({
             aria-label={summaryLabel || title}
           />
         </div>
-        <CollapsibleContent keepMounted>
+        <CollapsibleContent keepMounted={keepMounted}>
           <div className="ck-disclosure-body">{children}</div>
         </CollapsibleContent>
       </Collapsible>

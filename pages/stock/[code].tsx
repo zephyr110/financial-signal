@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import type { GetServerSideProps } from 'next'
 import type { SourceHealth, StockDetail } from '@/lib/cockpit/types'
-import { formatDateCn, formatPrice, formatTimeWithDate } from '@/lib/cockpit/format'
+import { formatDateCn, formatPrice, formatShortDate, formatTimeWithDate } from '@/lib/cockpit/format'
 import { watchAnchorId } from '@/lib/cockpit/anchor'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isDesktopMode } from '@/lib/cockpit/desktop'
@@ -62,21 +62,36 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         <CockpitShell
           title="个股证据"
           eyebrow={code || '未识别代码'}
-          subtitle="没有找到这个标的的行情或档案。"
+          subtitle={loadError ? '数据加载失败，未能确认该标的是否入库。' : '没有找到这个标的的行情或档案。'}
           sourceHealth={sourceHealth}
         >
-          {loadError && <div className="ck-error-banner">{loadError}</div>}
-          <EmptyState
-            title="这个标的还没有入库"
-            actions={(
-              <>
-                <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/watchlist">返回自选</Link>
-                <Link className={buttonVariants({ size: 'sm' })} href="/tasks">发起个股深挖</Link>
-              </>
-            )}
-          >
-            个股页只展示已有行情与文档的标的。可在任务中心按代码发起深挖，或等待行情入库。
-          </EmptyState>
+          {loadError ? (
+            <EmptyState
+              title="个股数据加载失败"
+              actions={(
+                <Link
+                  className={buttonVariants({ size: 'sm' })}
+                  href={code ? `/stock/${encodeURIComponent(code)}` : '/watchlist'}
+                >
+                  {code ? '重新加载' : '返回自选'}
+                </Link>
+              )}
+            >
+              {loadError}
+            </EmptyState>
+          ) : (
+            <EmptyState
+              title="这个标的还没有入库"
+              actions={(
+                <>
+                  <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/watchlist">返回自选</Link>
+                  <Link className={buttonVariants({ size: 'sm' })} href="/tasks">发起个股深挖</Link>
+                </>
+              )}
+            >
+              个股页只展示已有行情与文档的标的。可在任务中心按代码发起深挖，或等待行情入库。
+            </EmptyState>
+          )}
         </CockpitShell>
       </>
     )
@@ -102,9 +117,8 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         title={detail.name}
         eyebrow={`${detail.code} · ${detail.exchange}`}
         subtitle={priceSource
-          ? `${detail.industry} · 盘中快照 ${formatTimeWithDate(detail.asOf)} · 来源 ${priceSource.name}`
-          : `${detail.industry} · ${lastBar ? `行情截至 ${formatDateCn(lastBar.date)}` : '暂无行情日期'}${source ? ` · 来源 ${source.name}` : ''}`}
-        asOf={detail.asOf}
+          ? `${detail.industry} · 盘中快照 ${formatTimeWithDate(detail.asOf)}`
+          : `${detail.industry} · ${lastBar ? `行情截至 ${formatDateCn(lastBar.date)}` : '暂无行情日期'}`}
         isDemo={detail.isDemo}
         sourceHealth={sourceHealth}
       >
@@ -122,20 +136,6 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
           {/* 页头已经是大号名称，卡片不再重复；保留读屏标题维持文章语义。 */}
           <h2 className="ck-sr-only" id="stock-quote-title">{detail.name}最新行情</h2>
           <div className="ck-stock-head">
-            <div className="ck-stock-id">
-              <span className="ck-stock-code">{detail.code}</span>
-              <div className="ck-stock-meta">
-                <span>{detail.exchange}</span>
-                <span className="ck-sep">·</span>
-                <span>{detail.industry}</span>
-                {lastBar && (
-                  <>
-                    <span className="ck-sep">·</span>
-                    <span>最近交易日 {lastBar.date}</span>
-                  </>
-                )}
-              </div>
-            </div>
             <div className="ck-stock-price">
               <strong>{formatPrice(detail.price)}</strong>
               <span><DeltaValue value={detail.changePct} /></span>
@@ -230,7 +230,8 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         </section>
 
         <p className="ck-inline-meta" style={{ marginTop: 18 }}>
-          {priceSource ? '盘中价更新于' : '数据更新于'} {formatTimeWithDate(detail.asOf)}
+          {/* 日线分支的 asOf 是交易日期，套时分格式会产生“00:00”的假时刻 */}
+          {priceSource ? `盘中价更新于 ${formatTimeWithDate(detail.asOf)}` : `行情截至 ${detail.asOf ? formatShortDate(detail.asOf) : '—'}`}
           {source && <> · <span>{source.name}</span></>}
         </p>
       </CockpitShell>

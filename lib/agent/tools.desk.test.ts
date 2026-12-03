@@ -62,7 +62,7 @@ describe('get_desk_snapshot', () => {
       industries: [judgment],
       alerts: [alert],
       overseas: [{ symbol: 'SOX', tradeTime: '2026-11-17T05:00:00Z', price: 5120.3, changePct: 1.8, sourceId: 's', delayMinutes: 15, fetchedAt: '' }],
-      realtime: [{ code: '600519', name: '贵州茅台', price: 1500, changePct: -0.5, tradeTime: '2026-11-17T14:55:00Z', delaySeconds: 5, sourceId: 's', fetchedAt: '' }],
+      realtime: [{ code: '600519', name: '贵州茅台', price: 1500, changePct: -0.5, tradeTime: '2026-11-17T14:55:00Z', sourceId: 's', fetchedAt: '' }],
       dataQuality: [],
       isDemo: false, generatedAt: '2026-11-17T08:30:00Z',
     });
@@ -76,7 +76,9 @@ describe('get_desk_snapshot', () => {
     expect(text).toContain('- 半导体：看多/中 国产替代加速｜open｜关联 持仓｜复核 2026-11-24');
     expect(text).toContain('[important] 出口管制升级（半导体） 688041：先进制程设备受限');
     expect(text).toContain('- SOX 5120.3（+1.80%，延迟 15 分钟，2026-11-17T05:00:00Z）');
-    expect(text).toContain('- 600519 贵州茅台 1500（-0.50%，延迟5秒，2026-11-17T14:55:00Z）');
+    expect(text).toContain('- 600519 贵州茅台 1500（-0.50%，行情距今');
+    expect(text).toContain('，2026-11-17T14:55:00Z）');
+    expect(text).not.toContain('延迟5秒');
   });
 });
 

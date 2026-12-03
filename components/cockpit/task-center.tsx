@@ -210,11 +210,13 @@ function resultView(task: TaskRecord): TaskResultView | null {
   }
 }
 
-export function TaskCenter({ initialTasks }: { initialTasks: TaskRecord[] }) {
+export function TaskCenter({ initialTasks, loadError }: { initialTasks: TaskRecord[]; loadError?: string }) {
   const [tasks, setTasks] = useState<TaskRecord[]>(initialTasks)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 自动刷新失败只影响流水新鲜度，不能占用派发表单的错误位。
+  const [refreshError, setRefreshError] = useState<string | null>(null)
   const [question, setQuestion] = useState('')
   const [code, setCode] = useState('')
   const hasActive = tasks.some((task) => task.status === 'queued' || task.status === 'running')
@@ -243,6 +245,7 @@ export function TaskCenter({ initialTasks }: { initialTasks: TaskRecord[] }) {
         })
         if (cancelled) return
         failures = 0
+        setRefreshError(null)
         const active = Array.isArray(json.data) ? json.data : []
         const activeIds = new Set(active.map((task) => task.id))
         // 已知活跃任务消失说明它已完成/失败，需全量刷新拿到最终结果。
@@ -262,8 +265,9 @@ export function TaskCenter({ initialTasks }: { initialTasks: TaskRecord[] }) {
           return
         }
 
+        // 空闲时每 4 个 tick（约 60 秒）才全量对齐：短任务可能在两次活跃检查之间完成，
+        // 但每 15 秒拉一次 50 行含 result/params 的全量太重，接口也约定全量只给首屏与结束时刻。
         idleTicks += 1
-        // 空闲低频刷新兜底：任务可能在两次轮询之间完成，也要出现在流水里。
         if (disappeared || idleTicks % 4 === 0) await loadFull()
         if (cancelled) return
         timer = setTimeout(tick, 15000)
@@ -271,7 +275,7 @@ export function TaskCenter({ initialTasks }: { initialTasks: TaskRecord[] }) {
         if (cancelled || (err instanceof Error && err.name === 'AbortError')) return
         failures += 1
         if (failures >= 5) {
-          setError('自动刷新连续失败，正在降低刷新频率。')
+          setRefreshError('自动刷新连续失败，正在降低刷新频率。')
           failures = 0
           timer = setTimeout(tick, 60000)
           return
@@ -465,11 +469,19 @@ export function TaskCenter({ initialTasks }: { initialTasks: TaskRecord[] }) {
             <p className="ck-section-detail">
               {hasActive ? '有任务正在执行，列表会自动刷新。' : '最近 50 条，含失败与取消记录。'}
             </p>
+            {refreshError && (
+              <p className="ck-section-detail text-chart-5" role="status">{refreshError}</p>
+            )}
           </div>
         </div>
         <div className="ck-task-list" aria-live="polite">
           {tasks.length === 0 ? (
-            <div className="ck-card ck-task-empty">还没有任务。先运行一次收盘简报。</div>
+            // 页面顶部已有 loadError banner；这里再写一遍就是同一个错误显示两次。
+            loadError ? null : (
+              <div className="ck-card ck-task-empty">
+                还没有任务。先运行一次收盘简报。
+              </div>
+            )
           ) : (
             tasks.map((task) => {
               const view = resultView(task)

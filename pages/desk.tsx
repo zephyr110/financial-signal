@@ -13,9 +13,10 @@ import { deskApi } from '@/components/desk/api'
 import { AlertRow, ConfidenceBadge, DeskPanel, EmptyHint, JudgmentRow, StanceBadge, confidenceText, stanceText } from '@/components/desk/ui'
 import { useDesktopRefresh } from '@/components/cockpit/desktop-refresh'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
-import { formatPrice, formatQuoteAge, formatSignedPct } from '@/lib/cockpit/format'
+import { formatPrice, formatQuoteAge, formatSignedPct, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
 import { serializable } from '@/lib/cockpit/page-data'
-import { getDeskSnapshot, getDeskStatus } from '@/lib/desk/repo'
+import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
+import { emptyDeskSnapshot, getDeskSnapshot, getDeskStatus } from '@/lib/desk/repo'
 import type { DeskSnapshot, DeskStatus, JudgmentView, OverseasQuoteView, RealtimeQuoteView } from '@/lib/desk/types'
 import { CONTENT_GUTTER } from '@/lib/layout-classes'
 import { sanitizeErrorMessage } from '@/lib/safe-json'
@@ -23,6 +24,7 @@ import { sanitizeErrorMessage } from '@/lib/safe-json'
 interface DeskPageProps {
   snapshot: DeskSnapshot
   status: DeskStatus
+  loadError?: string
 }
 
 export const getServerSideProps: GetServerSideProps<DeskPageProps> = async () => {
@@ -32,22 +34,13 @@ export const getServerSideProps: GetServerSideProps<DeskPageProps> = async () =>
     return { props: serializable({ snapshot, status }) }
   } catch (err) {
     console.error('[desk]', err instanceof Error ? err.message : err)
-    return { props: serializable({ snapshot: emptySnapshot(), status: emptyStatus() }) }
-  }
-}
-
-function emptySnapshot(): DeskSnapshot {
-  return {
-    tradeDate: null,
-    asOf: new Date().toISOString(),
-    market: null,
-    industries: [],
-    alerts: [],
-    overseas: [],
-    realtime: [],
-    dataQuality: [],
-    isDemo: false,
-    generatedAt: new Date().toISOString(),
+    return {
+      props: serializable({
+        snapshot: emptyDeskSnapshot(),
+        status: emptyStatus(),
+        loadError: '投研台数据暂时读不到。请稍后重试，或到任务中心重新生成收盘简报。',
+      }),
+    }
   }
 }
 
@@ -72,6 +65,9 @@ const OVERSEAS_NAME: Record<string, string> = {
   _DJI: '道琼斯',
 }
 
+// 外盘周末/长假不动；96 小时覆盖普通周末，避免周一盘前误报“旧行情”。
+const OVERSEAS_STALE_SECONDS = 96 * 3600
+
 function freshness(iso?: string | null) {
   if (!iso) return '尚未更新'
   const diff = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
@@ -93,7 +89,6 @@ function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
     <section className="overflow-hidden rounded-lg border border-border/60" aria-label="行情快照">
       <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
         <span className="flex items-center gap-1"><Timer className="size-3.5" />行情快照</span>
-        <span>{formatQuoteAge(Math.max(...quotes.map((quote) => quote.delaySeconds)), true)}</span>
       </div>
       {quotes.map((quote) => (
         <RealtimeRow key={`${quote.code}:${quote.tradeTime}`} quote={quote} />
@@ -103,13 +98,15 @@ function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
 }
 
 function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
+  const ageSeconds = quoteAgeSeconds(quote.tradeTime)
+  const fresh = quoteFetchedRecently(quote.fetchedAt)
   return (
     <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-[13px] after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
       <div className="min-w-0">
         <p className="truncate font-medium">{quote.name || quote.code}</p>
-        {/* 延迟秒数由数据源给出，界面只用「延迟」措辞 */}
+        {/* 年龄按行情时间现算：只写抓取时间会把三周前的收盘读成“刚刚更新” */}
         <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
-          {quote.code} · {formatQuoteAge(quote.delaySeconds, true)} · {freshness(quote.fetchedAt)}
+          {quote.code} · 行情时间 {formatTime(quote.tradeTime)} · {ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}
         </p>
       </div>
       <div className="shrink-0 text-right tabular-nums">
@@ -122,14 +119,25 @@ function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
   )
 }
 
-function OverseasRow({ quote }: { quote: OverseasQuoteView }) {
+function OverseasRow({ quote, mounted }: { quote: OverseasQuoteView; mounted: boolean }) {
+  const ageSeconds = quoteAgeSeconds(quote.tradeTime)
+  const stale = ageSeconds != null && ageSeconds > OVERSEAS_STALE_SECONDS
+  // 服务端与首次客户端渲染都不出标签，挂载后再揭示，避免阈值跨过时的结构 hydration 不一致。
+  const showStale = mounted && stale
   return (
     <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-[13px] after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
       <div className="min-w-0">
         <p className="truncate font-medium">{OVERSEAS_NAME[quote.symbol] || quote.symbol}</p>
         {/* 相对时间随渲染时刻变化，SSR 与 hydration 必然不同 */}
         <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
-          {quote.delayMinutes ? `延迟 ${quote.delayMinutes} 分钟 · ` : ''}{freshness(quote.fetchedAt)}
+          {quote.delayMinutes ? `源延迟 ${quote.delayMinutes} 分钟 · ` : ''}
+          行情时间 {formatTimeWithDate(quote.tradeTime)}
+          {ageSeconds == null
+            ? ''
+            : stale
+              ? ` · 行情距今 ${Math.floor(ageSeconds / 86400)} 天`
+              : ` · ${formatQuoteAge(ageSeconds, false)}`}
+          {showStale && <span className="text-chart-5"> · 旧行情</span>}
         </p>
       </div>
       <div className="shrink-0 text-right tabular-nums">
@@ -142,9 +150,12 @@ function OverseasRow({ quote }: { quote: OverseasQuoteView }) {
   )
 }
 
-export default function DeskPage({ snapshot: initialSnapshot, status: initialStatus }: DeskPageProps) {
+export default function DeskPage({ snapshot: initialSnapshot, status: initialStatus, loadError: initialLoadError }: DeskPageProps) {
   const [snapshot, setSnapshot] = useState(initialSnapshot)
   const [status, setStatus] = useState(initialStatus)
+  // GSSP 失败后重试成功必须退出失败态，否则页头与空态永远停在“加载失败”。
+  const [loadError, setLoadError] = useState(initialLoadError)
+  const [mounted, setMounted] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [busyAlert, setBusyAlert] = useState('')
@@ -157,6 +168,8 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
   const router = useRouter()
   const { isDesktop, tick } = useDesktopRefresh()
 
+  useEffect(() => setMounted(true), [])
+
   useEffect(() => () => {
     if (refreshTimer.current) window.clearInterval(refreshTimer.current)
   }, [])
@@ -168,6 +181,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
     ])
     setSnapshot(nextSnapshot)
     setStatus(nextStatus)
+    setLoadError(undefined)
   }, [])
 
   // 深挖完成通知带 /desk?alert=<id>，进入页面时直接打开对应预警的调查弹层。
@@ -294,7 +308,10 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
 
   const unhealthy = snapshot.dataQuality.filter((source) => source.status !== 'ok' && source.status !== 'demo')
   const isDemo = snapshot.isDemo || status.isDemo
-  const updatedAt = snapshot.market?.computedAt || snapshot.asOf
+  const updatedAt = loadError ? null : snapshot.market?.computedAt || snapshot.asOf || null
+  const industryCount = snapshot.industries.length >= 80
+    ? '前 80 个行业'
+    : `${snapshot.industries.length} 个行业`
 
   return (
     <>
@@ -307,13 +324,10 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
         subtitle="市场判断、行业台账与风险预警"
         scrollable={false}
         actions={(
-          <div className="flex items-center gap-2">
-            <span className="hidden text-xs text-muted-foreground md:inline" suppressHydrationWarning>{freshness(updatedAt)}</span>
-            <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
-              {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-              {refreshing ? '刷新中' : '刷新数据'}
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
+            {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            {refreshing ? '刷新中' : '刷新数据'}
+          </Button>
         )}
       >
         <div className="flex min-h-0 flex-1 flex-col">
@@ -323,7 +337,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                 <Radar className="size-3.5" />
                 交易日 {snapshot.tradeDate || status.tradeDate || '—'}
               </span>
-              <span suppressHydrationWarning>数据更新 {freshness(updatedAt)}</span>
+              {updatedAt && <span suppressHydrationWarning>数据更新 {freshness(updatedAt)}</span>}
               {isDemo && <Badge variant="outline" className="h-5 px-1.5 text-[11px]">示例数据</Badge>}
               {unhealthy.length > 0 && (
                 <span className="flex items-center gap-1 text-chart-5">
@@ -344,12 +358,24 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <Gauge className="size-8 text-muted-foreground" />
               <div>
-                <p className="text-[15px] font-medium">还没有投研快照</p>
-                <p className="mt-1 text-[13px] leading-5 text-muted-foreground">点击下方按钮拉取行情与公告，生成当天的市场与行业判断。</p>
+                <p className="text-[15px] font-medium">{loadError ? '投研台数据加载失败' : '还没有投研快照'}</p>
+                <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                  {loadError || '点击下方按钮拉取行情与公告，生成当天的市场与行业判断。'}
+                </p>
               </div>
-              <Button size="sm" disabled={refreshing} onClick={() => void refresh()}>
+              <Button
+                size="sm"
+                disabled={refreshing}
+                onClick={() => {
+                  if (loadError) {
+                    void reload().catch((err: Error) => setError(err.message))
+                    return
+                  }
+                  void refresh()
+                }}
+              >
                 {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-                生成今日快照
+                {loadError ? '重试加载' : '生成今日快照'}
               </Button>
               {snapshot.realtime.length > 0 && (
                 <div className="mt-2 w-full max-w-md">
@@ -395,10 +421,10 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                       <section className="overflow-hidden rounded-lg border border-border/60" aria-label="外盘隔夜行情">
                         <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
                           <span className="flex items-center gap-1"><CloudSun className="size-3.5" />外盘隔夜</span>
-                          <span>{snapshot.overseas[0]?.delayMinutes ? `${snapshot.overseas[0].delayMinutes} 分钟延迟` : '延迟数据'}</span>
+                          <span>按标的标注行情时间</span>
                         </div>
                         {snapshot.overseas.length
-                          ? snapshot.overseas.map((quote) => <OverseasRow key={quote.symbol} quote={quote} />)
+                          ? snapshot.overseas.map((quote) => <OverseasRow key={quote.symbol} quote={quote} mounted={mounted} />)
                           : <EmptyHint>暂无外盘行情</EmptyHint>}
                       </section>
                       <RealtimeQuotes quotes={snapshot.realtime} />
@@ -417,7 +443,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
               <DeskPanel
                 icon={<TrendingUp />}
                 title="行业判断"
-                meta={`${snapshot.industries.length} 个行业`}
+                meta={industryCount}
                 className="xl:h-full"
               >
                 {snapshot.industries.length

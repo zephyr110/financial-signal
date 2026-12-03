@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import { getDb } from '../db'
-import { dateShanghai, formatSignedPct, thesisStatusLabel } from './format'
+import { formatSignedPct, thesisStatusLabel } from './format'
 import { computeConfidence, findAdviceLanguage, validateBriefPayload } from './validators'
 import { buildFactPack } from './facts'
 import { generateBriefNarrative, type NarrativeResult } from './narrative'
@@ -99,7 +99,8 @@ export function buildDailyBrief(facts: FactPack): TodayPayload {
   const completeness =
     (0.5 * indexCompleteness + 0.35 * stockCompleteness + 0.15 * docCompleteness) *
     (facts.isDemo ? 0.85 : 1)
-  const freshness = dateShanghai(facts.asOf) === facts.tradeDate ? 1 : 0.6
+  // asOf 恒等于 tradeDate；真正过期是“这份简报交易日早于库里的最新行情日”。
+  const freshness = facts.tradeDate < facts.latestMarketDate ? 0.6 : 1
   // 缺失广度不等于 0% 上涨：没有数据时不参与背离判断，只降低一致性。
   const divergent = hasBreadth &&
     ((avgChange > 0.1 && upRatio < 0.45) || (avgChange < -0.1 && upRatio > 0.55))
@@ -181,13 +182,19 @@ export function buildDailyBrief(facts: FactPack): TodayPayload {
   const thesisMap = new Map(facts.theses.map((thesis) => [thesis.code, thesis]))
   const totalPositionValue = facts.positions.reduce((sum, position) => {
     const stock = stockMap.get(position.code)
-    return sum + (stock ? Math.round(stock.price * 100) * position.shares : 0)
+    // 缺当日行情的持仓也要进分母，否则其余持仓权重被系统性放大；缺价时用成本作临时估值。
+    const valueCents = stock
+      ? Math.round(stock.price * 100) * position.shares
+      : position.avgCostCents * position.shares
+    return sum + valueCents
   }, 0)
 
-  const impactPositions = facts.positions.filter((position) => stockMap.has(position.code))
-  const impactSource = impactPositions.length > 0
-    ? impactPositions.slice(0, 3).map((position) => ({ position, stock: stockMap.get(position.code)! }))
-    : facts.stocks.slice(0, 3).map((stock) => ({ position: null, stock }))
+  // 持仓与自选统一按当日涨跌绝对值取前三；只取持仓会在自选大跌时漏掉更该解释的标的。
+  const positionMap = new Map(facts.positions.map((position) => [position.code, position]))
+  const impactSource = facts.stocks
+    .map((stock) => ({ stock, position: positionMap.get(stock.code) ?? null }))
+    .sort((a, b) => Math.abs(b.stock.changePct) - Math.abs(a.stock.changePct))
+    .slice(0, 3)
 
   const impacts = impactSource.map(({ position, stock }) => {
     const thesis = thesisMap.get(stock.code)

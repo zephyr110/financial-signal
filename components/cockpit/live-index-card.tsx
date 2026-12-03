@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { sourceDisplayName } from '@/lib/constants'
 import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
 import { DeltaValue } from './bits'
 import { useDesktopRefresh } from './desktop-refresh'
 
 const POLL_MS = 30_000
-const FRESH_MS = 2 * 60_000
 
 function signedPoints(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`
@@ -86,11 +86,8 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
     )
   }
 
-  const fresh = now != null && now - new Date(quote.fetchedAt).getTime() < FRESH_MS
-  // 延迟按行情时间实时算：入库时的 delaySeconds 放久了会假装行情还很新
-  const tradeMs = new Date(quote.tradeTime).getTime()
-  const ageSeconds =
-    now != null && Number.isFinite(tradeMs) ? (now - tradeMs) / 1000 : null
+  const fresh = now != null && quoteFetchedRecently(quote.fetchedAt, now)
+  const ageSeconds = now != null ? quoteAgeSeconds(quote.tradeTime, now) : null
   const change = quote.previousClose != null ? quote.price - quote.previousClose : null
   const tone = change == null || Math.abs(change) < 0.005 ? 'ck-flat' : change > 0 ? 'ck-up' : 'ck-down'
   const tradeDate = dateShanghai(quote.tradeTime)

@@ -2173,16 +2173,25 @@ export async function getAvailableDates(daysBack = 7) {
   });
 }
 
+/** 校验 YYYY-MM-DD 并返回 UTC 半开区间 [start,next)；非法日期返回 null。 */
+function parseUtcDay(date: string): { start: string; next: string } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const start = new Date(`${date}T00:00:00Z`);
+  // 往返校验(如 2026-02-30 会被 Date 滚动到 3 月):非法日期按空结果处理
+  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== date) return null;
+  return {
+    start: date,
+    next: new Date(start.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  };
+}
+
 /** Get news for a specific date(UTC, YYYY-MM-DD)。
  * 范围条件走 idx_news_published——原 DATE(published_at)=? 使索引失效,首页 ISR
  * 每 5 分钟再生成都全表扫描,行读随数据量线性增长(Turso 免费额度下 reads 最先吃紧)。
  * 日期串是任意同日时间串的严格前缀,对 ISO-T/空格两种存储格式均与 DATE() 等价。 */
 export async function getNewsByDate(date: string, limit = 200) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
-  const start = new Date(`${date}T00:00:00Z`);
-  // 往返校验(如 2026-02-30 会被 Date 滚动到 3 月):非法日期返回空,与原 DATE() 语义一致
-  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== date) return [];
-  const next = new Date(start.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const day = parseUtcDay(date);
+  if (!day) return [];
   return cachedRead(readCacheKey(['newsByDate', date, limit]), READ_CACHE_TTL.newsList, async () => {
     const db = await getDb();
     const result = await db.execute({
@@ -2191,15 +2200,31 @@ export async function getNewsByDate(date: string, limit = 200) {
             WHERE published_at >= ? AND published_at < ?
             ORDER BY published_at DESC
             LIMIT ?`,
-      args: [date, next, limit],
+      args: [day.start, day.next, limit],
     });
     return result.rows;
+  });
+}
+
+/** 当日新闻条数：首页摘要的分母，与列表用同一时间范围。 */
+export async function getNewsCountByDate(date: string): Promise<number> {
+  const day = parseUtcDay(date);
+  if (!day) return 0;
+  return cachedRead(readCacheKey(['newsCountByDate', date]), READ_CACHE_TTL.newsList, async () => {
+    const db = await getDb();
+    const result = await db.execute({
+      sql: `SELECT COUNT(*) AS n FROM news_archive
+            WHERE published_at >= ? AND published_at < ?`,
+      args: [day.start, day.next],
+    });
+    return Number(result.rows[0]?.n || 0);
   });
 }
 
 /** 新闻写入后失效列表缓存(仅前缀清,不影响分析聚合等其他缓存)。 */
 function clearNewsListCache(): void {
   clearReadCache('newsByDate|');
+  clearReadCache('newsCountByDate|');
   clearReadCache('availDates|');
 }
 

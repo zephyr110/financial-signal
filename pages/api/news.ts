@@ -1,4 +1,4 @@
-import { getAvailableDates, getNewsByDate, getDb } from '../../lib/db';
+import { getAvailableDates, getNewsByDate, getNewsCountByDate, getDb } from '../../lib/db';
 import { fetchLiveNews } from "../../lib/archive";
 
 function todayKey() {
@@ -66,7 +66,10 @@ export default async function handler(req, res) {
 
     // Specific date requested — return that date's items
     if (reqDate && /^\d{4}-\d{2}-\d{2}$/.test(reqDate)) {
-      const rows = await getNewsByDate(reqDate, 200);
+      const [rows, dbTotal] = await Promise.all([
+        getNewsByDate(reqDate, 200),
+        getNewsCountByDate(reqDate),
+      ]);
       const items = rows.map((row: any) => ({
         id: row.id,
         rich_text: row.content,
@@ -78,7 +81,7 @@ export default async function handler(req, res) {
         await attachSignalData(items);
       }
       res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=300');
-      res.status(200).json({ items, date: reqDate });
+      res.status(200).json({ items, total: Math.max(dbTotal, items.length), date: reqDate });
       return;
     }
 
@@ -87,8 +90,13 @@ export default async function handler(req, res) {
 
     // Get today's archived items
     let todayItems: any[] = [];
+    let dbTotal = 0;
     try {
-      const todayRows = await getNewsByDate(today, 200);
+      const [todayRows, count] = await Promise.all([
+        getNewsByDate(today, 200),
+        getNewsCountByDate(today),
+      ]);
+      dbTotal = count;
       todayItems = todayRows.map((row: any) => ({
         id: row.id,
         rich_text: row.content,
@@ -122,6 +130,8 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=60');
     res.status(200).json({
       todayItems,
+      // 实时补入的条目可能还没归档，计数不能小于已加载条数。
+      todayTotal: Math.max(dbTotal, todayItems.length),
       pastDates,
       today,
     });

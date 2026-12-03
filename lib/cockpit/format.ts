@@ -61,7 +61,8 @@ export function formatQuoteAge(seconds: number, fresh: boolean): string {
   const safe = Math.max(0, seconds)
   if (safe < 60) return `${label} ${Math.round(safe)} 秒`
   if (safe < 3600) return `${label} ${Math.round(safe / 60)} 分钟`
-  return `${label} ${Math.round(safe / 360) / 10} 小时`
+  if (safe < 86400) return `${label} ${Math.round(safe / 360) / 10} 小时`
+  return `${label} ${Math.round(safe / 8640) / 10} 天`
 }
 
 export function formatDateCn(date: string): string {

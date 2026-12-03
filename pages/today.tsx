@@ -108,20 +108,32 @@ export default function TodayPage({
           sourceHealth={sourceHealth}
         >
           <TodayAutoRefresh signature="" />
-          {loadError && <div className="ck-error-banner">{loadError}</div>}
-          <LiveIndexCard initialQuote={liveQuote} />
-          <LeverageStrip view={leverage} />
-          <EmptyState
-            title="今天还没有收盘简报"
-            actions={(
-              <>
-                <Link className={buttonVariants({ size: 'sm' })} href="/tasks">生成今日简报</Link>
-                <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/watchlist">先看自选</Link>
-              </>
-            )}
-          >
-            简报由收盘行情、政策与公告共同生成。数据源未就绪时会标注降级原因，不会用旧数据充当今日简报。
-          </EmptyState>
+          {loadError ? (
+            <EmptyState
+              title="今日简报加载失败"
+              actions={(
+                <Link className={buttonVariants({ size: 'sm' })} href="/today">重新加载</Link>
+              )}
+            >
+              {loadError}
+            </EmptyState>
+          ) : (
+            <>
+              <LiveIndexCard initialQuote={liveQuote} />
+              <LeverageStrip view={leverage} />
+              <EmptyState
+                title="今天还没有收盘简报"
+                actions={(
+                  <>
+                    <Link className={buttonVariants({ size: 'sm' })} href="/tasks">生成今日简报</Link>
+                    <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/watchlist">先看自选</Link>
+                  </>
+                )}
+              >
+                简报由收盘行情、政策与公告共同生成。数据源未就绪时会标注降级原因，不会用旧数据充当今日简报。
+              </EmptyState>
+            </>
+          )}
         </CockpitShell>
       </>
     )
@@ -162,8 +174,7 @@ export default function TodayPage({
       <CockpitShell
         title="今日"
         eyebrow={formatDateCn(payload.tradeDate)}
-        subtitle={`第 ${payload.issueNo} 期 · 生成于 ${formatTime(payload.generatedAt)}`}
-        asOf={payload.generatedAt}
+        subtitle={`第 ${payload.issueNo} 期 · 简报生成于 ${formatTime(payload.generatedAt)}`}
         isDemo={payload.isDemo}
         headerAction={<TodayTabs />}
         sourceHealth={sourceHealth}
@@ -264,12 +275,12 @@ export default function TodayPage({
           <SectionHeader
             id="impact-title"
             title="对你的影响"
-            detail="仅统计已录入的持仓与自选，描述影响，不给出买卖建议。"
+            detail="按当日涨跌幅绝对值取持仓与自选的前 3 个标的；只描述影响，不给出买卖建议。"
             action={<SectionLink href="/portfolio">持仓详情</SectionLink>}
           />
           {impacts.length === 0 ? (
-            <EmptyState title="今天没有触及你的标的">
-              指数与广度已经记录，但当前持仓和自选没有出现需要单独说明的变化。
+            <EmptyState title="没有可计算的持仓或自选行情">
+              当日收盘行情没有覆盖你的持仓与自选，影响分析留空，不推测涨跌。
             </EmptyState>
           ) : (
             <div className="ck-card ck-impact-list">
