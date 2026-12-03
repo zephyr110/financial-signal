@@ -31,6 +31,25 @@ export function statusTone(status: string): Tone {
   return 'neutral'
 }
 
+export interface RiskLike {
+  killSwitch: boolean
+  dataQuality: string
+}
+
+/** 风控状态要看停牌与数据质量两者；只看 killSwitch 会漏掉缺价结算。 */
+export function riskLabel(risk: RiskLike): string {
+  if (risk.killSwitch) return '已停牌'
+  if (risk.dataQuality === 'fail') return '数据失败'
+  if (risk.dataQuality === 'warn') return '数据警告'
+  return '正常'
+}
+
+export function riskTone(risk: RiskLike): Tone {
+  if (risk.killSwitch || risk.dataQuality === 'fail') return 'critical'
+  if (risk.dataQuality === 'warn') return 'warning'
+  return 'ok'
+}
+
 const RUN_STATUS_TONE: Record<string, Tone> = {
   planning: 'warning',
   planned: 'neutral',

@@ -1221,6 +1221,13 @@ a.ck-chip:hover {
   border-top: 1px solid var(--ck-line);
 }
 
+/* Disclosure 首组指标不重复顶部分隔线。 */
+.ck-stat-line--flush {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .ck-stat {
   min-width: 0;
 }

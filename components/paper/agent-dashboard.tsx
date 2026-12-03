@@ -322,6 +322,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
   const [view, setView] = useState<View>('runs')
   const [runFilter, setRunFilter] = useState<RunFilter>('all')
   const [queued, setQueued] = useState<string | null>(null)
+  const [triggerError, setTriggerError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detail, setDetail] = useState<AgentRunDetail | null>(null)
@@ -344,6 +345,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
   const trigger = useCallback(async (action: 'plan' | 'outcomes') => {
     setBusy(true)
     setQueued(null)
+    setTriggerError(null)
     try {
       const response = await fetch('/api/paper/agent/run', {
         method: 'POST',
@@ -354,7 +356,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
       if (!response.ok) throw new Error(payload?.error?.message ?? '触发失败')
       setQueued(`${action === 'plan' ? '计划生成' : '到期评估'}已入队（任务 ${String(payload.data.taskId).slice(0, 10)}…），完成后刷新查看。`)
     } catch (err) {
-      setQueued(err instanceof Error ? err.message : '触发失败')
+      setTriggerError(err instanceof Error ? err.message : '触发失败')
     } finally {
       setBusy(false)
     }
@@ -486,7 +488,10 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
             </Button>
           </div>
         </div>
-        {queued && <p role="status" className="ck-hero-inset mt-2 text-[11px] text-muted-foreground">{queued}</p>}
+        <p role="status" aria-live="polite" aria-atomic="true" className="ck-hero-inset mt-2 min-h-4 text-[11px] leading-4 text-muted-foreground">
+          {queued ?? ''}
+        </p>
+        {triggerError && <p role="alert" className="ck-form-error ck-hero-pad-x mt-2 text-[11px]">{triggerError}</p>}
         {nav && (
           <p className="ck-hero-pad-x mt-2 text-[11px] leading-5 text-muted-foreground">
             主账户总资产 {formatCny(nav.totalEquityCents, true)} · 相对初始 {formatBpPct(nav.returnBp)} ·
@@ -529,7 +534,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         <SectionHeader
           id="agent-log-title"
           title="计划与决策"
-          detail="按日看计划生成与执行；按决策看每条判断的证据、反证与 T+1/5/20 结果。"
+          detail="按日看最近 30 次计划；按决策看最近判断的证据、反证与 T+1/5/20 结果（最多 80 条）。"
           action={(
             <div className="inline-flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5" role="group" aria-label="查看方式">
               {([['runs', '按日'], ['decisions', '按决策']] as const).map(([key, label]) => (
@@ -552,31 +557,37 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
 
         {view === 'runs' ? (
           <>
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="筛选计划">
-              {([['all', '全部'], ['executed', '有执行'], ['failed', '失败']] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={runFilter === key}
-                  onClick={() => setRunFilter(key)}
-                  className={cn(
-                    'rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
-                    runFilter === key
-                      ? 'border-primary/30 bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-              <span className="text-[11px] text-muted-foreground">共 {filteredRuns.length} 次</span>
-            </div>
+            {dashboard.runs.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="筛选计划">
+                {([['all', '全部'], ['executed', '有执行'], ['failed', '失败']] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={runFilter === key}
+                    onClick={() => setRunFilter(key)}
+                    className={cn(
+                      'inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px] font-medium',
+                      runFilter === key
+                        ? 'border-primary/30 bg-primary/10 text-primary'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <span className="text-[11px] text-muted-foreground">最近 30 次内 {filteredRuns.length} 次</span>
+              </div>
+            )}
             {dashboard.runs.length === 0 ? (
               <EmptyState title="还没有计划记录">
                 每天收盘后 17:35 自动生成；第一次运行会留在这里，包括失败原因与原始输出。
               </EmptyState>
             ) : filteredRuns.length === 0 ? (
-              <EmptyState title="没有匹配的计划">换一个筛选条件看看。</EmptyState>
+              <EmptyState
+                title={runFilter === 'failed' ? '最近 30 次里没有失败的计划' : runFilter === 'executed' ? '最近 30 次里没有已执行计划' : '没有匹配的计划'}
+              >
+                换一个筛选条件看看；更早的计划不在本页。
+              </EmptyState>
             ) : (
               <ul className="ck-card divide-y overflow-hidden">
                 {filteredRuns.map((run) => (

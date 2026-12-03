@@ -213,7 +213,7 @@ describe('AgentDashboardView', () => {
     expect(screen.getByRole('button', { name: /11\/24 收盘/ })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '失败' }))
-    expect(screen.getByText('没有匹配的计划')).toBeInTheDocument()
+    expect(screen.getByText('最近 30 次里没有失败的计划')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '全部' }))
     expect(screen.getByRole('button', { name: /11\/24 收盘/ })).toBeInTheDocument()
@@ -223,7 +223,7 @@ describe('AgentDashboardView', () => {
     expect(screen.getByText('浦发银行')).toBeInTheDocument()
   })
 
-  it('点开运行记录会拉取完整审计并渲染输入与事件', async () => {
+  it('点开运行记录会拉取完整审计，展开后看输入与事件', async () => {
     global.fetch = vi.fn(async () => ({
       ok: true,
       json: async () => ({ data: detail }),
@@ -234,11 +234,45 @@ describe('AgentDashboardView', () => {
 
     expect(global.fetch).toHaveBeenCalledWith('/api/paper/agent/runs/arun-1', expect.anything())
     expect(await screen.findByText(/运行 arun-1/)).toBeInTheDocument()
-    expect(screen.getByText('运行日志')).toBeInTheDocument()
-    expect(screen.getByText('计划已落库')).toBeInTheDocument()
-    expect(screen.getByText('原始数据')).toBeInTheDocument()
-    expect(screen.getByText('原始输入（行情/新闻/账户快照）')).toBeInTheDocument()
-    expect(screen.getByText('{"market":{"gateRiskOff":false}}')).toBeInTheDocument()
+
+    const logTrigger = screen.getByRole('button', { name: '运行日志' })
+    expect(logTrigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(logTrigger)
+    expect(logTrigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('计划已落库')).toBeVisible()
+
+    const rawTrigger = screen.getByRole('button', { name: '原始数据' })
+    expect(rawTrigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(rawTrigger)
+    expect(screen.getByText('原始输入（行情/新闻/账户快照）')).toBeVisible()
+    expect(screen.getByText('{"market":{"gateRiskOff":false}}')).toBeVisible()
+  })
+
+  it('运行状态区常驻，触发失败改用 alert 且不显示已入队', async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: false,
+      json: async () => ({ error: { message: '队列已满，稍后再试' } }),
+    }) as unknown as Response)
+
+    render(<AgentDashboardView dashboard={dashboard()} />)
+
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '立即生成计划' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('队列已满，稍后再试')
+    expect(status).toHaveTextContent('')
+  })
+
+  it('没有计划记录时不渲染筛选组', () => {
+    render(<AgentDashboardView dashboard={dashboard({
+      runs: [],
+      counts: { runs: 0, failedRuns: 0, decisions: 0, executed: 0, evaluated: 0 },
+    })} />)
+
+    expect(screen.queryByRole('group', { name: '筛选计划' })).not.toBeInTheDocument()
+    expect(screen.getByText('还没有计划记录')).toBeInTheDocument()
   })
 
   it('没有实验时给出创建入口，而不是空表格', () => {

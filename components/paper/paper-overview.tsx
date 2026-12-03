@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, CheckCircle2, CircleDashed, Clock3 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, CircleDashed, Clock3 } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader, Sparkline } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
 import { dateShanghai, formatCny, formatDateCn, formatPrice, formatShortDate, formatTime } from '@/lib/cockpit/format'
@@ -21,7 +21,9 @@ import {
   positiveTone,
   reasonLabel,
 } from './labels'
-import { Tag, statusTone, type Tone } from './ui'
+import { Tag, riskLabel, riskTone, statusTone, type Tone } from './ui'
+
+type CardItem = PaperSummary['cards']['items'][number]
 
 function GateBlock({ report }: { report: NonNullable<PaperSummary['gates']>['l1'] }) {
   const label = report.gate === 'L1_TO_L2' ? '阶段一 · 过程与完整性' : '阶段二 · 绩效与校准'
@@ -95,22 +97,40 @@ function GateBlock({ report }: { report: NonNullable<PaperSummary['gates']>['l1'
 function CardList({
   cards,
   navCents,
+  todayDate,
+  confirmAllowed,
+  confirmBlockedReason,
   onChanged,
 }: {
   cards: PaperSummary['cards']
   navCents: number
+  todayDate: string
+  confirmAllowed: boolean
+  confirmBlockedReason: string | null
   onChanged: () => Promise<void> | void
 }) {
-  const count = Object.values(cards.counts).reduce((sum, n) => sum + n, 0)
-  const actionable = cards.items.filter((card) => card.status === 'active' && card.stance === 'candidate')
-  const others = cards.items.filter((card) => !(card.status === 'active' && card.stance === 'candidate'))
+  const isActionable = (card: CardItem) => (card.status === 'active' || card.status === 'triggered') && card.stance === 'candidate'
+  // 标题与待办同口径；items 里还可能有已过交易日的旧卡，不能算进待确认。
+  const pendingCount = cards.pendingToday + cards.pendingFuture
+  const actionable = cards.items.filter(isActionable)
+  const others = cards.items.filter((card) => !isActionable(card))
 
-  const renderCard = (card: PaperSummary['cards']['items'][number]) => (
+  const renderCard = (card: CardItem) => {
+    const canAct = confirmAllowed && card.tradeDate === todayDate
+    const actionNote = card.tradeDate > todayDate
+      ? '明早 09:15 前再确认。'
+      : card.tradeDate < todayDate
+        ? '该卡已过交易日，只作观察。'
+        : confirmBlockedReason
+    return (
     <li className="grid gap-2 border-t px-4 py-3 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={card.id}>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold">{card.symbolName || card.symbolCode}</span>
           <code className="text-[11px] text-muted-foreground">{card.symbolCode}</code>
+          {card.tradeDate !== cards.latestTradeDate && (
+            <span className="text-[11px] text-muted-foreground">{formatShortDate(card.tradeDate)}</span>
+          )}
           <Tag tone={card.stance === 'candidate' ? 'accent' : 'neutral'}>
             {STANCE_LABEL[card.stance] ?? card.stance}
           </Tag>
@@ -124,19 +144,24 @@ function CardList({
         <span>仓位 ≤ {(card.maxPositionPctBp / 100).toFixed(0)}%</span>
         <span>置信 {Math.round(card.confidenceScore)}</span>
       </div>
-      {card.status === 'active' && card.stance === 'candidate' && (
+      {isActionable(card) && (
         <div className="sm:col-span-2">
-          <PaperCardActions card={card} navCents={navCents} onChanged={onChanged} />
+          {canAct ? (
+            <PaperCardActions card={card} navCents={navCents} onChanged={onChanged} />
+          ) : (
+            actionNote && <p className="text-[11px] text-muted-foreground">{actionNote}</p>
+          )}
         </div>
       )}
     </li>
-  )
+    )
+  }
 
   return (
     <section id="paper-cards" className="ck-section scroll-mt-24" aria-labelledby="paper-cards-title">
       <SectionHeader
         id="paper-cards-title"
-        title={`决策卡${count ? ` · ${count} 张` : ''}`}
+        title={`决策卡${pendingCount ? ` · ${pendingCount} 张待确认` : ''}`}
         detail={cards.latestTradeDate
           ? `${formatDateCn(cards.latestTradeDate)} · 待确认 ${cards.pendingToday} 张，明日候选 ${cards.pendingFuture} 张`
           : '生成后按固定规则展示；没有卡时不补造结论。'}
@@ -155,7 +180,7 @@ function CardList({
             </div>
           )}
           {others.length > 0 && (
-            <Disclosure className="mt-2" title={`其余 ${others.length} 张卡`} hint="已处理或非候选">
+            <Disclosure className="mt-2" title={`其余 ${others.length} 张卡`} hint="已处理或非候选 · 置信度前 8">
               <ul className="divide-y overflow-hidden rounded-lg border bg-card">{others.map(renderCard)}</ul>
             </Disclosure>
           )}
@@ -174,16 +199,16 @@ function AccountTable({ accounts }: { accounts: PaperSummary['accounts'] }) {
     { label: '回撤', render: (a) => formatBpPct(a.nav?.drawdownBp, false) },
     { label: '账户状态', render: (a) => (a.status === 'active' ? '运行中' : a.status === 'paused' ? '已暂停' : '已关闭') },
     { label: '数据质量', render: (a) => RISK_LABEL[a.risk.dataQuality] ?? a.risk.dataQuality },
-    { label: '风控', render: (a) => (a.risk.killSwitch ? '已停牌' : '正常') },
+    { label: '风控', render: (a) => riskLabel(a.risk) },
   ]
   return (
     <div className="mt-2 overflow-x-auto">
       <table className="w-full text-[12px]">
         <thead>
           <tr className="text-muted-foreground">
-            <th className="py-1.5 pr-3 text-left font-medium">指标</th>
+            <th scope="col" className="py-1.5 pr-3 text-left font-medium">指标</th>
             {accounts.map((account) => (
-              <th className="py-1.5 pl-3 text-right font-medium" key={account.id}>{account.name}</th>
+              <th scope="col" className="py-1.5 pl-3 text-right font-medium" key={account.id}>{account.name}</th>
             ))}
           </tr>
         </thead>
@@ -287,7 +312,7 @@ function PortfolioSection({ summary }: { summary: PaperSummary }) {
           </div>
         </div>
         <Disclosure className="mt-3" title="更多指标" hint="年化 · 费用 · 夏普 · 触发与偏离">
-          <div className="ck-stat-line mt-0 border-t-0 pt-0">
+          <div className="ck-stat-line ck-stat-line--flush">
             <div className="ck-stat">
               <span className="ck-stat-label">年化收益</span>
               <span className="ck-stat-value">
@@ -327,7 +352,7 @@ function PortfolioSection({ summary }: { summary: PaperSummary }) {
         <div className="ck-card ck-card-pad mt-3">
           <h3 className="text-sm font-semibold">账户对照</h3>
           <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-            同一批卡：主账户由你确认，影子账户按规则自动执行，用来区分「方法」与「手」。
+            同一批卡、两种执行；差额即「手」的影响。
           </p>
           <AccountTable accounts={accounts} />
         </div>
@@ -362,6 +387,9 @@ function OrderRow({ order, onChanged }: { order: OrderItem; onChanged: () => Pro
 }
 
 function FillRow({ fill }: { fill: FillItem }) {
+  const grossCents = fill.priceCents * fill.qty
+  const netCents = fill.side === 'buy' ? grossCents + fill.totalFeesCents : grossCents - fill.totalFeesCents
+  const perShare = fill.qty > 0 ? netCents / fill.qty / 100 : null
   return (
     <li className="flex items-start justify-between gap-3 border-t px-4 py-2.5 first:border-t-0">
       <div className="min-w-0">
@@ -370,8 +398,16 @@ function FillRow({ fill }: { fill: FillItem }) {
           <Tag tone={fill.side === 'buy' ? 'accent' : 'neutral'}>{fill.side === 'buy' ? '买入' : '卖出'}</Tag>
           <span className="text-muted-foreground">{formatNumber(fill.qty)} 股</span>
         </p>
+        <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+          <span>{formatShortDate(fill.tradeDate)}</span>
+          <span>成交价 ¥{formatPrice(fill.priceCents / 100)}</span>
+          <span>成交额 {formatCny(grossCents)}</span>
+          <span>费用 {formatCny(fill.totalFeesCents)}</span>
+        </p>
         <p className="mt-0.5 text-[11px] text-muted-foreground">
-          {formatShortDate(fill.tradeDate)} · ¥{formatPrice(fill.priceCents / 100)} · 费用 {formatCny(fill.totalFeesCents)}
+          {fill.side === 'buy'
+            ? `含费成本 ¥${formatPrice(perShare)}/股`
+            : `净入 ${formatCny(netCents)} · 净价 ¥${formatPrice(perShare)}/股`}
         </p>
       </div>
       <Tag tone={fill.priceBasis === 'official_daily_open' ? 'ok' : 'warning'}>
@@ -399,7 +435,7 @@ function LedgerSection({
       <div>
         <SectionHeader
           title={`委托${orders.openCount ? ` · ${orders.openCount} 笔在途` : ''}`}
-          detail="确认后 09:15 截止；收盘按官方开盘价结算。"
+          detail="确认后 09:15 截止；收盘按官方开盘价结算。列表最多 8 笔，在途优先。"
         />
         {orders.recent.length === 0 ? (
           <EmptyState title="还没有委托">确认一张候选卡后，委托会出现在这里。</EmptyState>
@@ -419,7 +455,7 @@ function LedgerSection({
       <div>
         <SectionHeader
           title="成交"
-          detail="成交价来自官方日线开盘价；计划外成交必须带理由。"
+          detail="成交价来自官方日线开盘价；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。"
         />
         {fills.recent.length === 0 ? (
           <EmptyState title="还没有成交">只有确认的委托触发后才会产生纸面成交。</EmptyState>
@@ -443,12 +479,31 @@ function LedgerSection({
 function AuditSection({ summary }: { summary: PaperSummary }) {
   const { accounts, reconciliation, reviews, experiment, metrics } = summary
   if (!experiment) return null
+  const reconIssues: Array<{ label: string; status: string }> = []
+  if (reconciliation.user && reconciliation.user.status !== 'pass') {
+    reconIssues.push({ label: '主账户', status: reconciliation.user.status })
+  }
+  if (reconciliation.shadow && reconciliation.shadow.status !== 'pass') {
+    reconIssues.push({ label: '影子账户', status: reconciliation.shadow.status })
+  }
+  const gateFlags: string[] = []
+  if (summary.gates) {
+    if (summary.gates.l1.decision !== 'pass') gateFlags.push(`一 ${gateDecisionLabel(summary.gates.l1.decision)}`)
+    if (summary.gates.l2.decision !== 'pass') gateFlags.push(`二 ${gateDecisionLabel(summary.gates.l2.decision)}`)
+  }
+  const auditHint = [
+    reconIssues.length
+      ? `对账：${reconIssues.map((item) => `${item.label} ${RECON_STATUS[item.status] ?? item.status}`).join(' · ')}`
+      : '',
+    gateFlags.length ? `阶段门：${gateFlags.join(' · ')}` : '',
+  ].filter(Boolean).join(' · ') || '风险 · 对账 · 复盘 · 阶段门 · 谱系'
   return (
     <section className="ck-section" aria-label="审计与实验协议">
       <Disclosure
         title="审计与实验协议"
-        hint="风险 · 对账 · 复盘 · 阶段门 · 谱系"
+        hint={auditHint}
         headingLevel={2}
+        keepMounted={false}
       >
         <div className="grid gap-4">
           <div className="grid gap-3 lg:grid-cols-2">
@@ -466,9 +521,7 @@ function AuditSection({ summary }: { summary: PaperSummary }) {
                         {account.risk.killReason ? ` · ${account.risk.killReason}` : ''}
                       </p>
                     </div>
-                    <Tag tone={account.risk.killSwitch || account.risk.dataQuality === 'fail' ? 'critical' : account.risk.dataQuality === 'warn' ? 'warning' : 'ok'}>
-                      {account.risk.killSwitch ? '已停牌' : '正常'}
-                    </Tag>
+                    <Tag tone={riskTone(account.risk)}>{riskLabel(account.risk)}</Tag>
                   </div>
                 ))}
               </div>
@@ -551,6 +604,7 @@ function AuditSection({ summary }: { summary: PaperSummary }) {
               ? `一 ${gateDecisionLabel(summary.gates.l1.decision)} · 二 ${gateDecisionLabel(summary.gates.l2.decision)}`
               : '等待指标'}
             headingLevel={3}
+            keepMounted={false}
           >
             {summary.gates ? (
               <div className="grid gap-3 lg:grid-cols-2">
@@ -573,6 +627,7 @@ function AuditSection({ summary }: { summary: PaperSummary }) {
             title="实验谱系"
             hint={`${summary.history.length} 个版本 · 当前重置 ${experiment.resetCount} 次`}
             headingLevel={3}
+            keepMounted={false}
           >
             <ol className="grid gap-2">
               {summary.history.map((item) => (
@@ -612,16 +667,32 @@ export function PaperOverview({
   if (!experiment) return null
   const user = accounts.find((a) => a.kind === 'user') ?? null
   const navCents = user?.nav?.totalEquityCents ?? user?.cashCents ?? experiment.initialCashCents
+  const beforeCutoff = today.now < today.cutoffAt
+  const userRiskBlocked = Boolean(user && (user.risk.killSwitch || user.risk.dataQuality === 'fail'))
+  const confirmAllowed = experiment.status === 'active' && today.isTradingDay && beforeCutoff && !userRiskBlocked
+  const confirmBlockedReason = experiment.status !== 'active'
+    ? '实验未运行，暂不能确认。'
+    : !today.isTradingDay
+      ? '今天休市，不产生新成交。'
+      : userRiskBlocked
+        ? '主账户风控停牌或数据失败，确认会被拒绝。'
+        : !beforeCutoff ? `今日确认已截止（${today.cutoffAt}）。` : null
   const actionTone: Tone = today.action === 'blocked'
     ? 'critical'
     : today.action === 'review_cards' || today.action === 'start' || today.action === 'resume'
       ? 'warning'
       : today.action === 'wait_settlement' ? 'accent' : 'neutral'
-  const ctaLabel = cards.pendingToday > 0
+  const ctaPrimary = today.action === 'review_cards' && cards.pendingToday > 0
+  const ctaLabel = ctaPrimary
     ? `确认决策卡 · ${cards.pendingToday} 张`
     : cards.pendingFuture > 0
       ? `查看明日候选 · ${cards.pendingFuture} 张`
       : '查看决策卡'
+  const ctaNote = today.action === 'blocked'
+    ? (userRiskBlocked ? '主账户风控停牌中，确认会被拒绝' : '影子账户风控异常，主账户仍可单独确认')
+    : cards.pendingToday > 0 && !beforeCutoff
+      ? '今日确认已截止'
+      : cards.pendingToday > 0 ? `确认截止 ${today.cutoffAt}` : null
 
   return (
     <div className="grid gap-1">
@@ -650,11 +721,11 @@ export function PaperOverview({
         <div className="ck-hero-pad-x mt-3 flex flex-wrap items-center gap-2">
           {experiment.status === 'active' ? (
             <>
-              <a href="#paper-cards" className={buttonVariants({ size: 'sm' })}>
+              <a href="#paper-cards" className={buttonVariants({ variant: ctaPrimary ? 'default' : 'outline', size: 'sm' })}>
                 {ctaLabel}
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </a>
-              <span className="text-[11px] text-muted-foreground">确认截止 {today.cutoffAt}</span>
+              {ctaNote && <span className="text-[11px] text-muted-foreground">{ctaNote}</span>}
             </>
           ) : (
             <PaperActions
@@ -679,9 +750,10 @@ export function PaperOverview({
             )}
           </div>
           {experiment.status === 'active' && (
-            <details className="text-[12px]">
-              <summary className="cursor-pointer list-none text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <details className="group text-[12px]">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md border px-2 py-1 text-muted-foreground hover:bg-muted/40 hover:text-foreground [&::-webkit-details-marker]:hidden">
                 实验操作
+                <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
               <div className="mt-2">
                 <PaperActions
@@ -723,7 +795,14 @@ export function PaperOverview({
         </ul>
       </section>
 
-      <CardList cards={cards} navCents={navCents} onChanged={onChanged} />
+      <CardList
+        cards={cards}
+        navCents={navCents}
+        todayDate={today.tradeDate}
+        confirmAllowed={confirmAllowed}
+        confirmBlockedReason={confirmBlockedReason}
+        onChanged={onChanged}
+      />
 
       <PortfolioSection summary={summary} />
 
