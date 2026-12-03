@@ -51,12 +51,12 @@ export default function PaperPage({ summary, sourceHealth, loadError }: PaperPag
     <>
       <Head>
         <title>模拟盘 · 财经信号</title>
-        <meta name="description" content="纸面实验：每日决策卡、委托、成交与净值对账" />
+        <meta name="description" content="投资经理实验：50 万虚拟本金全权交给 agent 自主决策，对照上证指数验证稳健增值能力" />
       </Head>
       <CockpitShell
         title="模拟盘"
-        eyebrow="纸面实验"
-        subtitle="虚拟资金按固定规则执行，用真实行情逐日对账。这里回答今天要不要动，不放预测和荐股。"
+        eyebrow="投资经理实验"
+        subtitle="50 万虚拟本金全权交给投资经理 agent 自主决策与成交，你不需要操作。这里只回答一件事：它能否稳健增值。"
         asOf={summary?.generatedAt}
         sourceHealth={sourceHealth}
         headerAction={
