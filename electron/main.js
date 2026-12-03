@@ -15,6 +15,7 @@ const { notifyNewHighSignals } = require('./notifier');
 const { initUpdater } = require('./updater');
 const { dbConfigPathFor, readDbConfig, isRemoteDbConfig } = require('./db-config');
 const { loadConfig, saveConfig } = require('./store');
+const { normalizeUiRefreshConfig, applyUiRefreshPatch } = require('./ui-refresh-core');
 
 // Windows 通知依赖 AppUserModelID(与 electron-builder appId 一致,缺失则托盘通知
 // 静默不显示)。须在 whenReady 之前调用;mac/Linux 上是 no-op,安全。
@@ -71,6 +72,17 @@ function readSchedulerConfig() {
       Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SCHEDULER_INTERVAL_MS,
     ),
   };
+}
+
+function readUiRefreshConfig() {
+  return normalizeUiRefreshConfig(loadConfig(configFile, {}));
+}
+
+/** 界面刷新只影响渲染层读取节拍，落盘即可，不重启调度器。 */
+function updateUiRefreshConfig(patch = {}) {
+  const next = applyUiRefreshPatch(loadConfig(configFile, {}), patch);
+  saveConfig(configFile, next);
+  return readUiRefreshConfig();
 }
 
 /** 改配置后立即重启调度器；返回落盘后的完整配置。 */
@@ -380,6 +392,8 @@ if (!gotLock) {
         isRemoteDb,
         getSchedulerConfig: readSchedulerConfig,
         setSchedulerConfig: updateSchedulerConfig,
+        getUiRefreshConfig: readUiRefreshConfig,
+        setUiRefreshConfig: updateUiRefreshConfig,
       });
       try {
         tray = createTray({

@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import type { GetServerSideProps } from 'next'
 import type { SourceHealth, StockDetail } from '@/lib/cockpit/types'
-import { formatDateCn, formatPrice, formatTime } from '@/lib/cockpit/format'
+import { formatDateCn, formatPrice, formatTimeWithDate } from '@/lib/cockpit/format'
 import { watchAnchorId } from '@/lib/cockpit/anchor'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
+import { isDesktopMode } from '@/lib/cockpit/desktop'
 import { getSourceHealth, getStockDetail } from '@/lib/cockpit/repo'
 import { serializable } from '@/lib/cockpit/page-data'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
@@ -33,7 +34,10 @@ export const getServerSideProps: GetServerSideProps<StockProps> = async (context
   const code = Array.isArray(raw) ? raw[0] : raw || ''
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [detail, sourceHealth] = await Promise.all([getStockDetail(code), getSourceHealth()])
+    const [detail, sourceHealth] = await Promise.all([
+      getStockDetail(code, { live: isDesktopMode() }),
+      getSourceHealth(),
+    ])
     return { props: serializable({ code, detail, sourceHealth }) }
   } catch (err) {
     console.error('[stock]', err instanceof Error ? err.message : err)
@@ -84,7 +88,9 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
   const low = hasBars ? Math.min(...closes) : null
   const high = hasBars ? Math.max(...closes) : null
   const recent = detail.bars.slice(-10).reverse()
-  const source = detail.evidence.find((item) => item.source)?.source
+  // 盘中快照覆盖价格时，页头与页脚的来源也要跟着换成快照来源
+  const priceSource = detail.priceSource
+  const source = priceSource ?? detail.evidence.find((item) => item.source)?.source
 
   return (
     <>
@@ -95,7 +101,9 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
       <CockpitShell
         title={detail.name}
         eyebrow={`${detail.code} · ${detail.exchange}`}
-        subtitle={`${detail.industry} · ${lastBar ? `行情截至 ${formatDateCn(lastBar.date)}` : '暂无行情日期'}${source ? ` · 来源 ${source.name}` : ''}`}
+        subtitle={priceSource
+          ? `${detail.industry} · 盘中快照 ${formatTimeWithDate(detail.asOf)} · 来源 ${priceSource.name}`
+          : `${detail.industry} · ${lastBar ? `行情截至 ${formatDateCn(lastBar.date)}` : '暂无行情日期'}${source ? ` · 来源 ${source.name}` : ''}`}
         asOf={detail.asOf}
         isDemo={detail.isDemo}
         sourceHealth={sourceHealth}
@@ -166,7 +174,11 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
                 )}
               </>
             ) : (
-              <p className="ck-empty-text">已登记该标的，但还没有行情记录；价格、涨跌和走势图暂不展示。</p>
+              <p className="ck-empty-text">
+                {detail.price === null
+                  ? '已登记该标的，但还没有行情记录；价格、涨跌和走势图暂不展示。'
+                  : '还没有历史收盘价可画走势；当前价格来自盘中快照。'}
+              </p>
             )}
           </div>
         </article>
@@ -218,7 +230,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         </section>
 
         <p className="ck-inline-meta" style={{ marginTop: 18 }}>
-          数据更新于 {formatTime(detail.asOf)}
+          {priceSource ? '盘中价更新于' : '数据更新于'} {formatTimeWithDate(detail.asOf)}
           {source && <> · <span>{source.name}</span></>}
         </p>
       </CockpitShell>

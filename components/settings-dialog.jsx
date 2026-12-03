@@ -12,6 +12,7 @@ import { Button } from "./ui/button";
 import { Hint } from "./ui/hint";
 import { clearClientCaches, cn } from "@/lib/utils";
 import { http, httpErrorMessage } from "@/lib/http/client";
+import { UI_REFRESH_CHANGED_EVENT, UI_REFRESH_OPTIONS } from "@/lib/desktop-ui-refresh";
 
 /**
  * 设置弹窗（头像菜单「设置」→ 弹窗）：
@@ -20,7 +21,8 @@ import { http, httpErrorMessage } from "@/lib/http/client";
  * - 模型：LLM_MODEL / LLM_BASE_URL / LLM_API_KEY（30s 缓存热生效，无需重启）
  * - 联网搜索：WEB_SEARCH_PROVIDER / WEB_SEARCH_API_KEY（研究助手「联网」开关使用）
  * - 数据与存储：本地数据库（默认）/ Turso 云端（可选，重启生效）+ TUSHARE_TOKEN
- * - 自动刷新：桌面端内置调度（默认）或外部 Cron 的 CRON_SECRET
+ * - 自动刷新：桌面端内置调度（默认）或外部 Cron 的 CRON_SECRET；
+ *   桌面界面数据刷新节拍（所有面板同一拍重读本地库）
  * 布局参考 reelay-sensee：左栏标题+分组导航，右侧面板叠在同一 grid 格子里，
  * 非当前面板用 invisible 保留高度，切换时弹窗不抽动。
  * 文本类字段留空保存 = 清除该项（恢复环境变量默认）；密钥类留空 = 保持不变。
@@ -39,6 +41,73 @@ const PANELS = [
   { id: "turso", label: "数据与存储", group: "服务配置", icon: Database },
   { id: "cron", label: "自动刷新", group: "服务配置", icon: Clock },
 ];
+
+/** 界面刷新与内置调度共用一张设置卡；两处只差文案、选项与保存动作。 */
+function RefreshSettingsCard({
+  title,
+  ariaLabel,
+  enabled,
+  onEnabled,
+  toggleCopy,
+  intervalId,
+  intervalLabel,
+  intervalValue,
+  onInterval,
+  intervalOptions,
+  description,
+  save,
+  disabled,
+}) {
+  return (
+    <div className="space-y-3 rounded-lg bg-muted p-4">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-medium">{title}</span>
+        <Badge variant="outline" className="rounded-full px-2 py-0 text-[11px] font-normal text-muted-foreground">
+          {enabled ? "已开启" : "已暂停"}
+        </Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label={ariaLabel}>
+        {toggleCopy.map(([value, label, desc]) => {
+          const active = enabled === value;
+          return (
+            <button
+              key={String(value)}
+              type="button"
+              onClick={() => onEnabled(value)}
+              aria-pressed={active}
+              disabled={disabled}
+              className={cn(
+                "rounded-md border bg-background px-3 py-2 text-left transition-colors",
+                active
+                  ? "border-primary text-foreground shadow-sm"
+                  : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+              )}
+            >
+              <span className="block text-sm font-medium">{label}</span>
+              <span className="mt-0.5 block text-[11px] text-muted-foreground">{desc}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="space-y-2">
+        <label htmlFor={intervalId} className="text-sm font-medium">{intervalLabel}</label>
+        <select
+          id={intervalId}
+          value={intervalValue}
+          onChange={(e) => onInterval(e.target.value)}
+          disabled={disabled || !enabled}
+          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+        >
+          {intervalOptions.map((option) => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+      </div>
+      <p className="text-xs text-muted-foreground">{description}</p>
+      {save}
+    </div>
+  );
+}
 
 export default function SettingsDialog({ open, onOpenChange, username, onAccountChanged }) {
   // 表单状态（初始值在 open 时从 GET /api/settings 拉取）
@@ -70,6 +139,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
   const [clearTursoToken, setClearTursoToken] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [scheduler, setScheduler] = useState(null);
+  const [uiRefresh, setUiRefresh] = useState(null);
 
   const [tushareToken, setTushareToken] = useState("");
   const [tushareTokenSet, setTushareTokenSet] = useState(false);
@@ -117,6 +187,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
     setNewPassword("");
     setConfirmPassword("");
     setScheduler(null);
+    setUiRefresh(null);
     const desktopBridge = typeof window !== "undefined" ? window.desktop : null;
     setIsDesktop(Boolean(desktopBridge?.getScheduler));
     http.get("/api/settings")
@@ -155,6 +226,17 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
         })
         .catch(() => {
           if (run === openRun.current) setScheduler(null);
+        });
+    }
+    if (desktopBridge?.getUiRefresh) {
+      desktopBridge.getUiRefresh()
+        .then((r) => {
+          if (run === openRun.current && r?.ok) {
+            setUiRefresh({ enabled: r.enabled !== false, interval: r.interval || "auto" });
+          }
+        })
+        .catch(() => {
+          if (run === openRun.current) setUiRefresh(null);
         });
     }
   }, [open, username]);
@@ -277,6 +359,32 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
       }
       setScheduler({ enabled: r.enabled, intervalMs: r.intervalMs });
       setOkMsg("自动刷新设置已保存");
+    } catch {
+      setError("保存失败，请重试");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveUiRefresh = async () => {
+    if (!uiRefresh || !window.desktop?.setUiRefresh) return;
+    setSaving(true);
+    setError(null);
+    setOkMsg(null);
+    try {
+      const r = await window.desktop.setUiRefresh({
+        enabled: uiRefresh.enabled,
+        interval: uiRefresh.interval,
+      });
+      if (!r?.ok) {
+        setError(r?.error || "保存失败，请重试");
+        return;
+      }
+      const next = { enabled: r.enabled !== false, interval: r.interval || "auto" };
+      setUiRefresh(next);
+      // 打开着的页面立即换挡，无需重启或等下一轮
+      window.dispatchEvent(new CustomEvent(UI_REFRESH_CHANGED_EVENT, { detail: next }));
+      setOkMsg("界面刷新设置已保存");
     } catch {
       setError("保存失败，请重试");
     } finally {
@@ -733,59 +841,45 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
                 {/* ── 自动刷新 ── */}
                 <section className={sectionClass("cron")}>
+                  {isDesktop && uiRefresh ? (
+                    <RefreshSettingsCard
+                      title="界面数据刷新"
+                      ariaLabel="界面数据刷新"
+                      enabled={uiRefresh.enabled}
+                      onEnabled={(value) => setUiRefresh((s) => ({ ...s, enabled: value }))}
+                      toggleCopy={[
+                        [true, "开启", "所有面板按同一节拍刷新"],
+                        [false, "暂停", "仅保留手动刷新"],
+                      ]}
+                      intervalId="ui-refresh-interval"
+                      intervalLabel="刷新间隔"
+                      intervalValue={uiRefresh.interval}
+                      onInterval={(value) => setUiRefresh((s) => ({ ...s, interval: value }))}
+                      intervalOptions={UI_REFRESH_OPTIONS}
+                      disabled={!loaded}
+                      description="所有面板在同一时刻重读本地数据库，持仓与自选按盘中实时价估值，避免各面板口径错位。暂停只影响界面读取，内置调度照常入库；Web 端不受此设置影响。"
+                      save={saveButton(saveUiRefresh, !uiRefresh)}
+                    />
+                  ) : null}
                   {isDesktop && scheduler ? (
-                    <div className="space-y-3 rounded-lg bg-muted p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium">内置调度</span>
-                        <Badge variant="outline" className="rounded-full px-2 py-0 text-[11px] font-normal text-muted-foreground">
-                          {scheduler.enabled ? "已开启" : "已暂停"}
-                        </Badge>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2" role="group" aria-label="内置调度">
-                        {[
-                          [true, "开启", "按间隔自动抓取与分析"],
-                          [false, "暂停", "仅保留手动刷新"],
-                        ].map(([value, title, desc]) => {
-                          const active = scheduler.enabled === value;
-                          return (
-                            <button
-                              key={String(value)}
-                              type="button"
-                              onClick={() => setScheduler((s) => ({ ...s, enabled: value }))}
-                              aria-pressed={active}
-                              disabled={!loaded}
-                              className={cn(
-                                "rounded-md border bg-background px-3 py-2 text-left transition-colors",
-                                active
-                                  ? "border-primary text-foreground shadow-sm"
-                                  : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                              )}
-                            >
-                              <span className="block text-sm font-medium">{title}</span>
-                              <span className="mt-0.5 block text-[11px] text-muted-foreground">{desc}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="space-y-2">
-                        <label htmlFor="scheduler-interval" className="text-sm font-medium">检查间隔</label>
-                        <select
-                          id="scheduler-interval"
-                          value={schedulerMinutes}
-                          onChange={(e) => setScheduler((s) => ({ ...s, intervalMs: Number(e.target.value) * 60000 }))}
-                          disabled={!loaded || !scheduler.enabled}
-                          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                        >
-                          {schedulerOptions.map((m) => (
-                            <option key={m} value={m}>{m} 分钟</option>
-                          ))}
-                        </select>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        每轮依次触发抓取、分析、事件线索与行情；各接口自身按交易日和任务节流，未配置模型 Key 时只抓取不分析。保存后立即重启内置调度。
-                      </p>
-                      {saveButton(saveScheduler)}
-                    </div>
+                    <RefreshSettingsCard
+                      title="内置调度"
+                      ariaLabel="内置调度"
+                      enabled={scheduler.enabled}
+                      onEnabled={(value) => setScheduler((s) => ({ ...s, enabled: value }))}
+                      toggleCopy={[
+                        [true, "开启", "按间隔自动抓取与分析"],
+                        [false, "暂停", "仅保留手动刷新"],
+                      ]}
+                      intervalId="scheduler-interval"
+                      intervalLabel="检查间隔"
+                      intervalValue={schedulerMinutes}
+                      onInterval={(value) => setScheduler((s) => ({ ...s, intervalMs: Number(value) * 60000 }))}
+                      intervalOptions={schedulerOptions.map((m) => ({ value: m, label: `${m} 分钟` }))}
+                      disabled={!loaded}
+                      description="每轮依次触发抓取、分析、事件线索与行情；各接口自身按交易日和任务节流，未配置模型 Key 时只抓取不分析。保存后立即重启内置调度。"
+                      save={saveButton(saveScheduler)}
+                    />
                   ) : isDesktop ? (
                     <div className="rounded-lg bg-muted p-4">
                       <p className="text-sm font-medium">内置调度配置不可用</p>

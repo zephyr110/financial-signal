@@ -1,5 +1,6 @@
 import { getDb } from '../db'
-import { thesisStatusLabel } from './format'
+import { dateShanghai, formatTime, thesisStatusLabel, todayShanghai } from './format'
+import { liveQuoteWins, type BarStamp } from './live-price'
 import { computePortfolio } from './portfolio'
 import type {
   DocumentSummary,
@@ -22,6 +23,13 @@ type Row = Record<string, unknown>
 function num(value: unknown, fallback = 0): number {
   const n = Number(value)
   return Number.isFinite(n) ? n : fallback
+}
+
+/** 与 num 不同：脏文本返回 null，不能伪装成 0（否则会显示 +0.00%）。 */
+function numOrNull(value: unknown): number | null {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
 }
 
 function str(value: unknown, fallback = ''): string {
@@ -66,6 +74,40 @@ function sourceRef(row: Row | undefined, sourceId: string, asOf: string): Source
     asOf,
     url: str(row?.base_url) || undefined,
   }
+}
+
+interface QuoteOverlay {
+  price: number
+  changePct: number | null
+  source: SourceRef
+  tradeTime: string
+}
+
+/** 每只代码的最新一条非示例盘中快照；来源统一取 source_registry 的登记信息。 */
+function quoteOverlayMap(rows: unknown[], sourceMap: Map<string, Row>): Map<string, QuoteOverlay> {
+  const quotes = new Map<string, QuoteOverlay>()
+  for (const row of rows as Row[]) {
+    const code = str(row.code)
+    const price = num(row.price)
+    if (!code || !(price > 0)) continue
+    const sourceId = str(row.source_id)
+    // 快照缺涨跌时用昨收现算；不能回退到上一交易日的日线涨跌
+    const previousClose = numOrNull(row.previous_close)
+    const reported = numOrNull(row.change_pct)
+    const changePct = reported ?? (previousClose !== null && previousClose > 0
+      ? round2(((price - previousClose) / previousClose) * 100)
+      : null)
+    const tradeTime = str(row.trade_time)
+    // 来源芯片直接展示 asOf，ISO 原文对读者不可读
+    const tradeLabel = tradeTime ? `${dateShanghai(tradeTime)} ${formatTime(tradeTime)}` : ''
+    quotes.set(code, {
+      price,
+      changePct,
+      source: sourceRef(sourceMap.get(sourceId), sourceId, tradeLabel),
+      tradeTime,
+    })
+  }
+  return quotes
 }
 
 function documentFromRow(row: Row, sourceMap: Map<string, Row>): DocumentSummary {
@@ -290,9 +332,23 @@ export async function getLeverageView(): Promise<LeverageView | null> {
   }
 }
 
-export async function getWatchlist(): Promise<WatchlistItem[]> {
+export async function getWatchlist(options: { live?: boolean } = {}): Promise<WatchlistItem[]> {
   const db = await getDb()
-  const [itemsRes, barsRes, thesisRes, sourcesRes, symbolsRes, backfillRes] = await Promise.all([
+  const quotesPromise = options.live === true
+    ? db.execute({
+        // 相关子查询走 (code, trade_time) 主键，避免把整张快照表 GROUP BY 一遍
+        sql: `SELECT q.code, q.price, q.previous_close, q.change_pct, q.trade_time, q.source_id
+              FROM realtime_quotes q
+              JOIN watchlist_items w ON w.code = q.code
+              WHERE q.is_demo = 0
+                AND q.trade_time = (
+                  SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+                  WHERE q2.code = q.code AND q2.is_demo = 0
+                )`,
+        args: [],
+      })
+    : Promise.resolve(null)
+  const [itemsRes, barsRes, thesisRes, sourcesRes, symbolsRes, backfillRes, quotesRes] = await Promise.all([
     db.execute({ sql: 'SELECT code, note, created_at FROM watchlist_items ORDER BY created_at', args: [] }),
     db.execute({
       sql: `SELECT code, trade_date, close, source_id, fetched_at, is_demo
@@ -324,6 +380,7 @@ export async function getWatchlist(): Promise<WatchlistItem[]> {
             ORDER BY created_at DESC, rowid DESC LIMIT 500`,
       args: [],
     }),
+    quotesPromise,
   ])
 
   const barsByCode = new Map<string, Row[]>()
@@ -347,30 +404,42 @@ export async function getWatchlist(): Promise<WatchlistItem[]> {
     }
   }
 
+  const quoteMap = quotesRes ? quoteOverlayMap(quotesRes.rows, sourceMap) : new Map<string, QuoteOverlay>()
+  const today = todayShanghai()
+
   return (itemsRes.rows as unknown as Row[]).map((item) => {
     const code = str(item.code)
     const bars = (barsByCode.get(code) || []).slice(-20)
     const last = bars[bars.length - 1]
     const closes = bars.map((row) => num(row.close))
     const prev = closes.length > 1 ? closes[closes.length - 2] : null
-    const price = closes.length > 0 ? closes[closes.length - 1] : null
+    const closePrice = closes.length > 0 ? closes[closes.length - 1] : null
+    const closeChangePct = closePrice !== null && prev && prev > 0 ? round2(((closePrice - prev) / prev) * 100) : null
+    const barStamp = last
+      ? { tradeDate: str(last.trade_date), fetchedAt: str(last.fetched_at) }
+      : undefined
+    const quote = quoteMap.get(code)
+    const liveQuote = quote && liveQuoteWins(barStamp, quote, today) ? quote : null
     const sourceId = last ? str(last.source_id) : null
     return {
       code,
       name: nameMap.get(code) || code,
-      price,
-      changePct: price !== null && prev && prev > 0 ? round2(((price - prev) / prev) * 100) : null,
+      price: liveQuote ? liveQuote.price : closePrice,
+      changePct: liveQuote ? liveQuote.changePct : closeChangePct,
       sparkline: closes,
       note: str(item.note) || undefined,
       thesisStatus: thesisMap.get(code) as WatchlistItem['thesisStatus'],
-      source: last && sourceId ? sourceRef(sourceMap.get(sourceId), sourceId, str(last.fetched_at)) : undefined,
+      source: liveQuote
+        ? liveQuote.source
+        : last && sourceId ? sourceRef(sourceMap.get(sourceId), sourceId, str(last.fetched_at)) : undefined,
       backfill: backfillMap.get(code),
     }
   })
 }
 
-export async function getPortfolio(): Promise<PortfolioView> {
+export async function getPortfolio(options: { live?: boolean } = {}): Promise<PortfolioView> {
   const db = await getDb()
+  const live = options.live === true
   const accountRes = await db.execute({
     // 示例账户只作沙箱；用户一旦录入真实持仓，组合应切到非示例账户，绝不混算。
     sql: `SELECT * FROM portfolio_accounts
@@ -384,14 +453,29 @@ export async function getPortfolio(): Promise<PortfolioView> {
   }
   const accountId = str(account.id)
 
-  const [positionsRes, barsRes, symbolsRes, sourcesRes] = await Promise.all([
+  // 示例账户只跑示例数据；盘中快照覆盖仅用于真实持仓，且只在桌面端开启。
+  const quotesPromise = live && accountId !== 'demo-account'
+    ? db.execute({
+        sql: `SELECT q.code, q.price, q.change_pct, q.trade_time, q.source_id
+              FROM realtime_quotes q
+              JOIN positions p ON p.code = q.code AND p.account_id = ? AND p.shares > 0
+              WHERE q.is_demo = 0
+                AND q.trade_time = (
+                  SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+                  WHERE q2.code = q.code AND q2.is_demo = 0
+                )`,
+        args: [accountId],
+      })
+    : Promise.resolve(null)
+
+  const [positionsRes, barsRes, symbolsRes, sourcesRes, quotesRes] = await Promise.all([
     db.execute({
       sql: 'SELECT code, shares, avg_cost_cents FROM positions WHERE account_id = ? AND shares > 0',
       args: [accountId],
     }),
     db.execute({
       // 只取本账户持仓代码的最新价；全市场聚合会白读整库且让 isDemo 被无关行污染。
-      sql: `SELECT b.code, b.close, b.source_id, b.fetched_at, b.is_demo
+      sql: `SELECT b.code, b.close, b.trade_date, b.source_id, b.fetched_at, b.is_demo
             FROM market_bars b
             JOIN (
               SELECT b2.code, MAX(b2.trade_date) AS md
@@ -405,18 +489,29 @@ export async function getPortfolio(): Promise<PortfolioView> {
     }),
     db.execute({ sql: 'SELECT code, name, industry_l1 FROM symbols', args: [] }),
     db.execute({ sql: 'SELECT * FROM source_registry', args: [] }),
+    quotesPromise,
   ])
 
   const prices: Record<string, number> = {}
   const sources: Record<string, SourceRef> = {}
+  const barStamps = new Map<string, BarStamp>()
   let isDemo = accountId === 'demo-account'
   const sourceMap = new Map((sourcesRes.rows as unknown as Row[]).map((row) => [str(row.id), row]))
   for (const row of barsRes.rows as unknown as Row[]) {
     const code = str(row.code)
     prices[code] = num(row.close)
+    barStamps.set(code, { tradeDate: str(row.trade_date), fetchedAt: str(row.fetched_at) })
     const sourceId = str(row.source_id)
     sources[code] = sourceRef(sourceMap.get(sourceId), sourceId, str(row.fetched_at))
     isDemo = isDemo || Number(row.is_demo) === 1
+  }
+  if (quotesRes) {
+    const today = todayShanghai()
+    for (const [code, quote] of quoteOverlayMap(quotesRes.rows, sourceMap)) {
+      if (!liveQuoteWins(barStamps.get(code), quote, today)) continue
+      prices[code] = quote.price
+      sources[code] = quote.source
+    }
   }
   const names: Record<string, string> = {}
   const industries: Record<string, string> = {}
@@ -466,12 +561,24 @@ export async function getJournal(limit = 20): Promise<JournalEntry[]> {
   }))
 }
 
-export async function getStockDetail(code: string): Promise<StockDetail | null> {
+export async function getStockDetail(
+  code: string,
+  options: { live?: boolean } = {},
+): Promise<StockDetail | null> {
   const db = await getDb()
   const symbolRes = await db.execute({ sql: 'SELECT * FROM symbols WHERE code = ?', args: [code] })
   const symbol = symbolRes.rows[0] as Row | undefined
   if (!symbol) return null
-  const [barsRes, docsRes, sourcesRes, theses] = await Promise.all([
+  const quotePromise = options.live === true
+    ? db.execute({
+        sql: `SELECT code, price, previous_close, change_pct, trade_time, source_id
+              FROM realtime_quotes
+              WHERE code = ? AND is_demo = 0
+              ORDER BY trade_time DESC LIMIT 1`,
+        args: [code],
+      })
+    : Promise.resolve(null)
+  const [barsRes, docsRes, sourcesRes, theses, quoteRes] = await Promise.all([
     db.execute({
       sql: `SELECT trade_date, close, source_id, fetched_at, is_demo FROM market_bars
             WHERE code = ? AND adjust_type = 'raw'
@@ -487,6 +594,7 @@ export async function getStockDetail(code: string): Promise<StockDetail | null> 
     }),
     db.execute({ sql: 'SELECT * FROM source_registry', args: [] }),
     getTheses(),
+    quotePromise,
   ])
 
   const sourceMap = new Map((sourcesRes.rows as unknown as Row[]).map((row) => [str(row.id), row]))
@@ -497,21 +605,40 @@ export async function getStockDetail(code: string): Promise<StockDetail | null> 
   const source = last && lastSourceId
     ? sourceRef(sourceMap.get(lastSourceId), lastSourceId, str(last.fetched_at))
     : undefined
-  const price = closes.length > 0 ? closes[closes.length - 1] : null
+  const closePrice = closes.length > 0 ? closes[closes.length - 1] : null
   const prev = closes.length > 1 ? closes[closes.length - 2] : null
-  const changePct = price !== null && prev && prev > 0 ? round2(((price - prev) / prev) * 100) : null
+  const closeChangePct = closePrice !== null && prev && prev > 0
+    ? round2(((closePrice - prev) / prev) * 100)
+    : null
+  // 桌面端：晚于日线的盘中快照覆盖价格与涨跌；证据里的“收盘”仍用日线口径。
+  let price = closePrice
+  let changePct = closeChangePct
+  let asOf = last ? str(last.fetched_at) : ''
+  let priceSource: SourceRef | undefined
+  if (quoteRes && quoteRes.rows[0]) {
+    const quote = quoteOverlayMap(quoteRes.rows, sourceMap).get(code)
+    const lastBar = last
+      ? { tradeDate: str(last.trade_date), fetchedAt: str(last.fetched_at) }
+      : undefined
+    if (quote && liveQuoteWins(lastBar, quote, todayShanghai())) {
+      price = quote.price
+      changePct = quote.changePct
+      asOf = quote.tradeTime
+      priceSource = quote.source
+    }
+  }
   const thesis = theses.find((item) => item.code === code)
   const documents = (docsRes.rows as unknown as Row[]).map((row) => documentFromRow(row, sourceMap))
   const isDemo = bars.some((row) => Number(row.is_demo) === 1)
     || documents.some((doc) => doc.source.name.includes('示例'))
 
   const evidence: EvidenceItem[] = []
-  if (price !== null && changePct !== null && source) {
+  if (closePrice !== null && closeChangePct !== null && source) {
     evidence.push({
       id: `fact:stock:${code}`,
       kind: 'fact',
-      label: `${str(symbol.name)}收盘 ${price.toFixed(2)}，${changePct >= 0 ? '+' : ''}${changePct.toFixed(2)}%`,
-      value: price.toFixed(2),
+      label: `${str(symbol.name)}收盘 ${closePrice.toFixed(2)}，${closeChangePct >= 0 ? '+' : ''}${closeChangePct.toFixed(2)}%`,
+      value: closePrice.toFixed(2),
       source,
     })
   }
@@ -543,7 +670,8 @@ export async function getStockDetail(code: string): Promise<StockDetail | null> 
     industry: str(symbol.industry_l1) || '未分类',
     price,
     changePct,
-    asOf: last ? str(last.fetched_at) : '',
+    asOf,
+    priceSource,
     bars: bars.map((row) => ({ date: str(row.trade_date), close: num(row.close) })),
     evidence,
     documents,

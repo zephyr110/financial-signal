@@ -3,6 +3,7 @@ import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { sourceDisplayName } from '@/lib/constants'
 import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime } from '@/lib/cockpit/format'
 import { DeltaValue } from './bits'
+import { useDesktopRefresh } from './desktop-refresh'
 
 const POLL_MS = 30_000
 const FRESH_MS = 2 * 60_000
@@ -16,6 +17,7 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
   const [quote, setQuote] = useState(initialQuote)
   const [failed, setFailed] = useState(false)
   const [now, setNow] = useState<number | null>(null)
+  const { isDesktop } = useDesktopRefresh()
 
   useEffect(() => {
     setNow(Date.now())
@@ -23,7 +25,15 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
     return () => window.clearInterval(clock)
   }, [])
 
+  // 全局刷新重跑 GSSP 后组件不重挂，需要把新快照同步进本地 state
   useEffect(() => {
+    setQuote(initialQuote)
+    setFailed(false)
+  }, [initialQuote])
+
+  useEffect(() => {
+    // 桌面端由全局时钟带来新 props，不再自轮询
+    if (isDesktop) return
     let cancelled = false
     let checking = false
 
@@ -58,7 +68,7 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [])
+  }, [isDesktop])
 
   if (!quote) {
     return (
@@ -112,7 +122,7 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
         <span>行情时间 {tradeTime}</span>
         <span>{ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}</span>
         <span>来源 {sourceDisplayName(quote.sourceId)}</span>
-        <span>本地每 30 秒对齐</span>
+        <span>{isDesktop ? '随界面刷新对齐' : '本地每 30 秒对齐'}</span>
       </div>
 
       {failed && (

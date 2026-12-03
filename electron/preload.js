@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('desktop', {
   fetchNow: () => ipcRenderer.invoke('app:fetch-now'),
   getScheduler: () => ipcRenderer.invoke('app:get-scheduler'),
   setScheduler: (patch) => ipcRenderer.invoke('app:set-scheduler', patch),
+  getUiRefresh: () => ipcRenderer.invoke('app:get-ui-refresh'),
+  setUiRefresh: (patch) => ipcRenderer.invoke('app:set-ui-refresh', patch),
 });

@@ -22,7 +22,7 @@ type DetailState =
 function backfillLabel(status: WatchlistItem['backfill']): string {
   if (status === 'queued' || status === 'running') return '行情自动补齐中'
   if (status === 'failed') return '上次补库失败，下次行情入库时重试'
-  return '行情待入库'
+  return '历史行情待入库'
 }
 
 /** 自选行：点击整行原地展开证据，避免离开列表后再折返。 */
@@ -76,7 +76,10 @@ export function WatchlistRow({ item }: { item: WatchlistItem }) {
             {item.thesisStatus && <ThesisTag status={item.thesisStatus} />}
             <SourceChip source={item.source} link={false} />
             {item.nextEvent && <span>下一事件：{item.nextEvent}</span>}
-            {item.price === null && <span>{backfillLabel(item.backfill)}</span>}
+            {/* 盘中快照可能先到；补库状态按日线缺口展示，否则失败/进行中会被价格掩盖 */}
+            {(item.price === null || item.sparkline.length === 0) && (
+              <span>{backfillLabel(item.backfill)}</span>
+            )}
           </div>
           {item.note && <p className="ck-watch-note">{item.note}</p>}
         </div>

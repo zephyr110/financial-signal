@@ -1,16 +1,20 @@
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/router'
+import { useDesktopRefresh } from './desktop-refresh'
 
 const POLL_MS = 30_000
 
 /** 后台生成新简报后，停留在 /today 的页面自动重跑 GSSP，避免提示和正文冻结在旧日期。 */
 export function TodayAutoRefresh({ signature }: { signature: string }) {
   const router = useRouter()
+  const { isDesktop } = useDesktopRefresh()
   const signatureRef = useRef(signature)
   signatureRef.current = signature
   const checkingRef = useRef(false)
 
   useEffect(() => {
+    // 桌面端由全局刷新时钟统一 replace，避免两套定时器各刷各的
+    if (isDesktop) return
     let cancelled = false
 
     const check = async () => {
@@ -49,7 +53,7 @@ export function TodayAutoRefresh({ signature }: { signature: string }) {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [router])
+  }, [isDesktop, router])
 
   return null
 }

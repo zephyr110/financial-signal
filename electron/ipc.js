@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { importDbFile, validateDbFile } = require('./import-db');
 const { DEFAULT_INTERVAL_MS } = require('./scheduler-core');
+const { DEFAULT_UI_REFRESH } = require('./ui-refresh-core');
 
 const isDev = !app.isPackaged;
 
@@ -56,6 +57,8 @@ function registerIpc({
   isRemoteDb = () => false,
   getSchedulerConfig = () => ({ enabled: true, intervalMs: DEFAULT_INTERVAL_MS }),
   setSchedulerConfig = () => ({ enabled: true, intervalMs: DEFAULT_INTERVAL_MS }),
+  getUiRefreshConfig = () => ({ ...DEFAULT_UI_REFRESH }),
+  setUiRefreshConfig = () => ({ ...DEFAULT_UI_REFRESH }),
 }) {
   ipcMain.handle('app:select-and-import-db', async (event) => {
     if (denyUntrusted(event)) return { ok: false, error: 'Forbidden' };
@@ -130,6 +133,21 @@ function registerIpc({
       // 校验错误能指导用户修改；文件系统错误会带绝对路径，只回固定文案。
       const message = e && typeof e.message === 'string' ? e.message : '';
       return { ok: false, error: message.startsWith('调度间隔') ? message : '保存调度设置失败' };
+    }
+  });
+
+  ipcMain.handle('app:get-ui-refresh', async (event) => {
+    if (denyUntrusted(event)) return { ok: false, error: 'Forbidden' };
+    return { ok: true, ...getUiRefreshConfig() };
+  });
+
+  ipcMain.handle('app:set-ui-refresh', async (event, patch) => {
+    if (denyUntrusted(event)) return { ok: false, error: 'Forbidden' };
+    try {
+      return { ok: true, ...setUiRefreshConfig(patch || {}) };
+    } catch (e) {
+      const message = e && typeof e.message === 'string' ? e.message : '';
+      return { ok: false, error: message.startsWith('界面刷新') ? message : '保存界面刷新设置失败' };
     }
   });
 }

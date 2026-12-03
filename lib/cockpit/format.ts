@@ -6,6 +6,19 @@ const yuan = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 2,
 })
 
+// Intl 构造器开销不小，且列表/时钟会高频调用；按格式复用实例
+const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
+const timeFmt = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+const weekdayFmt = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  weekday: 'long',
+})
+
 /** 分 → 带货币符号的元；持仓总览用整数万/亿压缩。 */
 export function formatCny(cents: number, compact = false): string {
   if (!Number.isFinite(cents)) return '—'
@@ -54,22 +67,17 @@ export function formatQuoteAge(seconds: number, fresh: boolean): string {
 export function formatDateCn(date: string): string {
   const d = new Date(`${date}T12:00:00+08:00`)
   if (Number.isNaN(d.getTime())) return date
-  const weekday = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    weekday: 'long',
-  }).format(d)
-  return `${d.getUTCFullYear()}年${String(d.getUTCMonth() + 1).padStart(2, '0')}月${String(d.getUTCDate()).padStart(2, '0')}日 ${weekday}`
+  return `${d.getUTCFullYear()}年${String(d.getUTCMonth() + 1).padStart(2, '0')}月${String(d.getUTCDate()).padStart(2, '0')}日 ${weekdayFmt.format(d)}`
 }
 
 export function todayShanghai(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  return dateFmt.format(new Date())
 }
 
 /** 带时间戳的字段按上海日期展示；直接 slice(0,10) 会把凌晨公告标成前一天。 */
 export function dateShanghai(value?: string): string {
   const d = toDate(value)
-  if (!d) return ''
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(d)
+  return d ? dateFmt.format(d) : ''
 }
 
 /** 交易日期本身已是上海日期，避免用本地时区再转一次。 */
@@ -79,13 +87,16 @@ export function formatShortDate(date: string): string {
 
 export function formatTime(iso?: string): string {
   const d = toDate(iso)
+  return d ? timeFmt.format(d) : '—'
+}
+
+/** 当天的时刻只显示时分；跨日的快照补上日期，免得昨日盘中价被当成今日。 */
+export function formatTimeWithDate(iso?: string): string {
+  const d = toDate(iso)
   if (!d) return '—'
-  return new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d)
+  const date = dateFmt.format(d)
+  const time = timeFmt.format(d)
+  return date === dateFmt.format(new Date()) ? time : `${formatShortDate(date)} ${time}`
 }
 
 export function confidenceLabel(score: number): ConfidenceLabel {

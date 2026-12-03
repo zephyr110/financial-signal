@@ -192,7 +192,7 @@ export interface WatchlistItem {
   thesisStatus?: ThesisStatus
   nextEvent?: string
   source?: SourceRef
-  /** 最近一次自动补库任务的状态；行情已入库时界面不展示。 */
+  /** 最近一次自动补库任务的状态；日线已入库时界面不展示（盘中快照可能先到）。 */
   backfill?: 'queued' | 'running' | 'failed'
 }
 
@@ -258,6 +258,8 @@ export interface StockDetail {
   price: number | null
   changePct: number | null
   asOf: string
+  /** 桌面端盘中快照覆盖价格时的快照来源；未覆盖则价格按日线收盘展示。 */
+  priceSource?: SourceRef
   bars: Array<{ date: string; close: number }>
   evidence: EvidenceItem[]
   documents: DocumentSummary[]

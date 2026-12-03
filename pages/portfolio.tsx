@@ -5,6 +5,7 @@ import type { GetServerSideProps } from 'next'
 import type { PortfolioView, SourceHealth } from '@/lib/cockpit/types'
 import { formatCny, formatPrice, formatSignedPct } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
+import { isDesktopMode } from '@/lib/cockpit/desktop'
 import { getPortfolio, getSourceHealth } from '@/lib/cockpit/repo'
 import { serializable } from '@/lib/cockpit/page-data'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
@@ -22,14 +23,20 @@ import {
 interface PortfolioProps {
   portfolio: PortfolioView | null
   sourceHealth: SourceHealth[]
+  /** 桌面端允许盘中快照覆盖估值；Web 受 Turso 额度限制保持收盘价口径。 */
+  livePricing?: boolean
   loadError?: string
 }
 
 export const getServerSideProps: GetServerSideProps<PortfolioProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    const [portfolio, sourceHealth] = await Promise.all([getPortfolio(), getSourceHealth()])
-    return { props: serializable({ portfolio, sourceHealth }) }
+    const livePricing = isDesktopMode()
+    const [portfolio, sourceHealth] = await Promise.all([
+      getPortfolio({ live: livePricing }),
+      getSourceHealth(),
+    ])
+    return { props: serializable({ portfolio, sourceHealth, livePricing }) }
   } catch (err) {
     console.error('[portfolio]', err instanceof Error ? err.message : err)
     return {
@@ -46,7 +53,7 @@ function pnlTone(value: number): string {
   return value > 0 ? 'ck-up' : value < 0 ? 'ck-down' : 'ck-flat'
 }
 
-export default function PortfolioPage({ portfolio, sourceHealth, loadError }: PortfolioProps) {
+export default function PortfolioPage({ portfolio, sourceHealth, livePricing = false, loadError }: PortfolioProps) {
   const router = useRouter()
   const addCode = typeof router.query.add === 'string' ? router.query.add.trim() : ''
   const empty = !portfolio || portfolio.positions.length === 0
@@ -60,7 +67,9 @@ export default function PortfolioPage({ portfolio, sourceHealth, loadError }: Po
       <CockpitShell
         title="持仓"
         eyebrow="持仓账本"
-        subtitle="先看暴露与集中度，再看浮动盈亏。市值按最新收盘价计算，缺价持仓不计入。"
+        subtitle={livePricing
+          ? '先看暴露与集中度，再看浮动盈亏。市值按最新价计算（盘中优先实时快照），缺价持仓不计入。'
+          : '先看暴露与集中度，再看浮动盈亏。市值按最新收盘价计算，缺价持仓不计入。'}
         isDemo={portfolio?.isDemo}
         sourceHealth={sourceHealth}
       >
@@ -93,7 +102,7 @@ export default function PortfolioPage({ portfolio, sourceHealth, loadError }: Po
               <SectionHeader
                 id="portfolio-summary-title"
                 title="组合概览"
-                detail={`${portfolio.positions.length} 只持仓 · 金额按最新收盘价计算，仅供参考`}
+                detail={`${portfolio.positions.length} 只持仓 · 金额${livePricing ? '按最新价计算（盘中优先实时快照）' : '按最新收盘价计算'}，仅供参考`}
               />
               <div className="ck-summary-grid">
                 <Card size="sm" className="ck-metric gap-0">
@@ -180,7 +189,9 @@ export default function PortfolioPage({ portfolio, sourceHealth, loadError }: Po
               <SectionHeader
                 id="positions-title"
                 title="持仓明细"
-                detail="按最新收盘价标记；权重按总市值计算。"
+                detail={livePricing
+                  ? '按最新价标记（盘中优先实时快照）；权重按总市值计算。'
+                  : '按最新收盘价标记；权重按总市值计算。'}
               />
               <div className="ck-positions-cards">
                 {portfolio.positions.map((position) => (
