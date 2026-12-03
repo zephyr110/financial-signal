@@ -173,7 +173,7 @@ export async function getTodayPayload(tradeDate?: string): Promise<TodayPayload 
       })
     : await db.execute({
         sql: `SELECT payload_json FROM reports
-              WHERE kind = 'daily_brief' AND status = 'published'
+              WHERE kind = 'daily_brief' AND subject_code = '' AND status = 'published'
               ORDER BY trade_date DESC, version DESC LIMIT 1`,
         args: [],
       })
@@ -431,7 +431,7 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
       thesisStatus: thesisMap.get(code) as WatchlistItem['thesisStatus'],
       source: liveQuote
         ? liveQuote.source
-        : last && sourceId ? sourceRef(sourceMap.get(sourceId), sourceId, str(last.fetched_at)) : undefined,
+        : last && sourceId ? sourceRef(sourceMap.get(sourceId), sourceId, str(last.trade_date)) : undefined,
       backfill: backfillMap.get(code),
     }
   })
@@ -468,7 +468,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
       })
     : Promise.resolve(null)
 
-  const [positionsRes, barsRes, symbolsRes, sourcesRes, quotesRes] = await Promise.all([
+  const [positionsRes, barsRes, symbolsRes, sourcesRes, quotesRes, marketDateRes] = await Promise.all([
     db.execute({
       sql: 'SELECT code, shares, avg_cost_cents FROM positions WHERE account_id = ? AND shares > 0',
       args: [accountId],
@@ -490,19 +490,22 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     db.execute({ sql: 'SELECT code, name, industry_l1 FROM symbols', args: [] }),
     db.execute({ sql: 'SELECT * FROM source_registry', args: [] }),
     quotesPromise,
+    db.execute({ sql: 'SELECT MAX(trade_date) AS d FROM market_overview', args: [] }),
   ])
 
   const prices: Record<string, number> = {}
   const sources: Record<string, SourceRef> = {}
+  const priceDates: Record<string, string> = {}
   const barStamps = new Map<string, BarStamp>()
   let isDemo = accountId === 'demo-account'
   const sourceMap = new Map((sourcesRes.rows as unknown as Row[]).map((row) => [str(row.id), row]))
   for (const row of barsRes.rows as unknown as Row[]) {
     const code = str(row.code)
     prices[code] = num(row.close)
+    priceDates[code] = str(row.trade_date)
     barStamps.set(code, { tradeDate: str(row.trade_date), fetchedAt: str(row.fetched_at) })
     const sourceId = str(row.source_id)
-    sources[code] = sourceRef(sourceMap.get(sourceId), sourceId, str(row.fetched_at))
+    sources[code] = sourceRef(sourceMap.get(sourceId), sourceId, str(row.trade_date))
     isDemo = isDemo || Number(row.is_demo) === 1
   }
   if (quotesRes) {
@@ -510,6 +513,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     for (const [code, quote] of quoteOverlayMap(quotesRes.rows, sourceMap)) {
       if (!liveQuoteWins(barStamps.get(code), quote, today)) continue
       prices[code] = quote.price
+      priceDates[code] = dateShanghai(quote.tradeTime) || today
       sources[code] = quote.source
     }
   }
@@ -525,7 +529,8 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     avgCostCents: num(row.avg_cost_cents),
   }))
 
-  return computePortfolio({ positions, prices, names, industries, sources, isDemo })
+  const latestTradeDate = marketDateRes.rows[0]?.d ? String(marketDateRes.rows[0].d) : null
+  return computePortfolio({ positions, prices, names, industries, sources, priceDates, latestTradeDate, isDemo })
 }
 
 export async function getTheses(): Promise<ThesisView[]> {
@@ -603,7 +608,7 @@ export async function getStockDetail(
   const last = bars[bars.length - 1]
   const lastSourceId = last ? str(last.source_id) : null
   const source = last && lastSourceId
-    ? sourceRef(sourceMap.get(lastSourceId), lastSourceId, str(last.fetched_at))
+    ? sourceRef(sourceMap.get(lastSourceId), lastSourceId, str(last.trade_date))
     : undefined
   const closePrice = closes.length > 0 ? closes[closes.length - 1] : null
   const prev = closes.length > 1 ? closes[closes.length - 2] : null

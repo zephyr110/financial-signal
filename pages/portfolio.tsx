@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import type { PortfolioView, SourceHealth } from '@/lib/cockpit/types'
-import { formatCny, formatPrice, formatSignedPct } from '@/lib/cockpit/format'
+import { formatCny, formatPrice, formatShortDate, formatSignedPct } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isDesktopMode } from '@/lib/cockpit/desktop'
 import { getPortfolio, getSourceHealth } from '@/lib/cockpit/repo'
@@ -84,7 +84,7 @@ export default function PortfolioPage({ portfolio, sourceHealth, livePricing = f
           <PortfolioEditor initialCode={addCode} />
         </Disclosure>
 
-        {empty ? (
+        {loadError ? null : empty ? (
           <EmptyState
             title="还没有可计算的持仓"
             actions={(
@@ -113,7 +113,7 @@ export default function PortfolioPage({ portfolio, sourceHealth, livePricing = f
                 <Card size="sm" className="ck-metric gap-0">
                   <span className="ck-metric-label">持仓成本</span>
                   <p className="ck-metric-value">{formatCny(portfolio.costBasis, true)}</p>
-                  <p className="ck-metric-note">按买入均价合计，缺价持仓未计入</p>
+                  <p className="ck-metric-note">按买入均价合计</p>
                 </Card>
                 <Card size="sm" className="ck-metric gap-0">
                   <span className="ck-metric-label">浮动盈亏</span>
@@ -215,6 +215,9 @@ export default function PortfolioPage({ portfolio, sourceHealth, livePricing = f
                       <div className="ck-position-cell">
                         <span>现价</span>
                         <b>{position.price === null ? '—' : formatPrice(position.price)}</b>
+                        {position.stalePrice && position.priceDate && (
+                          <small className="ck-stale-tag">旧价 {formatShortDate(position.priceDate)}</small>
+                        )}
                       </div>
                       <div className="ck-position-cell">
                         <span>成本</span>
@@ -277,7 +280,12 @@ export default function PortfolioPage({ portfolio, sourceHealth, livePricing = f
                           {position.shares.toLocaleString('zh-CN')}
                           <span className="ck-table-sub">成本 {formatPrice(position.avgCost)}</span>
                         </td>
-                        <td className="ck-num">{position.price === null ? '缺价' : formatPrice(position.price)}</td>
+                        <td className="ck-num">
+                          {position.price === null ? '缺价' : formatPrice(position.price)}
+                          {position.stalePrice && position.priceDate && (
+                            <span className="ck-stale-tag">旧价 {formatShortDate(position.priceDate)}</span>
+                          )}
+                        </td>
                         <td className="ck-num">
                           {position.marketValue ? formatCny(position.marketValue, true) : '—'}
                           <span className="ck-table-sub">权重 {position.weight.toFixed(1)}%</span>

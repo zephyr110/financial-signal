@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import NewsCard from "./NewsCard";
 import { cn } from "@/lib/utils";
-import { dateKeyFromItem, todayKey, formatDayLabel } from "@/lib/format";
+import { dateKeyFromItem, formatDayLabel } from "@/lib/format";
 import { http, HttpError } from "@/lib/http/client";
 
 function groupByDate(items: any[]) {
@@ -18,10 +18,13 @@ function groupByDate(items: any[]) {
 interface Props {
   todayItems: any[];
   pastDates: string[];
+  /** 当日快讯总数；大于已加载条数时提示列表被截断。 */
+  todayTotal?: number;
 }
 
-export default function NewsList({ todayItems, pastDates }: Props) {
-  const today = todayKey();
+export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
+  const todayTotalSafe = Math.max(todayItems.length, todayTotal ?? todayItems.length);
+  const todayTruncated = todayTotalSafe > todayItems.length;
 
   // Past date states: { [date]: { loading: bool, items: any[] } }
   const [todayCollapsed, setTodayCollapsed] = useState(false);
@@ -99,7 +102,7 @@ export default function NewsList({ todayItems, pastDates }: Props) {
                 {formatDayLabel(group.date)}
               </span>
               <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
-                {group.items.length} 条
+                {todayTotalSafe} 条
               </span>
               <ChevronDown
                 className={cn(
@@ -108,6 +111,11 @@ export default function NewsList({ todayItems, pastDates }: Props) {
                 )}
               />
             </button>
+            {todayTruncated && !todayCollapsed && (
+              <p className="mb-3 text-xs text-muted-foreground">
+                列表只加载最新 {group.items.length} 条，当日更早的快讯未展示。
+              </p>
+            )}
             {/* grid-rows 0fr→1fr：任意内容高度都能完整展开（max-h 固定值会裁剪长列表） */}
             <div
               inert={todayCollapsed || undefined}

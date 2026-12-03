@@ -423,7 +423,6 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
               <Bot className="size-3.5" aria-hidden="true" />
               {dashboard.experiment.name}
             </span>
-            <span className="text-[11px] text-muted-foreground">更新 {formatTime(dashboard.generatedAt)}</span>
           </div>
         </div>
         <h2 className="ck-hero-claim" id="agent-headline">

@@ -657,8 +657,8 @@ function buildTodos(input: {
     })
   }
 
+  // 在途委托已有上方的明细条目；这里只给当日结论，不再重复一条待办
   if (input.orders.openCount > 0) {
-    todos.push({ kind: 'info', label: '今天不用加新单', detail: '等收盘结算后，再看复盘与明日卡。' })
     return { action: 'wait_settlement', headline: '今天不用再加新单：等收盘结算', todos }
   }
 
@@ -689,12 +689,12 @@ function buildTodos(input: {
     })
     return {
       action: 'hold',
-      headline: `今天已成交 ${input.fills.todayCount} 笔，无需再操作`,
+      headline: '今天不用动：成交已入账',
       todos,
     }
   }
   if (!todos.length) {
-    todos.push({ kind: 'info', label: '今天没有待办', detail: '没有待确认的卡、在途委托或今日成交。' })
+    todos.push({ kind: 'info', label: '收盘后看复盘', detail: '今天没有成交或待处理事项；明日候选会在收盘后生成。' })
   }
   return { action: 'hold', headline: '今天不用动：没有待确认的卡或在途委托', todos }
 }

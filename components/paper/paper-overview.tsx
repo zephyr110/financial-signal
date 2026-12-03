@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowRight, CheckCircle2, ChevronDown, CircleDashed, Clock3 } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader, Sparkline } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
@@ -24,6 +24,18 @@ import {
 import { Tag, riskLabel, riskTone, statusTone, type Tone } from './ui'
 
 type CardItem = PaperSummary['cards']['items'][number]
+
+const CLOCK_TICK_MS = 30_000
+
+/** 快照里的 HH:MM 是服务端时刻；按挂载后经过的分钟推进，测试与首屏仍与快照一致。 */
+function advanceClock(clock: string, elapsedMinutes: number): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(clock)
+  if (!match) return clock
+  const total = Number(match[1]) * 60 + Number(match[2]) + elapsedMinutes
+  // 跨日后人不应再看到“回绕”的钟点（凌晨会误判回截止前），停在当日末尾并让提示引导刷新
+  if (total >= 24 * 60) return '23:59'
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
 
 function GateBlock({ report }: { report: NonNullable<PaperSummary['gates']>['l1'] }) {
   const label = report.gate === 'L1_TO_L2' ? '阶段一 · 过程与完整性' : '阶段二 · 绩效与校准'
@@ -664,10 +676,22 @@ export function PaperOverview({
   onChanged: () => Promise<void> | void
 }) {
   const { experiment, accounts, cards, orders, fills, today } = summary
+  // GSSP 冻结了 now；页面开着跨过截止时刻时，时钟与确认状态都要跟着走
+  const [elapsed, setElapsed] = useState({ anchor: today.now, minutes: 0 })
+  useEffect(() => {
+    const mountedAt = Date.now()
+    const id = window.setInterval(() => {
+      const minutes = Math.floor((Date.now() - mountedAt) / 60_000)
+      setElapsed((prev) => (prev.anchor === today.now && prev.minutes === minutes ? prev : { anchor: today.now, minutes }))
+    }, CLOCK_TICK_MS)
+    return () => window.clearInterval(id)
+  }, [today.now])
   if (!experiment) return null
   const user = accounts.find((a) => a.kind === 'user') ?? null
   const navCents = user?.nav?.totalEquityCents ?? user?.cashCents ?? experiment.initialCashCents
-  const beforeCutoff = today.now < today.cutoffAt
+  const clock = advanceClock(today.now, elapsed.anchor === today.now ? elapsed.minutes : 0)
+  const beforeCutoff = clock < today.cutoffAt
+  const clockAdvanced = clock !== today.now
   const userRiskBlocked = Boolean(user && (user.risk.killSwitch || user.risk.dataQuality === 'fail'))
   const confirmAllowed = experiment.status === 'active' && today.isTradingDay && beforeCutoff && !userRiskBlocked
   const confirmBlockedReason = experiment.status !== 'active'
@@ -714,7 +738,8 @@ export function PaperOverview({
         </div>
         <h2 className="ck-hero-claim" id="paper-headline">{today.headline}</h2>
         <p className="ck-hero-pad-x text-[12px] leading-5 text-muted-foreground">
-          {formatDateCn(today.tradeDate)} · 上海时间 {today.now}
+          {formatDateCn(today.tradeDate)} · 上海时间 {clock}
+          {clockAdvanced && `（数据截至 ${today.now}，刷新页面获取最新）`}
           {!today.isTradingDay && ' · 今天只采集新闻与政策'}
         </p>
 

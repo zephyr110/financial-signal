@@ -9,7 +9,7 @@ import TodaySignalSummary from "../components/TodaySignalSummary";
 import WelcomeScreen from "../components/WelcomeScreen";
 import { RefreshCw } from "lucide-react";
 import { TodayTabs } from "../components/TodayTabs";
-import { getNewsByDate, getAvailableDates, getDb } from "../lib/db";
+import { getNewsByDate, getNewsCountByDate, getAvailableDates, getDb } from "../lib/db";
 import { todayKey } from "../lib/format";
 import { formatDateCn, formatTime } from "../lib/cockpit/format";
 import { CONTENT_GUTTER } from "@/lib/layout-classes";
@@ -17,7 +17,7 @@ import { http } from "@/lib/http/client";
 
 const PULL_THRESHOLD = 56;
 
-export default function Home({ todayItems: ssgToday, pastDates: ssgDates, today: ssgTodayStr, updatedAt: ssgUpdatedAt, error: ssgError }) {
+export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal = 0, pastDates: ssgDates, today: ssgTodayStr, updatedAt: ssgUpdatedAt, error: ssgError }) {
   // AppShell 内容滚动容器——下拉刷新守卫读 scrollTop（替代原 window.scrollY）
   const scrollRef = useAppShellScroll();
   const [todayItems, setTodayItems] = useState(ssgToday || []);
@@ -282,10 +282,10 @@ export default function Home({ todayItems: ssgToday, pastDates: ssgDates, today:
 
           <ErrorBanner message={error} />
 
-          <TodaySignalSummary items={todayItems} />
+          <TodaySignalSummary items={todayItems} totalNews={ssgTodayTotal} />
 
           {todayItems.length > 0 ? (
-            <NewsList todayItems={todayItems} pastDates={pastDates} />
+            <NewsList todayItems={todayItems} pastDates={pastDates} todayTotal={ssgTodayTotal} />
           ) : (
             !error && <EmptyState onRefresh={doRefresh} refreshing={fetching} />
           )}
@@ -301,7 +301,10 @@ export async function getStaticProps() {
     // 直连 DB 组装首页数据(与 /api/news 同构,但不在构建/ISR 时自回环 HTTP,
     // 避免未配 NEXT_PUBLIC_BASE_URL 时构建期必失败;客户端刷新按钮仍走 /api/news 拿实时补数据)
     const today = todayKey();
-    const todayRows = await getNewsByDate(today, 200);
+    const [todayRows, todayTotal] = await Promise.all([
+      getNewsByDate(today, 200),
+      getNewsCountByDate(today),
+    ]);
     const todayItems = todayRows.map((row: any) => ({
       id: row.id,
       rich_text: row.content,
@@ -317,6 +320,7 @@ export async function getStaticProps() {
     return {
       props: {
         todayItems,
+        todayTotal,
         pastDates,
         today,
         updatedAt: new Date().toISOString(),
@@ -327,7 +331,7 @@ export async function getStaticProps() {
   } catch (e) {
     console.error("Failed to load news:", e);
     return {
-      props: { todayItems: [], pastDates: [], today: '', updatedAt: null, error: "暂时无法获取最新新闻，请稍后刷新页面" },
+      props: { todayItems: [], todayTotal: 0, pastDates: [], today: '', updatedAt: null, error: "暂时无法获取最新新闻，请稍后刷新页面" },
       revalidate: 60,
     };
   }

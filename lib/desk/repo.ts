@@ -173,9 +173,10 @@ export async function getDeskSnapshot(tradeDate?: string): Promise<DeskSnapshot>
     getRealtimeQuotes(),
   ])
   if (!date) {
+    // 没有快照不等于“刚刚更新”；asOf 留空，页头才不会在空态旁说数据是新的
     return {
       tradeDate: null,
-      asOf: new Date().toISOString(),
+      asOf: '',
       market: null,
       industries: [],
       alerts: [],
@@ -183,7 +184,7 @@ export async function getDeskSnapshot(tradeDate?: string): Promise<DeskSnapshot>
       realtime,
       dataQuality: sourceHealth,
       isDemo: false,
-      generatedAt: new Date().toISOString(),
+      generatedAt: '',
     }
   }
 

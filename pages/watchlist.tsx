@@ -125,7 +125,7 @@ export default function WatchlistPage({ items, sourceHealth, livePricing = false
         <section className="ck-section" aria-labelledby="watchlist-title">
           <SectionHeader
             id="watchlist-title"
-            title={`${items.length} 只自选个股`}
+            title={loadError ? '自选个股' : `${items.length} 只自选个股`}
             detail={livePricing
               ? '按最新价展示（盘中优先实时快照）；点击整行展开证据，或进入完整个股页。'
               : '按最新收盘价与论点状态展示；点击整行展开证据，或进入完整个股页。'}
@@ -159,7 +159,7 @@ export default function WatchlistPage({ items, sourceHealth, livePricing = false
               </div>
             ) : undefined}
           />
-          {items.length === 0 ? (
+          {loadError ? null : items.length === 0 ? (
             <EmptyState title="还没有自选个股">
               展开上方“添加自选个股”登记代码。加入后不会自动生成价格或结论，需等行情与公告入库。
             </EmptyState>

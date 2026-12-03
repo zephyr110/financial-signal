@@ -1776,6 +1776,29 @@ a.ck-chip:hover {
   font-size: 11px;
 }
 
+/* 旧价标记：行情早于最新交易日，与风险卡同色，避免被当普通注脚略过 */
+.ck-stale-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--ck-warning) 38%, var(--ck-line));
+  border-radius: 999px;
+  background: var(--ck-warning-soft);
+  color: var(--ck-warning);
+  font-family: var(--ck-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.ck-position-cell small.ck-stale-tag {
+  margin-top: 2px;
+  margin-left: 0;
+  color: var(--ck-warning);
+  font-family: var(--ck-sans);
+}
+
 .ck-table tr:hover td {
   background: color-mix(in srgb, var(--ck-surface-2) 55%, transparent);
 }

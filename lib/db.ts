@@ -2197,9 +2197,27 @@ export async function getNewsByDate(date: string, limit = 200) {
   });
 }
 
+/** 当日新闻条数：首页摘要的分母，与列表用同一时间范围。 */
+export async function getNewsCountByDate(date: string): Promise<number> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 0
+  const start = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== date) return 0;
+  const next = new Date(start.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return cachedRead(readCacheKey(['newsCountByDate', date]), READ_CACHE_TTL.newsList, async () => {
+    const db = await getDb();
+    const result = await db.execute({
+      sql: `SELECT COUNT(*) AS n FROM news_archive
+            WHERE published_at >= ? AND published_at < ?`,
+      args: [date, next],
+    });
+    return Number(result.rows[0]?.n || 0);
+  });
+}
+
 /** 新闻写入后失效列表缓存(仅前缀清,不影响分析聚合等其他缓存)。 */
 function clearNewsListCache(): void {
   clearReadCache('newsByDate|');
+  clearReadCache('newsCountByDate|');
   clearReadCache('availDates|');
 }
 

@@ -214,6 +214,10 @@ export interface PositionView {
   weight: number
   industry: string
   source?: SourceRef
+  /** 计价所用行情日期；缺价时为空。 */
+  priceDate?: string
+  /** 行情日期早于全市场最新交易日，市值与盈亏按旧价计算。 */
+  stalePrice?: boolean
 }
 
 export interface PortfolioRisk {

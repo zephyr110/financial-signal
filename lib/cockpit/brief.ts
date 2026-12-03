@@ -184,10 +184,12 @@ export function buildDailyBrief(facts: FactPack): TodayPayload {
     return sum + (stock ? Math.round(stock.price * 100) * position.shares : 0)
   }, 0)
 
-  const impactPositions = facts.positions.filter((position) => stockMap.has(position.code))
-  const impactSource = impactPositions.length > 0
-    ? impactPositions.slice(0, 3).map((position) => ({ position, stock: stockMap.get(position.code)! }))
-    : facts.stocks.slice(0, 3).map((stock) => ({ position: null, stock }))
+  // 持仓与自选统一按当日涨跌绝对值取前三；只取持仓会在自选大跌时漏掉更该解释的标的。
+  const positionMap = new Map(facts.positions.map((position) => [position.code, position]))
+  const impactSource = facts.stocks
+    .map((stock) => ({ stock, position: positionMap.get(stock.code) ?? null }))
+    .sort((a, b) => Math.abs(b.stock.changePct) - Math.abs(a.stock.changePct))
+    .slice(0, 3)
 
   const impacts = impactSource.map(({ position, stock }) => {
     const thesis = thesisMap.get(stock.code)
