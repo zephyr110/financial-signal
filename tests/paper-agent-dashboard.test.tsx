@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentAccuracyBucket,
@@ -179,19 +179,23 @@ describe('AgentDashboardView', () => {
   it('默认看 T+5，可切到 T+1；战绩数字直接来自 horizons', () => {
     render(<AgentDashboardView dashboard={dashboard()} />)
 
-    const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['T+1', 'T+5', 'T+20'])
-    expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+    const t1 = screen.getByRole('button', { name: 'T+1' })
+    const t5 = screen.getByRole('button', { name: 'T+5' })
+    expect(screen.getByRole('button', { name: 'T+20' })).toBeInTheDocument()
+    expect(t5).toHaveAttribute('aria-pressed', 'true')
+    expect(t1).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('62.5%')).toBeInTheDocument()
 
-    fireEvent.click(tabs[0])
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(t1)
+    expect(t1).toHaveAttribute('aria-pressed', 'true')
+    expect(t5).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByText('40.0%')).toBeInTheDocument()
     expect(screen.getByText('震荡偏强，量能温和放大')).toBeInTheDocument()
   })
 
   it('列出决策的证据、反证、证伪条件与 T+1 结果', () => {
     render(<AgentDashboardView dashboard={dashboard()} />)
+    fireEvent.click(screen.getByRole('button', { name: '按决策' }))
 
     expect(screen.getByText('浦发银行')).toBeInTheDocument()
     expect(screen.getByText('站上 20 日均线且量能回升')).toBeInTheDocument()
@@ -200,6 +204,23 @@ describe('AgentDashboardView', () => {
     expect(screen.getByText(/收盘跌破 11\.00/)).toBeInTheDocument()
     expect(screen.getByText('+10.00%')).toBeInTheDocument()
     expect(screen.getByText('α +8.00%')).toBeInTheDocument()
+  })
+
+  it('计划与决策合并成一组视图，按日可按执行与失败筛选', () => {
+    render(<AgentDashboardView dashboard={dashboard()} />)
+
+    expect(screen.getByRole('button', { name: '按日' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /11\/24 收盘/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '失败' }))
+    expect(screen.getByText('没有匹配的计划')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '全部' }))
+    expect(screen.getByRole('button', { name: /11\/24 收盘/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '按决策' }))
+    expect(screen.queryByRole('button', { name: /11\/24 收盘/ })).not.toBeInTheDocument()
+    expect(screen.getByText('浦发银行')).toBeInTheDocument()
   })
 
   it('点开运行记录会拉取完整审计并渲染输入与事件', async () => {
@@ -213,7 +234,9 @@ describe('AgentDashboardView', () => {
 
     expect(global.fetch).toHaveBeenCalledWith('/api/paper/agent/runs/arun-1', expect.anything())
     expect(await screen.findByText(/运行 arun-1/)).toBeInTheDocument()
+    expect(screen.getByText('运行日志')).toBeInTheDocument()
     expect(screen.getByText('计划已落库')).toBeInTheDocument()
+    expect(screen.getByText('原始数据')).toBeInTheDocument()
     expect(screen.getByText('原始输入（行情/新闻/账户快照）')).toBeInTheDocument()
     expect(screen.getByText('{"market":{"gateRiskOff":false}}')).toBeInTheDocument()
   })
