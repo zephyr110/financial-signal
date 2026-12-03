@@ -15,7 +15,8 @@ import { useDesktopRefresh } from '@/components/cockpit/desktop-refresh'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { formatPrice, formatQuoteAge, formatSignedPct, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
 import { serializable } from '@/lib/cockpit/page-data'
-import { getDeskSnapshot, getDeskStatus } from '@/lib/desk/repo'
+import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
+import { emptyDeskSnapshot, getDeskSnapshot, getDeskStatus } from '@/lib/desk/repo'
 import type { DeskSnapshot, DeskStatus, JudgmentView, OverseasQuoteView, RealtimeQuoteView } from '@/lib/desk/types'
 import { CONTENT_GUTTER } from '@/lib/layout-classes'
 import { sanitizeErrorMessage } from '@/lib/safe-json'
@@ -35,27 +36,11 @@ export const getServerSideProps: GetServerSideProps<DeskPageProps> = async () =>
     console.error('[desk]', err instanceof Error ? err.message : err)
     return {
       props: serializable({
-        snapshot: emptySnapshot(),
+        snapshot: emptyDeskSnapshot(),
         status: emptyStatus(),
         loadError: '投研台数据暂时读不到。请稍后重试，或到任务中心重新生成收盘简报。',
       }),
     }
-  }
-}
-
-function emptySnapshot(): DeskSnapshot {
-  return {
-    tradeDate: null,
-    // 空快照不代表“刚刚更新”；留空让界面不渲染更新时间。
-    asOf: '',
-    market: null,
-    industries: [],
-    alerts: [],
-    overseas: [],
-    realtime: [],
-    dataQuality: [],
-    isDemo: false,
-    generatedAt: '',
   }
 }
 
@@ -80,8 +65,8 @@ const OVERSEAS_NAME: Record<string, string> = {
   _DJI: '道琼斯',
 }
 
-const FRESH_MS = 2 * 60_000
-const OVERSEAS_STALE_SECONDS = 48 * 3600
+// 外盘周末/长假不动；96 小时覆盖普通周末，避免周一盘前误报“旧行情”。
+const OVERSEAS_STALE_SECONDS = 96 * 3600
 
 function freshness(iso?: string | null) {
   if (!iso) return '尚未更新'
@@ -90,16 +75,6 @@ function freshness(iso?: string | null) {
   if (diff < 3600) return `${Math.round(diff / 60)} 分钟前`
   if (diff < 86400) return `${Math.round(diff / 3600)} 小时前`
   return `${Math.round(diff / 86400)} 天前`
-}
-
-/** 行情年龄按 trade_time 现算；抓取时间只能说明“刚拉到”，不能证明行情是新的。 */
-function quoteAgeSeconds(tradeTime: string): number | null {
-  const tradeMs = new Date(tradeTime).getTime()
-  return Number.isFinite(tradeMs) ? Math.max(0, (Date.now() - tradeMs) / 1000) : null
-}
-
-function fetchedRecently(fetchedAt: string): boolean {
-  return Date.now() - new Date(fetchedAt).getTime() < FRESH_MS
 }
 
 function changeClass(value?: number | null) {
@@ -124,7 +99,7 @@ function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
 
 function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
   const ageSeconds = quoteAgeSeconds(quote.tradeTime)
-  const fresh = fetchedRecently(quote.fetchedAt)
+  const fresh = quoteFetchedRecently(quote.fetchedAt)
   return (
     <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-[13px] after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
       <div className="min-w-0">
@@ -144,9 +119,11 @@ function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
   )
 }
 
-function OverseasRow({ quote }: { quote: OverseasQuoteView }) {
+function OverseasRow({ quote, mounted }: { quote: OverseasQuoteView; mounted: boolean }) {
   const ageSeconds = quoteAgeSeconds(quote.tradeTime)
   const stale = ageSeconds != null && ageSeconds > OVERSEAS_STALE_SECONDS
+  // 服务端与首次客户端渲染都不出标签，挂载后再揭示，避免阈值跨过时的结构 hydration 不一致。
+  const showStale = mounted && stale
   return (
     <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-[13px] after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
       <div className="min-w-0">
@@ -160,7 +137,7 @@ function OverseasRow({ quote }: { quote: OverseasQuoteView }) {
             : stale
               ? ` · 行情距今 ${Math.floor(ageSeconds / 86400)} 天`
               : ` · ${formatQuoteAge(ageSeconds, false)}`}
-          {stale && <span className="text-chart-5"> · 旧行情</span>}
+          {showStale && <span className="text-chart-5"> · 旧行情</span>}
         </p>
       </div>
       <div className="shrink-0 text-right tabular-nums">
@@ -173,9 +150,12 @@ function OverseasRow({ quote }: { quote: OverseasQuoteView }) {
   )
 }
 
-export default function DeskPage({ snapshot: initialSnapshot, status: initialStatus, loadError }: DeskPageProps) {
+export default function DeskPage({ snapshot: initialSnapshot, status: initialStatus, loadError: initialLoadError }: DeskPageProps) {
   const [snapshot, setSnapshot] = useState(initialSnapshot)
   const [status, setStatus] = useState(initialStatus)
+  // GSSP 失败后重试成功必须退出失败态，否则页头与空态永远停在“加载失败”。
+  const [loadError, setLoadError] = useState(initialLoadError)
+  const [mounted, setMounted] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [busyAlert, setBusyAlert] = useState('')
@@ -188,6 +168,8 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
   const router = useRouter()
   const { isDesktop, tick } = useDesktopRefresh()
 
+  useEffect(() => setMounted(true), [])
+
   useEffect(() => () => {
     if (refreshTimer.current) window.clearInterval(refreshTimer.current)
   }, [])
@@ -199,6 +181,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
     ])
     setSnapshot(nextSnapshot)
     setStatus(nextStatus)
+    setLoadError(undefined)
   }, [])
 
   // 深挖完成通知带 /desk?alert=<id>，进入页面时直接打开对应预警的调查弹层。
@@ -441,7 +424,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                           <span>按标的标注行情时间</span>
                         </div>
                         {snapshot.overseas.length
-                          ? snapshot.overseas.map((quote) => <OverseasRow key={quote.symbol} quote={quote} />)
+                          ? snapshot.overseas.map((quote) => <OverseasRow key={quote.symbol} quote={quote} mounted={mounted} />)
                           : <EmptyHint>暂无外盘行情</EmptyHint>}
                       </section>
                       <RealtimeQuotes quotes={snapshot.realtime} />

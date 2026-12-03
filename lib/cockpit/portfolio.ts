@@ -1,3 +1,4 @@
+import { formatShortDate } from './format'
 import type { PortfolioRisk, PortfolioView, PositionInput, PositionView, SourceRef } from './types'
 
 export interface PortfolioComputeInput {
@@ -107,7 +108,7 @@ export function computePortfolio(input: PortfolioComputeInput): PortfolioView {
     risks.push({
       level: 'warn',
       title: `${staleRows.length} 只持仓按旧行情计价`,
-      detail: `${staleRows.map((row) => `${row.name}（${row.priceDate?.slice(5)}）`).join('、')} 早于最新交易日 ${input.latestTradeDate}，市值与盈亏未反映之后的变化。`,
+      detail: `${staleRows.map((row) => `${row.name}（${row.priceDate ? formatShortDate(row.priceDate) : '日期缺失'}）`).join('、')} 早于最新交易日 ${input.latestTradeDate}，市值与盈亏未反映之后的变化。`,
     })
   }
   const top = rows[0]

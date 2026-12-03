@@ -2,16 +2,19 @@ import { getDb } from '../db'
 import { shanghaiClock } from '../cockpit/market-hours'
 import { loadPaperSymbolNames, parseJsonColumn } from './api'
 import { isPaperTradingDay } from './calendar'
+import { clockMinutesToTime, futureCardWhen, riskBlocking } from './display'
 import { listPaperExperimentHistory, paperProtocolHash } from './experiment'
 import {
   computePaperGateReport,
   type PaperGateReport,
 } from './gates'
+import { derivePositions } from './ledger'
 import { computePaperMetrics, type PaperMetricsReport } from './metrics'
 import {
   getCurrentPaperExperiment,
   getPaperRiskState,
   listPaperAccounts,
+  loadLatestClosePrices,
   loadPaperLedger,
   type PaperExperimentRow,
 } from './repo'
@@ -41,7 +44,28 @@ function nullableStr(value: unknown): string | null {
 }
 
 function clockTime(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+  return clockMinutesToTime(minutes)
+}
+
+const DEFAULT_CONFIRM_CUTOFF = '09:15'
+
+/** 展示读实验协议里的确认截止；协议异常时回落到默认时刻。 */
+function confirmCutoffAt(protocolJson: string): string {
+  const protocol = parseJsonColumn<Record<string, unknown>>(protocolJson, {})
+  const rhythm = protocol.dailyRhythm
+  const value = typeof rhythm === 'object' && rhythm !== null
+    ? (rhythm as Record<string, unknown>).confirmCutoff
+    : null
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : DEFAULT_CONFIRM_CUTOFF
+}
+
+function cutoffMinutes(hhmm: string): number {
+  const [hours, minutes] = hhmm.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100
 }
 
 export interface PaperSummaryTodo {
@@ -59,6 +83,25 @@ export type PaperSummaryAction =
   | 'hold'
   | 'blocked'
 
+export interface PaperSummaryPosition {
+  symbolCode: string
+  symbolName: string | null
+  totalQty: number
+  availableQty: number
+  frozenQty: number
+  avgCostCents: number
+  remainingCostCents: number
+  priceCents: number | null
+  /** 估值所用收盘日期；为空表示完全没有历史收盘。 */
+  priceDate: string | null
+  /** 用了早于今天的收盘价（停牌或盘中），市值仍计入但需标注。 */
+  stalePrice: boolean
+  marketValueCents: number | null
+  unrealizedCents: number | null
+  unrealizedPct: number | null
+  weightPct: number | null
+}
+
 export interface PaperSummaryAccount {
   id: string
   kind: 'user' | 'shadow'
@@ -68,6 +111,9 @@ export interface PaperSummaryAccount {
   initialCashCents: number
   cashCents: number
   frozenCashCents: number
+  /** 相对初始资金的累计回报（bp）；未成交且无净值时为 0。 */
+  cumulativeReturnBp: number | null
+  positions: PaperSummaryPosition[]
   nav: {
     tradeDate: string
     cashCents: number
@@ -203,7 +249,6 @@ export interface PaperSummary {
   gatesError: string | null
   cards: {
     latestTradeDate: string | null
-    counts: Record<string, number>
     pendingToday: number
     pendingFuture: number
     items: PaperSummaryCard[]
@@ -288,15 +333,14 @@ async function recentExperiments(): Promise<PaperSummary['recentExperiments']> {
   }))
 }
 
-async function loadAccounts(experimentId: string): Promise<{
+async function loadAccounts(experimentId: string, today: string): Promise<{
   accounts: PaperSummaryAccount[]
   user: PaperSummaryAccount | null
   shadow: PaperSummaryAccount | null
 }> {
   const rows = await listPaperAccounts(experimentId)
   const db = await getDb()
-  const accounts: PaperSummaryAccount[] = []
-  for (const account of rows) {
+  const loaded = await Promise.all(rows.map(async (account) => {
     const [ledger, risk, navR] = await Promise.all([
       loadPaperLedger(account.id),
       getPaperRiskState(account.id),
@@ -306,8 +350,57 @@ async function loadAccounts(experimentId: string): Promise<{
         args: [account.id],
       }),
     ])
-    const navRow = navR.rows[0]
-    accounts.push({
+    const ledgerPositions = derivePositions({
+      lots: ledger.lots,
+      closes: ledger.closes,
+      reservations: ledger.reservations,
+      tradeDate: today,
+    }).filter((position) => position.totalQty > 0)
+    return { account, ledger, risk, navRow: navR.rows[0], ledgerPositions }
+  }))
+
+  const symbols = loaded.flatMap((item) => item.ledgerPositions.map((position) => position.symbolCode))
+  const [names, marks] = await Promise.all([
+    loadPaperSymbolNames(symbols),
+    loadLatestClosePrices(symbols, today),
+  ])
+
+  const accounts: PaperSummaryAccount[] = loaded.map(({ account, ledger, risk, navRow, ledgerPositions }) => {
+    const positions: PaperSummaryPosition[] = ledgerPositions.map((position) => {
+      const mark = marks[position.symbolCode] ?? null
+      const marketValueCents = mark ? mark.priceCents * position.totalQty : null
+      const unrealizedCents = marketValueCents == null ? null : marketValueCents - position.remainingCostCents
+      return {
+        symbolCode: position.symbolCode,
+        symbolName: names[position.symbolCode] ?? null,
+        totalQty: position.totalQty,
+        availableQty: position.availableQty,
+        frozenQty: position.frozenQty,
+        avgCostCents: position.avgCostCents,
+        remainingCostCents: position.remainingCostCents,
+        priceCents: mark?.priceCents ?? null,
+        priceDate: mark?.tradeDate ?? null,
+        // 用早于今天的收盘估值说明停牌或行情未入库，市值仍按该价计入
+        stalePrice: Boolean(mark && mark.tradeDate !== today),
+        marketValueCents,
+        unrealizedCents,
+        unrealizedPct: unrealizedCents != null && position.remainingCostCents > 0
+          ? round2((unrealizedCents / position.remainingCostCents) * 100)
+          : null,
+        weightPct: null,
+      }
+    })
+    positions.sort((a, b) => (b.marketValueCents ?? 0) - (a.marketValueCents ?? 0))
+    const marketValueTotal = positions.reduce((sum, position) => sum + (position.marketValueCents ?? 0), 0)
+    const equityCents = navRow
+      ? num(navRow.total_equity_cents)
+      : ledger.cashTotalCents + marketValueTotal
+    for (const position of positions) {
+      position.weightPct = equityCents > 0 && position.marketValueCents != null
+        ? round2((position.marketValueCents / equityCents) * 100)
+        : null
+    }
+    return {
       id: account.id,
       kind: account.kind,
       name: account.name,
@@ -316,6 +409,10 @@ async function loadAccounts(experimentId: string): Promise<{
       initialCashCents: account.initialCashCents,
       cashCents: account.cashCents,
       frozenCashCents: ledger.frozenCashCents,
+      cumulativeReturnBp: account.initialCashCents > 0
+        ? Math.round(((equityCents - account.initialCashCents) * 10_000) / account.initialCashCents)
+        : null,
+      positions,
       nav: navRow
         ? {
             tradeDate: str(navRow.trade_date),
@@ -336,8 +433,8 @@ async function loadAccounts(experimentId: string): Promise<{
         missingPriceSince: risk.missingPriceSince,
         releaseAfterDate: risk.releaseAfterDate,
       },
-    })
-  }
+    }
+  })
   return {
     accounts,
     user: accounts.find((a) => a.kind === 'user') ?? null,
@@ -369,17 +466,6 @@ async function loadCards(experimentId: string, today: string): Promise<PaperSumm
   })
   const latestTradeDate = nullableStr(latestR.rows[0]?.d)
 
-  const counts: Record<string, number> = {}
-  if (latestTradeDate) {
-    const batchR = await db.execute({
-      sql: `SELECT status, COUNT(*) AS n FROM paper_decision_cards
-            WHERE experiment_id = ? AND trade_date = ? AND id NOT LIKE 'acard-%'
-            GROUP BY status`,
-      args: [experimentId, latestTradeDate],
-    })
-    for (const row of batchR.rows) counts[str(row.status)] = num(row.n)
-  }
-
   const cardSelect = `SELECT c.*, m.name AS symbol_name
             FROM paper_decision_cards c
             LEFT JOIN paper_symbol_meta m ON m.symbol_code = c.symbol_code
@@ -405,14 +491,27 @@ async function loadCards(experimentId: string, today: string): Promise<PaperSumm
   })
 
   // 待确认卡不受“最新批前 8 张”限制，否则 CTA 的数字可能没有对应按钮。
-  const pendingR = await db.execute({
-    sql: `${cardSelect}
-          WHERE c.experiment_id = ? AND c.trade_date >= ?
-            AND c.status IN ('active','triggered') AND c.stance = 'candidate'
-            AND c.id NOT LIKE 'acard-%'
-          ORDER BY c.trade_date, c.confidence_score DESC, c.created_at, c.id`,
-    args: [experimentId, today],
-  })
+  const [pendingR, batchR] = await Promise.all([
+    db.execute({
+      sql: `${cardSelect}
+            WHERE c.experiment_id = ? AND c.trade_date >= ?
+              AND c.status IN ('active','triggered') AND c.stance = 'candidate'
+              AND c.id NOT LIKE 'acard-%'
+            ORDER BY c.trade_date, c.confidence_score DESC, c.created_at, c.id`,
+      args: [experimentId, today],
+    }),
+    latestTradeDate
+      ? db.execute({
+          // 排除已在上方待确认列表里的卡，LIMIT 才能落在真正的“其余”行上。
+          sql: `${cardSelect}
+                WHERE c.experiment_id = ? AND c.trade_date = ? AND c.id NOT LIKE 'acard-%'
+                  AND NOT (c.status IN ('active','triggered') AND c.stance = 'candidate')
+                ORDER BY c.confidence_score DESC, c.created_at, c.id
+                LIMIT 8`,
+          args: [experimentId, latestTradeDate],
+        })
+      : Promise.resolve(null),
+  ])
   const pendingCards = pendingR.rows.map(mapCard)
   let pendingToday = 0
   let pendingFuture = 0
@@ -420,25 +519,10 @@ async function loadCards(experimentId: string, today: string): Promise<PaperSumm
     if (card.tradeDate === today) pendingToday += 1
     else if (card.tradeDate > today) pendingFuture += 1
   }
-
-  const batchR = latestTradeDate
-    ? await db.execute({
-        sql: `${cardSelect}
-              WHERE c.experiment_id = ? AND c.trade_date = ? AND c.id NOT LIKE 'acard-%'
-              ORDER BY c.confidence_score DESC, c.created_at, c.id`,
-        args: [experimentId, latestTradeDate],
-      })
-    : null
-  const pendingIds = new Set(pendingCards.map((card) => card.id))
-  const others = batchR
-    ? batchR.rows.map(mapCard)
-        .filter((card) => !pendingIds.has(card.id))
-        .slice(0, 8)
-    : []
+  const others = batchR ? batchR.rows.map(mapCard) : []
 
   return {
     latestTradeDate,
-    counts,
     pendingToday,
     pendingFuture,
     items: [...pendingCards, ...others],
@@ -576,6 +660,8 @@ async function loadReviews(experimentId: string): Promise<PaperSummary['reviews'
 function buildTodos(input: {
   experiment: PaperExperimentRow
   accounts: PaperSummaryAccount[]
+  today: string
+  cutoffAt: string
   isTradingDay: boolean
   beforeCutoff: boolean
   cards: PaperSummary['cards']
@@ -586,9 +672,8 @@ function buildTodos(input: {
   const todos: PaperSummaryTodo[] = []
   const user = input.accounts.find((a) => a.kind === 'user') ?? null
   const shadow = input.accounts.find((a) => a.kind === 'shadow') ?? null
-  const riskBlocked = [user, shadow].some(
-    (a) => a && (a.risk.killSwitch || a.risk.dataQuality === 'fail'),
-  )
+  const userBlocked = Boolean(user && riskBlocking(user.risk))
+  const shadowBlocked = Boolean(shadow && riskBlocking(shadow.risk))
 
   if (input.experiment.status === 'planned') {
     todos.push({ kind: 'action', label: '实验尚未开始', detail: '开始后按交易日累计有效天数，暂停不会重开计时。' })
@@ -603,13 +688,20 @@ function buildTodos(input: {
     return { action: 'resume', headline: '实验已暂停，今天不产生新决策', todos }
   }
 
-  if (riskBlocked) {
+  // 主账户风控决定今天能不能产生新决策；影子异常只影响它自己的自动执行。
+  if (userBlocked) {
     todos.push({
       kind: 'warning',
-      label: '风控停牌或数据质量失败',
+      label: '主账户风控停牌或数据质量失败',
       detail: user?.risk.killReason
         ?? user?.risk.missingPriceSince
-        ?? '先修复数据或风控问题，暂不生成新卡与成交。',
+        ?? '先修复数据或风控问题；主账户确认会被拒绝，候选卡在盘前复核时作废。',
+    })
+  } else if (shadowBlocked) {
+    todos.push({
+      kind: 'warning',
+      label: '影子账户风控异常',
+      detail: '只影响影子账户的自动执行，主账户仍可按规则确认。',
     })
   }
   if (input.reconciliation.user && input.reconciliation.user.status !== 'pass') {
@@ -623,7 +715,7 @@ function buildTodos(input: {
     todos.push({
       kind: 'info',
       label: `${input.orders.openCount} 笔委托未结束`,
-      detail: '确认后的委托等收盘按官方开盘价结算；09:15 前可撤销 confirmed。',
+      detail: `确认后的委托等收盘按官方开盘价结算；${input.cutoffAt} 前可撤销 confirmed。`,
     })
   }
 
@@ -632,50 +724,35 @@ function buildTodos(input: {
     return { action: 'hold', headline: '今天休市：只看新闻与政策，不用动模拟盘', todos }
   }
 
-  // 停在 hold 会让用户以为“今天不用动”；风控停牌必须显式标出来。
-  if (riskBlocked) {
-    return { action: 'blocked', headline: '风控停牌：先修复数据或风控问题，今天不产生新决策', todos }
+  if (userBlocked) {
+    return { action: 'blocked', headline: '主账户风控停牌：先修复数据或风控问题，今天不产生新决策', todos }
   }
 
-  if (input.cards.pendingToday > 0 && input.beforeCutoff) {
-    todos.push({
-      kind: 'action',
-      label: `${input.cards.pendingToday} 张决策卡待确认`,
-      detail: '09:15 前决定是否按开盘条件买入；不确认就不会成交。',
-    })
-    return {
-      action: 'review_cards',
-      headline: `今天有 ${input.cards.pendingToday} 张卡等你决定（09:15 截止）`,
-      todos,
-    }
+  // 先收齐所有待办再定结论：任一分支提前 return 都会吞掉后面的成交/候选/数据质量提示。
+  const pendingToday = input.cards.pendingToday
+  if (pendingToday > 0) {
+    todos.push(input.beforeCutoff
+      ? {
+          kind: 'action',
+          label: `${pendingToday} 张决策卡待确认`,
+          detail: `${input.cutoffAt} 前决定是否按开盘条件买入；不确认就不会成交。`,
+        }
+      : {
+          kind: 'warning',
+          label: '今日确认已截止',
+          detail: `${input.cutoffAt} 后未确认的卡不会再成交，继续留着只作观察。`,
+        })
   }
-  if (input.cards.pendingToday > 0) {
-    todos.push({
-      kind: 'warning',
-      label: '今日确认已截止',
-      detail: '09:15 后未确认的卡不会再成交，继续留着只作观察。',
-    })
-  }
-
-  // 在途委托已有上方的明细条目；这里只给当日结论，不再重复一条待办
-  if (input.orders.openCount > 0) {
-    return { action: 'wait_settlement', headline: '今天不用再加新单：等收盘结算', todos }
-  }
-
-  // 截止后仍未确认时，不能落回“没有待确认卡”的兜底文案。
-  if (input.cards.pendingToday > 0) {
-    return {
-      action: 'hold',
-      headline: `今天确认已截止：${input.cards.pendingToday} 张卡未确认，只作观察`,
-      todos,
-    }
-  }
-
+  const futureDates = input.cards.items
+    .filter((card) => card.tradeDate > input.today)
+    .map((card) => card.tradeDate)
+    .sort()
+  const futureWhen = futureCardWhen(input.today, futureDates[0] ?? null)
   if (input.cards.pendingFuture > 0) {
     todos.push({
       kind: 'info',
-      label: `明日有 ${input.cards.pendingFuture} 张候选卡`,
-      detail: '明早 09:15 前再确认；今天收盘后再看复盘。',
+      label: `${futureWhen}有 ${input.cards.pendingFuture} 张候选卡`,
+      detail: `在 ${input.cutoffAt} 前确认；今天收盘后再看复盘。`,
     })
   }
   if (user?.risk.dataQuality === 'warn') {
@@ -687,9 +764,33 @@ function buildTodos(input: {
       label: `今天已成交 ${input.fills.todayCount} 笔`,
       detail: '成交价、成交额与费用见下方明细；结算完成后无需再操作。',
     })
+  }
+
+  if (pendingToday > 0 && input.beforeCutoff) {
+    return {
+      action: 'review_cards',
+      headline: `今天有 ${pendingToday} 张卡等你决定（${input.cutoffAt} 截止）`,
+      todos,
+    }
+  }
+  if (input.orders.openCount > 0) {
+    return { action: 'wait_settlement', headline: '今天不用再加新单：等收盘结算', todos }
+  }
+  // 截止后仍未确认时，不能落回“没有待确认卡”的兜底文案。
+  if (pendingToday > 0) {
     return {
       action: 'hold',
-      headline: '今天不用动：成交已入账',
+      headline: `今天确认已截止：${pendingToday} 张卡未确认，只作观察`,
+      todos,
+    }
+  }
+  if (input.fills.todayCount > 0) {
+    return { action: 'hold', headline: '今天不用动：成交已入账', todos }
+  }
+  if (input.cards.pendingFuture > 0) {
+    return {
+      action: 'hold',
+      headline: `今天不用动：${futureWhen}有 ${input.cards.pendingFuture} 张候选卡`,
       todos,
     }
   }
@@ -714,7 +815,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
         tradeDate: today,
         isTradingDay,
         now: clockTime(clock.minutes),
-        cutoffAt: '09:15',
+        cutoffAt: DEFAULT_CONFIRM_CUTOFF,
         action: 'setup',
         headline: '还没有进行中的模拟盘实验',
         todos: [{
@@ -730,7 +831,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
       metricsError: null,
       gates: null,
       gatesError: null,
-      cards: { latestTradeDate: null, counts: {}, pendingToday: 0, pendingFuture: 0, items: [] },
+      cards: { latestTradeDate: null, pendingToday: 0, pendingFuture: 0, items: [] },
       orders: { recent: [], openCount: 0, counts: {} },
       fills: { recent: [], todayCount: 0 },
       reconciliation: { user: null, shadow: null, allPass: false },
@@ -748,7 +849,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
     metricsError = err instanceof Error ? err.message : '指标计算失败'
   }
 
-  const { accounts, user } = await loadAccounts(experiment.id)
+  const { accounts, user } = await loadAccounts(experiment.id, today)
   const [navSeries, cards, orders, fills, reconciliation, reviews, history] = await Promise.all([
     user ? loadNavSeries(user.id) : Promise.resolve([]),
     loadCards(experiment.id, today),
@@ -771,11 +872,14 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
     gatesError = err instanceof Error ? err.message : '阶段门计算失败'
   }
 
+  const cutoffAt = confirmCutoffAt(experiment.protocolJson)
   const assessment = buildTodos({
     experiment,
     accounts,
+    today,
+    cutoffAt,
     isTradingDay,
-    beforeCutoff: clock.minutes < 9 * 60 + 15,
+    beforeCutoff: clock.minutes < cutoffMinutes(cutoffAt),
     cards,
     orders,
     fills,
@@ -789,7 +893,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
       tradeDate: today,
       isTradingDay,
       now: clockTime(clock.minutes),
-      cutoffAt: '09:15',
+      cutoffAt,
       ...assessment,
     },
     experiment: mapExperiment(experiment),

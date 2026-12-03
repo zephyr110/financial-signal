@@ -18,6 +18,8 @@ function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAcco
     initialCashCents: 50_000_000,
     cashCents: 41_010_663,
     frozenCashCents: 0,
+    cumulativeReturnBp: 11,
+    positions: [],
     nav: {
       tradeDate: '2026-12-03',
       cashCents: 41_010_663,
@@ -131,7 +133,6 @@ function summary(): PaperSummary {
     gatesError: null,
     cards: {
       latestTradeDate: '2026-12-03',
-      counts: {},
       pendingToday: 0,
       pendingFuture: 0,
       items: [],
@@ -164,7 +165,7 @@ describe('PaperOverview', () => {
     data.cards = { ...data.cards, pendingToday: 1, items: [card()] }
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: '查看决策卡' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看未确认卡 · 1 张' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '确认买入' })).not.toBeInTheDocument()
     expect(screen.getByText('今日确认已截止（09:15）。')).toBeInTheDocument()
   })
@@ -177,7 +178,7 @@ describe('PaperOverview', () => {
     data.cards = { ...data.cards, pendingToday: 1, items: [card()] }
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: '查看决策卡' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '查看决策卡 · 1 张' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '确认买入' })).not.toBeInTheDocument()
     expect(screen.getByText('主账户风控停牌或数据失败，确认会被拒绝。')).toBeInTheDocument()
     expect(screen.getByText('主账户风控停牌中，确认会被拒绝')).toBeInTheDocument()
@@ -194,9 +195,9 @@ describe('PaperOverview', () => {
     }
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: /查看明日候选 · 1 张/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /查看候选卡 · 1 张/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '确认买入' })).not.toBeInTheDocument()
-    expect(screen.getByText('明早 09:15 前再确认。')).toBeInTheDocument()
+    expect(screen.getByText('明日开盘，09:15 前确认。')).toBeInTheDocument()
   })
 
   it('成交行显示成交额、费用与含费成本', () => {

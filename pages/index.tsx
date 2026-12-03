@@ -21,6 +21,7 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
   // AppShell 内容滚动容器——下拉刷新守卫读 scrollTop（替代原 window.scrollY）
   const scrollRef = useAppShellScroll();
   const [todayItems, setTodayItems] = useState(ssgToday || []);
+  const [todayTotal, setTodayTotal] = useState(Math.max(ssgTodayTotal, ssgToday?.length ?? 0));
   const [pastDates, setPastDates] = useState(ssgDates || []);
   const [today, setToday] = useState<string | null>(ssgTodayStr || null);
   const [error, setError] = useState(ssgError ?? null);
@@ -111,7 +112,11 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
     setError(null);
     try {
       const data = await http.get<any>("/api/news", { signal: controller.signal });
-      setTodayItems(data.todayItems || []);
+      const nextItems = data.todayItems || [];
+      setTodayItems(nextItems);
+      // 刷新后的总数以接口为准；缺少字段时退回已加载条数，别把 SSG 的旧计数留在页面上。
+      const nextTotal = typeof data.todayTotal === "number" ? data.todayTotal : nextItems.length;
+      setTodayTotal(Math.max(nextTotal, nextItems.length));
       setPastDates(data.pastDates || []);
       if (data.today) setToday(data.today);
       setLastUpdated(new Date().toISOString());
@@ -282,10 +287,10 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
 
           <ErrorBanner message={error} />
 
-          <TodaySignalSummary items={todayItems} totalNews={ssgTodayTotal} />
+          <TodaySignalSummary items={todayItems} totalNews={todayTotal} />
 
           {todayItems.length > 0 ? (
-            <NewsList todayItems={todayItems} pastDates={pastDates} todayTotal={ssgTodayTotal} />
+            <NewsList todayItems={todayItems} pastDates={pastDates} todayTotal={todayTotal} today={today} />
           ) : (
             !error && <EmptyState onRefresh={doRefresh} refreshing={fetching} />
           )}
@@ -301,10 +306,9 @@ export async function getStaticProps() {
     // 直连 DB 组装首页数据(与 /api/news 同构,但不在构建/ISR 时自回环 HTTP,
     // 避免未配 NEXT_PUBLIC_BASE_URL 时构建期必失败;客户端刷新按钮仍走 /api/news 拿实时补数据)
     const today = todayKey();
-    const [todayRows, todayTotal] = await Promise.all([
-      getNewsByDate(today, 200),
-      getNewsCountByDate(today),
-    ]);
+    const todayRows = await getNewsByDate(today, 200);
+    // 未触顶时行数就是总数，省一次 COUNT；仅可能被截断时才查全量。
+    const todayTotal = todayRows.length >= 200 ? await getNewsCountByDate(today) : todayRows.length;
     const todayItems = todayRows.map((row: any) => ({
       id: row.id,
       rich_text: row.content,

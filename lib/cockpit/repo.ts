@@ -184,7 +184,8 @@ export async function getTodayPayload(tradeDate?: string): Promise<TodayPayload 
 /** 最新已入库的交易日；判断“今日简报”是否具备数据时不能只看报告日期。 */
 export async function getLatestMarketDate(): Promise<string | null> {
   const db = await getDb()
-  const res = await db.execute({ sql: 'SELECT MAX(trade_date) AS d FROM market_overview', args: [] })
+  // 示例数据不能抬高“最新交易日”，否则真实持仓会被误标旧价。
+  const res = await db.execute({ sql: 'SELECT MAX(trade_date) AS d FROM market_overview WHERE is_demo = 0', args: [] })
   return res.rows[0]?.d ? String(res.rows[0].d) : null
 }
 
@@ -468,7 +469,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
       })
     : Promise.resolve(null)
 
-  const [positionsRes, barsRes, symbolsRes, sourcesRes, quotesRes, marketDateRes] = await Promise.all([
+  const [positionsRes, barsRes, symbolsRes, sourcesRes, quotesRes, latestTradeDate] = await Promise.all([
     db.execute({
       sql: 'SELECT code, shares, avg_cost_cents FROM positions WHERE account_id = ? AND shares > 0',
       args: [accountId],
@@ -490,7 +491,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     db.execute({ sql: 'SELECT code, name, industry_l1 FROM symbols', args: [] }),
     db.execute({ sql: 'SELECT * FROM source_registry', args: [] }),
     quotesPromise,
-    db.execute({ sql: 'SELECT MAX(trade_date) AS d FROM market_overview', args: [] }),
+    getLatestMarketDate(),
   ])
 
   const prices: Record<string, number> = {}
@@ -502,12 +503,13 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
   for (const row of barsRes.rows as unknown as Row[]) {
     const code = str(row.code)
     prices[code] = num(row.close)
-    priceDates[code] = str(row.trade_date)
     barStamps.set(code, { tradeDate: str(row.trade_date), fetchedAt: str(row.fetched_at) })
     const sourceId = str(row.source_id)
     sources[code] = sourceRef(sourceMap.get(sourceId), sourceId, str(row.trade_date))
     isDemo = isDemo || Number(row.is_demo) === 1
   }
+  // priceDates 从 barStamps 派生，避免日线日期维护两份；实时覆盖只改价格日期。
+  for (const [code, stamp] of barStamps) priceDates[code] = stamp.tradeDate
   if (quotesRes) {
     const today = todayShanghai()
     for (const [code, quote] of quoteOverlayMap(quotesRes.rows, sourceMap)) {
@@ -529,7 +531,6 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     avgCostCents: num(row.avg_cost_cents),
   }))
 
-  const latestTradeDate = marketDateRes.rows[0]?.d ? String(marketDateRes.rows[0].d) : null
   return computePortfolio({ positions, prices, names, industries, sources, priceDates, latestTradeDate, isDemo })
 }
 
@@ -618,7 +619,8 @@ export async function getStockDetail(
   // 桌面端：晚于日线的盘中快照覆盖价格与涨跌；证据里的“收盘”仍用日线口径。
   let price = closePrice
   let changePct = closeChangePct
-  let asOf = last ? str(last.fetched_at) : ''
+  // asOf 说数据日期；fetched_at 是入库时间，回补老行情时会把三周前的收盘说成“今天更新”。
+  let asOf = last ? str(last.trade_date) : ''
   let priceSource: SourceRef | undefined
   if (quoteRes && quoteRes.rows[0]) {
     const quote = quoteOverlayMap(quoteRes.rows, sourceMap).get(code)

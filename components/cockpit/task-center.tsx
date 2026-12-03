@@ -226,6 +226,7 @@ export function TaskCenter({ initialTasks, loadError }: { initialTasks: TaskReco
     let timer: ReturnType<typeof setTimeout> | null = null
     let controller: AbortController | null = null
     let failures = 0
+    let idleTicks = 0
     // 空闲也要轮询，否则页面打开后 cron 入队的任务永远不会出现。
     let previousActive = new Set(
       initialTasks.filter((task) => task.status === 'queued' || task.status === 'running').map((task) => task.id),
@@ -252,6 +253,7 @@ export function TaskCenter({ initialTasks, loadError }: { initialTasks: TaskReco
         previousActive = activeIds
 
         if (active.length > 0) {
+          idleTicks = 0
           setTasks((current) => {
             const merged = new Map(current.map((task) => [task.id, task]))
             for (const task of active) merged.set(task.id, task)
@@ -263,8 +265,10 @@ export function TaskCenter({ initialTasks, loadError }: { initialTasks: TaskReco
           return
         }
 
-        // 空闲时也全量对齐：短任务可能在两次活跃检查之间完成，低频兜底会拖到一分钟。
-        await loadFull()
+        // 空闲时每 4 个 tick（约 60 秒）才全量对齐：短任务可能在两次活跃检查之间完成，
+        // 但每 15 秒拉一次 50 行含 result/params 的全量太重，接口也约定全量只给首屏与结束时刻。
+        idleTicks += 1
+        if (disappeared || idleTicks % 4 === 0) await loadFull()
         if (cancelled) return
         timer = setTimeout(tick, 15000)
       } catch (err) {
@@ -472,9 +476,12 @@ export function TaskCenter({ initialTasks, loadError }: { initialTasks: TaskReco
         </div>
         <div className="ck-task-list" aria-live="polite">
           {tasks.length === 0 ? (
-            <div className="ck-card ck-task-empty">
-              {loadError || '还没有任务。先运行一次收盘简报。'}
-            </div>
+            // 页面顶部已有 loadError banner；这里再写一遍就是同一个错误显示两次。
+            loadError ? null : (
+              <div className="ck-card ck-task-empty">
+                还没有任务。先运行一次收盘简报。
+              </div>
+            )
           ) : (
             tasks.map((task) => {
               const view = resultView(task)

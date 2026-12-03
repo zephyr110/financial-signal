@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { riskBlocking } from '@/lib/paper/display'
 
 export type Tone = 'neutral' | 'accent' | 'ok' | 'warning' | 'critical'
 
@@ -45,7 +46,7 @@ export function riskLabel(risk: RiskLike): string {
 }
 
 export function riskTone(risk: RiskLike): Tone {
-  if (risk.killSwitch || risk.dataQuality === 'fail') return 'critical'
+  if (riskBlocking(risk)) return 'critical'
   if (risk.dataQuality === 'warn') return 'warning'
   return 'ok'
 }

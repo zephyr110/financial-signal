@@ -15,6 +15,8 @@ import { proposeAgentAction, type AgentActionType } from './actions';
 import { searchWeb } from './web-search';
 import { COCKPIT_TOOLS } from './cockpit-tools';
 import { sanitizeErrorMessage } from '../safe-json';
+import { formatQuoteAge } from '../cockpit/format';
+import { quoteAgeSeconds } from '../cockpit/quote-age';
 
 /** 简洁化工具输出：限制文本长度，避免撑爆上下文 */
 function summarizeList(rows, fields, limit = 10) {
@@ -240,8 +242,10 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
           `- ${j.industry}：${j.stance}/${j.confidence} ${j.headline}｜${judgmentMeta(j)}`).join('\n')
         const alerts = snapshot.alerts.slice(0, 6).map((a) =>
           `- [${a.severity}] ${a.title}${a.industry ? `（${a.industry}）` : ''}${a.symbolCode ? ` ${a.symbolCode}` : ''}：${a.summary}`).join('\n')
-        const realtime = snapshot.realtime.slice(0, 6).map((q) =>
-          `- ${q.code}${q.name ? ` ${q.name}` : ''} ${q.price}（${signedPct(q.changePct)}，延迟${q.delaySeconds}秒，${q.tradeTime}）`).join('\n')
+        const realtime = snapshot.realtime.slice(0, 6).map((q) => {
+          const age = quoteAgeSeconds(q.tradeTime)
+          return `- ${q.code}${q.name ? ` ${q.name}` : ''} ${q.price}（${signedPct(q.changePct)}，${age == null ? '行情时间 —' : formatQuoteAge(age, false)}，${q.tradeTime}）`
+        }).join('\n')
         const overseas = snapshot.overseas.map((q) =>
           `- ${q.symbol} ${q.price}（${signedPct(q.changePct)}，延迟 ${q.delayMinutes ?? '?'} 分钟，${q.tradeTime}）`).join('\n')
         const quality = snapshot.dataQuality

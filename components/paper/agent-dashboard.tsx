@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { Bot, RefreshCw, Sparkles } from 'lucide-react'
@@ -42,6 +42,54 @@ const HORIZONS: Horizon[] = [1, 5, 20]
 function pct(value: number | null): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return `${value.toFixed(1)}%`
+}
+
+/** 页内分段控件：评估周期与查看方式同款，筛选器用 pill 变体。 */
+function Segmented<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+  variant = 'solid',
+  children,
+}: {
+  label: string
+  options: ReadonlyArray<readonly [T, string]>
+  value: T
+  onChange: (next: T) => void
+  variant?: 'solid' | 'pill'
+  children?: ReactNode
+}) {
+  return (
+    <div
+      className={variant === 'solid'
+        ? 'inline-flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5'
+        : 'flex flex-wrap items-center gap-1.5'}
+      role="group"
+      aria-label={label}
+    >
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          onClick={() => onChange(key)}
+          className={variant === 'solid'
+            ? cn(
+              'inline-flex min-h-7 items-center rounded-md px-2.5 text-xs font-medium',
+              value === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            )
+            : cn(
+              'inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px] font-medium',
+              value === key ? 'border-primary/30 bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground',
+            )}
+        >
+          {text}
+        </button>
+      ))}
+      {children}
+    </div>
+  )
 }
 
 function HeroStat({
@@ -458,22 +506,12 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         <div className="ck-hero-pad-x mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-medium text-muted-foreground">评估周期</span>
-            <div className="inline-flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5" role="group" aria-label="评估周期">
-              {HORIZONS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={item === horizon}
-                  onClick={() => setHorizon(item)}
-                  className={cn(
-                    'inline-flex min-h-7 items-center rounded-md px-2.5 text-xs font-medium',
-                    item === horizon ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  T+{item}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="评估周期"
+              options={HORIZONS.map((item) => [item, `T+${item}`] as const)}
+              value={horizon}
+              onChange={(next) => setHorizon(next)}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={busy} onClick={() => trigger('outcomes')}>
@@ -535,47 +573,27 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
           title="计划与决策"
           detail="按日看最近 30 次计划；按决策看最近判断的证据、反证与 T+1/5/20 结果（最多 80 条）。"
           action={(
-            <div className="inline-flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5" role="group" aria-label="查看方式">
-              {([['runs', '按日'], ['decisions', '按决策']] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={view === key}
-                  onClick={() => setView(key)}
-                  className={cn(
-                    'inline-flex min-h-7 items-center rounded-md px-2.5 text-xs font-medium',
-                    view === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="查看方式"
+              options={[['runs', '按日'], ['decisions', '按决策']] as const}
+              value={view}
+              onChange={(next) => setView(next)}
+            />
           )}
         />
 
         {view === 'runs' ? (
           <>
             {dashboard.runs.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="筛选计划">
-                {([['all', '全部'], ['executed', '有执行'], ['failed', '失败']] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={runFilter === key}
-                    onClick={() => setRunFilter(key)}
-                    className={cn(
-                      'inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px] font-medium',
-                      runFilter === key
-                        ? 'border-primary/30 bg-primary/10 text-primary'
-                        : 'text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <Segmented
+                label="筛选计划"
+                variant="pill"
+                options={[['all', '全部'], ['executed', '有执行'], ['failed', '失败']] as const}
+                value={runFilter}
+                onChange={(next) => setRunFilter(next)}
+              >
                 <span className="text-[11px] text-muted-foreground">最近 30 次内 {filteredRuns.length} 次</span>
-              </div>
+              </Segmented>
             )}
             {dashboard.runs.length === 0 ? (
               <EmptyState title="还没有计划记录">

@@ -160,6 +160,24 @@ async function withEvidence(rows: Row[]): Promise<JudgmentView[]> {
   return rows.map((row) => judgmentFromRow(row, evidenceMap.get(str(row.id)) || [], evaluationMap.get(str(row.id)) || []))
 }
 
+/** 空快照不代表“刚刚更新”：asOf/generatedAt 留空，页头才不会在空态旁说数据是新的。 */
+export function emptyDeskSnapshot(
+  overrides: Partial<Pick<DeskSnapshot, 'overseas' | 'realtime' | 'dataQuality'>> = {},
+): DeskSnapshot {
+  return {
+    tradeDate: null,
+    asOf: '',
+    market: null,
+    industries: [],
+    alerts: [],
+    overseas: overrides.overseas ?? [],
+    realtime: overrides.realtime ?? [],
+    dataQuality: overrides.dataQuality ?? [],
+    isDemo: false,
+    generatedAt: '',
+  }
+}
+
 export async function getDeskSnapshot(tradeDate?: string): Promise<DeskSnapshot> {
   const db = await getDb()
   const dateRes = tradeDate
@@ -173,19 +191,7 @@ export async function getDeskSnapshot(tradeDate?: string): Promise<DeskSnapshot>
     getRealtimeQuotes(),
   ])
   if (!date) {
-    // 没有快照不等于“刚刚更新”；asOf 留空，页头才不会在空态旁说数据是新的
-    return {
-      tradeDate: null,
-      asOf: '',
-      market: null,
-      industries: [],
-      alerts: [],
-      overseas,
-      realtime,
-      dataQuality: sourceHealth,
-      isDemo: false,
-      generatedAt: '',
-    }
+    return emptyDeskSnapshot({ overseas, realtime, dataQuality: sourceHealth })
   }
 
   const [marketRes, industryRes, alertRes, personal] = await Promise.all([
@@ -290,7 +296,6 @@ function mapRealtimeQuote(row: Row): RealtimeQuoteView {
     previousClose: row.previous_close == null ? undefined : num(row.previous_close),
     changePct: row.change_pct == null ? undefined : num(row.change_pct),
     tradeTime: str(row.trade_time),
-    delaySeconds: num(row.delay_seconds),
     sourceId: str(row.source_id),
     fetchedAt: str(row.fetched_at),
   }

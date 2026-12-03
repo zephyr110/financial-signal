@@ -1776,7 +1776,7 @@ a.ck-chip:hover {
   font-size: 11px;
 }
 
-/* 旧价标记：行情早于最新交易日，与风险卡同色，避免被当普通注脚略过 */
+/* 旧价标记：警示色只放在边框与底色，文字用前景色才够对比度 */
 .ck-stale-tag {
   display: inline-block;
   margin-left: 6px;
@@ -1784,7 +1784,7 @@ a.ck-chip:hover {
   border: 1px solid color-mix(in srgb, var(--ck-warning) 38%, var(--ck-line));
   border-radius: 999px;
   background: var(--ck-warning-soft);
-  color: var(--ck-warning);
+  color: var(--ck-ink);
   font-family: var(--ck-sans);
   font-size: 11px;
   font-weight: 500;
@@ -1795,7 +1795,7 @@ a.ck-chip:hover {
 .ck-position-cell small.ck-stale-tag {
   margin-top: 2px;
   margin-left: 0;
-  color: var(--ck-warning);
+  color: var(--ck-ink);
   font-family: var(--ck-sans);
 }
 

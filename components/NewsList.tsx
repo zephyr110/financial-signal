@@ -20,16 +20,15 @@ interface Props {
   pastDates: string[];
   /** 当日快讯总数；大于已加载条数时提示列表被截断。 */
   todayTotal?: number;
+  /** 当日日期；实时补数据可能把多天条目混进 todayItems，计数只给当天分组用。 */
+  today?: string | null;
 }
 
-export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
-  const todayTotalSafe = Math.max(todayItems.length, todayTotal ?? todayItems.length);
-  const todayTruncated = todayTotalSafe > todayItems.length;
-
-  // Past date states: { [date]: { loading: bool, items: any[] } }
+export default function NewsList({ todayItems, pastDates, todayTotal, today }: Props) {
+  // Past date states: { [date]: { loading: bool, items: any[], total?: number } }
   const [todayCollapsed, setTodayCollapsed] = useState(false);
 
-  const [pastState, setPastState] = useState<Record<string, { loading: boolean; items: any[] }>>({});
+  const [pastState, setPastState] = useState<Record<string, { loading: boolean; items: any[]; total?: number }>>({});
 
   // All past dates collapsed by default
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
@@ -48,8 +47,11 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
       setCollapsed(prev => ({ ...prev, [date]: false }));
       setPastState(prev => ({ ...prev, [date]: { loading: true, items: [] } }));
       try {
-        const data = await http.get<{ items?: any[] }>(`/api/news?date=${date}`);
-        setPastState(prev => ({ ...prev, [date]: { loading: false, items: data.items || [] } }));
+        const data = await http.get<{ items?: any[]; total?: number }>(`/api/news?date=${date}`);
+        setPastState(prev => ({
+          ...prev,
+          [date]: { loading: false, items: data.items || [], total: data.total },
+        }));
       } catch (error) {
         setPastState(prev => ({ ...prev, [date]: { loading: false, items: [] } }));
         // 服务端有响应时保持展开；仅网络失败才收起，便于下次重试
@@ -83,7 +85,13 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
 
       <div className="space-y-6">
         {/* Today — toggleable, default expanded */}
-        {todayGroups.map((group) => (
+        {todayGroups.map((group) => {
+          const isToday = !today || group.date === today;
+          const groupTotal = isToday
+            ? Math.max(group.items.length, todayTotal ?? 0)
+            : group.items.length;
+          const groupTruncated = isToday && groupTotal > group.items.length;
+          return (
           <section key={group.date} className="relative pl-6">
             <button
               type="button"
@@ -102,7 +110,7 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
                 {formatDayLabel(group.date)}
               </span>
               <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
-                {todayTotalSafe} 条
+                {groupTotal} 条
               </span>
               <ChevronDown
                 className={cn(
@@ -111,7 +119,7 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
                 )}
               />
             </button>
-            {todayTruncated && !todayCollapsed && (
+            {groupTruncated && !todayCollapsed && (
               <p className="mb-3 text-xs text-muted-foreground">
                 列表只加载最新 {group.items.length} 条，当日更早的快讯未展示。
               </p>
@@ -136,7 +144,8 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
               </div>
             </div>
           </section>
-        ))}
+          );
+        })}
 
         {/* Past dates — collapsed, lazy load on expand */}
         {pastDates.map((date) => {
@@ -166,7 +175,7 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
                   <Loader2 className="h-3 w-3 text-muted-foreground animate-spin" />
                 ) : state?.items ? (
                   <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
-                    {state.items.length} 条
+                    {Math.max(state.items.length, state.total ?? 0)} 条
                   </span>
                 ) : (
                   <span className="text-xs text-muted-foreground">
@@ -180,6 +189,12 @@ export default function NewsList({ todayItems, pastDates, todayTotal }: Props) {
                   )}
                 />
               </button>
+
+              {!isCollapsed && state && !state.loading && (state.total ?? 0) > state.items.length && (
+                <p className="mb-3 text-xs text-muted-foreground">
+                  列表只加载最新 {state.items.length} 条，当日共 {state.total} 条。
+                </p>
+              )}
 
               <div
                 inert={(!isCollapsed && state && !state.loading && groups.length > 0) ? undefined : true}

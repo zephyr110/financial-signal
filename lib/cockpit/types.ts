@@ -342,6 +342,8 @@ export interface FactRef {
 export interface FactPack {
   tradeDate: string
   asOf: string
+  /** 全市场最新交易日；早于它说明这份简报基于过期行情，时效性要降级。 */
+  latestMarketDate: string
   indices: MarketIndex[]
   breadth: Breadth
   turnover: Turnover

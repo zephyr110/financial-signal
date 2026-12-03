@@ -57,6 +57,7 @@ export default function PortfolioPage({ portfolio, sourceHealth, livePricing = f
   const router = useRouter()
   const addCode = typeof router.query.add === 'string' ? router.query.add.trim() : ''
   const empty = !portfolio || portfolio.positions.length === 0
+  const missingPriceCount = portfolio ? portfolio.positions.filter((position) => position.price === null).length : 0
 
   return (
     <>
@@ -113,7 +114,11 @@ export default function PortfolioPage({ portfolio, sourceHealth, livePricing = f
                 <Card size="sm" className="ck-metric gap-0">
                   <span className="ck-metric-label">持仓成本</span>
                   <p className="ck-metric-value">{formatCny(portfolio.costBasis, true)}</p>
-                  <p className="ck-metric-note">按买入均价合计</p>
+                  <p className="ck-metric-note">
+                    {missingPriceCount > 0
+                      ? `按已计价持仓的买入均价合计；${missingPriceCount} 只缺价未计入`
+                      : '按买入均价合计'}
+                  </p>
                 </Card>
                 <Card size="sm" className="ck-metric gap-0">
                   <span className="ck-metric-label">浮动盈亏</span>

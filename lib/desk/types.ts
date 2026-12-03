@@ -108,9 +108,8 @@ export interface RealtimeQuoteView {
   previousClose?: number
   changePct?: number
   tradeTime: string
-  /** 永远存在：展示层据此标注“延迟 N 秒”，不提供实时措辞。 */
-  delaySeconds: number
   sourceId: string
+  /** 抓取时间只用于判断“最近快照”；行情年龄必须按 tradeTime 现算。 */
   fetchedAt: string
 }
 
