@@ -260,16 +260,39 @@ describe('PaperOverview', () => {
     expect(screen.queryByRole('button', { name: /确认/ })).not.toBeInTheDocument()
   })
 
-  it('净值走势画出双线图例，并可展开逐日净值', () => {
+  it('净值走势带坐标轴刻度与区间筛选，逐日明细改为悬浮卡', () => {
     render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('img', { name: /净值走势/ })).toBeInTheDocument()
-    expect(screen.getByText('上证指数')).toBeInTheDocument()
-    expect(screen.queryByText('11/23')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: /逐日净值/ }))
+    const chart = screen.getByRole('img', { name: /净值走势/ })
+    expect(chart).toBeInTheDocument()
+    expect(screen.getByText('投资经理净值')).toBeInTheDocument()
+    expect(screen.getByText('上证指数折算')).toBeInTheDocument()
     expect(screen.getByText('11/23')).toBeInTheDocument()
-    expect(screen.getAllByText('¥500,526.63').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('12/03')).toBeInTheDocument()
+    expect(screen.getAllByText(/^¥\d+\.\d{2}万$/).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('初始资金')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /逐日净值/ })).not.toBeInTheDocument()
+
+    const all = screen.getByRole('button', { name: '全部' })
+    const near = screen.getByRole('button', { name: '近20日' })
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(near)
+    expect(near).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
+    expect(screen.getByText('2026-12-03')).toBeInTheDocument()
+    expect(screen.getByText('当日收益')).toBeInTheDocument()
+    expect(screen.getByText('3,664.02')).toBeInTheDocument()
+    expect(screen.getByText('基准累计')).toBeInTheDocument()
+    expect(screen.getByText('超额')).toBeInTheDocument()
+  })
+
+  it('当前持仓位于净值走势上方', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
+
+    const positions = screen.getByRole('heading', { name: '当前持仓' })
+    const navHeading = screen.getByRole('heading', { name: '净值走势' })
+    expect(positions.compareDocumentPosition(navHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('决策与执行展示市场观点、决策理由与成交明细', () => {

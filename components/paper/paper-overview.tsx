@@ -834,11 +834,13 @@ export function PaperOverview({
 
       <Scorecard summary={summary} experiment={experiment} />
 
+      {user && <PositionsSection account={user} />}
+
       <section className="ck-section" aria-labelledby="paper-nav-title">
         <SectionHeader
           id="paper-nav-title"
           title="净值走势"
-          detail="投资经理与上证指数同期涨跌，按交易日等距、同一百分比口径归一。"
+          detail="投资经理净值与上证指数（按初始资金折算）同期对比；悬停或聚焦图表查看逐日明细。"
         />
         <div className="ck-card ck-card-pad">
           <NavChart
@@ -850,8 +852,6 @@ export function PaperOverview({
       </section>
 
       <AgentSection agent={summary.agent} />
-
-      {user && <PositionsSection account={user} />}
 
       <BaselineSection summary={summary} />
 
