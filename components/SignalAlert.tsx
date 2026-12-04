@@ -123,7 +123,8 @@ function showNotification(critical: any[]) {
   try {
     new Notification(`财经信号 · ${critical.length} 条 ≥4 分信号`, {
       body,
-      icon: "/favicon-dark.png",
+      // favicon 已是透明标，通知横幅上可能看不见；改用自带底色的触屏图标。
+      icon: "/apple-touch-icon.png",
       tag: "financial-signals-alert",
     });
   } catch {
