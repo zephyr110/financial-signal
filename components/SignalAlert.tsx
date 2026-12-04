@@ -123,7 +123,7 @@ function showNotification(critical: any[]) {
   try {
     new Notification(`财经信号 · ${critical.length} 条 ≥4 分信号`, {
       body,
-      icon: "/favicon-light.png",
+      icon: "/favicon-dark.png",
       tag: "financial-signals-alert",
     });
   } catch {
