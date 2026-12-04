@@ -10,7 +10,7 @@ vi.mock('../lib/settings', () => ({
 }))
 
 import { getSetting } from '../lib/settings'
-import { formatWebSearchResults, getWebSearchConfig } from '../lib/agent/web-search'
+import { formatWebSearchResults, getWebSearchConfig, searchWeb } from '../lib/agent/web-search'
 import { getTool, buildToolPrompt, RESEARCH_TOOLS } from '../lib/agent/tools'
 
 const mockedGetSetting = vi.mocked(getSetting)
@@ -81,6 +81,30 @@ describe('formatWebSearchResults', () => {
 
   it('无结果时给出明确说明', () => {
     expect(formatWebSearchResults('没有的消息', 'tavily', [])).toContain('没有返回结果')
+  })
+})
+
+describe('searchWeb 认证失败提示', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('HTTP 401 指出 Key 无效且不是模型 API Key', async () => {
+    settings({ web_search_api_key: 'sk-test' })
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: 'Invalid API KEY' }),
+    }) as unknown as Response))
+    await expect(searchWeb('上证指数 收盘')).rejects.toThrow(/而不是模型 API Key/)
+  })
+
+  it('其他非 2xx 报服务端错误而非递归', async () => {
+    settings({ web_search_api_key: 'sk-test' })
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 500,
+      json: async () => null,
+    }) as unknown as Response))
+    await expect(searchWeb('上证指数 收盘')).rejects.toThrow(/HTTP 500/)
   })
 })
 
