@@ -204,7 +204,7 @@ export default function TodayPage({
           <LiveIndexCard initialQuote={liveQuote} />
         )}
         {indices.some((index) => index.sparkline.length > 1) && (
-          <section className="ck-section" aria-labelledby="index-trend-title">
+          <section className="ck-section ck-index-trend" aria-labelledby="index-trend-title">
             <SectionHeader
               id="index-trend-title"
               title="指数走势"

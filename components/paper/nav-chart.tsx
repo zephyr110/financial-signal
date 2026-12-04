@@ -1,22 +1,18 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useState } from 'react'
+import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { formatCny, formatShortDate } from '@/lib/cockpit/format'
-import { lineSegments, niceTicks, spreadIndices } from '@/lib/chart-utils'
+import { niceTicks } from '@/lib/chart-utils'
 import type { PaperSummary } from '@/lib/paper/summary'
+import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
 import { formatBpPct, positiveTone } from './labels'
 
 /**
  * 净值走势：投资经理净值（元）与上证指数按初始资金折算的资金曲线，同一纵轴直接可比。
- * 悬停或键盘方向键查看逐日明细；区间筛选改变展示窗口，不改变口径。
+ * 区间筛选改变展示窗口，不改变口径；悬停、方向键或读屏查看逐日明细。
  */
 
 type NavPoint = PaperSummary['nav']['series'][number]
-
-const W = 680
-const H = 240
-const M = { top: 10, right: 12, bottom: 26, left: 58 }
-const PLOT_W = W - M.left - M.right
-const PLOT_H = H - M.top - M.bottom
 
 const RANGES = [
   { key: 'all', label: '全部' },
@@ -38,6 +34,11 @@ function indexLabel(cents: number): string {
   return (cents / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+const CHART_CONFIG = {
+  agent: { label: '投资经理净值', color: 'var(--chart-1)' },
+  bench: { label: '上证指数折算', color: 'var(--chart-4)' },
+} satisfies ChartConfig
+
 export function NavChart({
   series,
   benchmarkName,
@@ -46,7 +47,6 @@ export function NavChart({
   benchmarkName: string
 }) {
   const [range, setRange] = useState<RangeKey>('all')
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null)
 
   const usable = series.filter((point) => point.totalEquityCents > 0)
   const points: NavPoint[] = range === 'all' ? usable : usable.slice(-range)
@@ -60,93 +60,85 @@ export function NavChart({
 
   const baseCents = points[0].totalEquityCents
   const benchBase = points.find((point) => point.benchmarkCloseCents != null)?.benchmarkCloseCents ?? null
-  const agentEquities = points.map((point) => point.totalEquityCents)
-  const benchEquities = points.map((point) => point.benchmarkCloseCents != null && benchBase
-    ? (baseCents * point.benchmarkCloseCents) / benchBase
-    : null)
-  const benchValues = benchEquities.filter((value): value is number => value != null)
-  const domainValues = [...agentEquities, ...benchValues, baseCents]
+  const agentFinal = points[points.length - 1].totalEquityCents
+  const agentFinalPct = (agentFinal / baseCents - 1) * 100
+
+  const rows = points.map((point) => {
+    const bench =
+      point.benchmarkCloseCents != null && benchBase
+        ? (baseCents * point.benchmarkCloseCents) / benchBase
+        : null
+    const agentCumPct = (point.totalEquityCents / baseCents - 1) * 100
+    const benchCumPct = bench == null ? null : (bench / baseCents - 1) * 100
+    return {
+      tradeDate: point.tradeDate,
+      label: formatShortDate(point.tradeDate),
+      agent: point.totalEquityCents,
+      bench,
+      dailyReturnBp: point.dailyReturnBp,
+      benchmarkCloseCents: point.benchmarkCloseCents,
+      agentCumPct,
+      benchCumPct,
+      excessPct: benchCumPct == null ? null : agentCumPct - benchCumPct,
+    }
+  })
+
+  const benchValues = rows
+    .map((row) => row.bench)
+    .filter((value): value is number => value != null)
+  const benchFinal = benchValues.length ? benchValues[benchValues.length - 1] : null
+  const benchFinalPct = benchFinal == null ? null : (benchFinal / baseCents - 1) * 100
+
+  const domainValues = [...rows.map((row) => row.agent), ...benchValues, baseCents]
   const rawMin = Math.min(...domainValues)
   const rawMax = Math.max(...domainValues)
   const pad = (rawMax - rawMin) * 0.08 || rawMax * 0.001 || 1
   const lo = rawMin - pad
   const hi = rawMax + pad
-
-  const x = (index: number) => M.left + (index / (points.length - 1)) * PLOT_W
-  const y = (value: number) => M.top + (1 - (value - lo) / (hi - lo)) * PLOT_H
-  const agentPaths = lineSegments(agentEquities, x, y)
-  const benchPaths = lineSegments(benchEquities, x, y)
   const yTicks = niceTicks(lo, hi, 4)
 
-  const xTickIndices = spreadIndices(points.length, 5)
-
-  const agentFinal = agentEquities[agentEquities.length - 1]
-  const benchFinal = benchValues.length ? benchValues[benchValues.length - 1] : null
-  const agentFinalPct = (agentFinal / baseCents - 1) * 100
-  const benchFinalPct = benchFinal == null ? null : (benchFinal / baseCents - 1) * 100
-
-  const hovered = hoverIndex != null && hoverIndex >= 0 && hoverIndex < points.length ? points[hoverIndex] : null
-  const hoveredBench = hovered && hoverIndex != null ? benchEquities[hoverIndex] : null
-  const hoveredCumPct = hovered ? (hovered.totalEquityCents / baseCents - 1) * 100 : null
-  const hoveredBenchCumPct = hoveredBench == null ? null : (hoveredBench / baseCents - 1) * 100
-  const hoveredExcessPct = hoveredCumPct != null && hoveredBenchCumPct != null ? hoveredCumPct - hoveredBenchCumPct : null
-  const hoverLeftPct = hoverIndex == null ? 0 : (x(hoverIndex) / W) * 100
-  const tooltipRightAligned = hoverLeftPct > 60
-
-  function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
-    if (rect.width <= 0) return
-    const px = ((event.clientX - rect.left) / rect.width) * W
-    const ratio = (px - M.left) / PLOT_W
-    const index = Math.round(ratio * (points.length - 1))
-    setHoverIndex(Math.max(0, Math.min(points.length - 1, index)))
-  }
-
-  function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
-    if (event.key === 'Escape') {
-      setHoverIndex(null)
-      return
-    }
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-    event.preventDefault()
-    setHoverIndex((prev) => {
-      if (prev == null) return event.key === 'ArrowLeft' ? points.length - 1 : 0
-      const next = prev + (event.key === 'ArrowLeft' ? -1 : 1)
-      return Math.max(0, Math.min(points.length - 1, next))
-    })
-  }
+  const chartConfig = {
+    ...CHART_CONFIG,
+    bench: { label: `${benchmarkName}折算`, color: CHART_CONFIG.bench.color },
+  } satisfies ChartConfig
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-3 rounded-full bg-primary" aria-hidden="true" />
+      <div className="ck-chart-legend">
+        <span className="ck-chart-legend-item">
+          <span
+            className="ck-chart-swatch"
+            style={{ backgroundColor: CHART_CONFIG.agent.color }}
+            aria-hidden="true"
+          />
           投资经理净值
           <span className="tabular-nums text-foreground">{formatCny(agentFinal)}</span>
-          <span className={cn('tabular-nums', positiveTone(agentFinalPct))}>{formatBpPct(agentFinalPct * 100)}</span>
+          <span className={cn('tabular-nums', positiveTone(agentFinalPct))}>
+            {formatBpPct(agentFinalPct * 100)}
+          </span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-0.5 w-3 rounded-full bg-muted-foreground/60" aria-hidden="true" />
+        <span className="ck-chart-legend-item">
+          <span
+            className="ck-chart-swatch"
+            style={{ backgroundColor: CHART_CONFIG.bench.color }}
+            aria-hidden="true"
+          />
           {benchmarkName}折算
-          <span className="tabular-nums text-foreground">{benchFinal == null ? '—' : formatCny(benchFinal)}</span>
-          <span className="tabular-nums">{formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}</span>
+          <span className="tabular-nums text-foreground">
+            {benchFinal == null ? '—' : formatCny(benchFinal)}
+          </span>
+          <span className="tabular-nums">
+            {formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}
+          </span>
         </span>
-        <div className="ml-auto flex flex-wrap items-center gap-1" role="group" aria-label="时间范围">
+        <div className="ck-chart-ranges" role="group" aria-label="时间范围">
           {RANGES.map((item) => (
             <button
               key={item.key}
               type="button"
               aria-pressed={range === item.key}
-              onClick={() => {
-                setRange(item.key)
-                setHoverIndex(null)
-              }}
-              className={cn(
-                'rounded-full border px-2.5 py-0.5 transition-colors',
-                range === item.key
-                  ? 'border-primary/50 bg-primary/10 text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-              )}
+              onClick={() => setRange(item.key)}
+              className="ck-chart-range"
             >
               {item.label}
             </button>
@@ -154,152 +146,131 @@ export function NavChart({
         </div>
       </div>
 
-      <div className="relative mt-2">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="w-full touch-pan-y outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
-          role="img"
-          tabIndex={0}
-          aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），${benchmarkName}按初始资金折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。悬停或按方向键查看逐日明细。`}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={() => setHoverIndex(null)}
-          onKeyDown={handleKeyDown}
-        >
-          {yTicks.map((tick) => (
-            <g key={tick}>
-              <line
-                x1={M.left}
-                x2={W - M.right}
-                y1={y(tick)}
-                y2={y(tick)}
-                stroke="currentColor"
-                strokeWidth={1}
-                className="text-border"
-                strokeOpacity={0.6}
-              />
-              <text
-                x={M.left - 6}
-                y={y(tick)}
-                textAnchor="end"
-                dominantBaseline="middle"
-                className="fill-current text-[10px] text-muted-foreground tabular-nums"
-              >
-                {tickLabel(tick)}
-              </text>
-            </g>
-          ))}
-
-          <line
-            x1={M.left}
-            x2={W - M.right}
-            y1={y(baseCents)}
-            y2={y(baseCents)}
-            stroke="currentColor"
-            strokeDasharray="3 3"
-            strokeWidth={1}
-            className="text-border"
+      <ChartContainer
+        config={chartConfig}
+        role="group"
+        aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），${benchmarkName}按初始资金折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
+        className="aspect-auto mt-2 h-[240px] w-full"
+      >
+        <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis
+            dataKey="label"
+            tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+            axisLine={false}
+            tickLine={false}
+            tickMargin={8}
+            minTickGap={32}
+            interval="preserveStartEnd"
           />
-          <text
-            x={W - M.right}
-            y={y(baseCents) - 4}
-            textAnchor="end"
-            className="fill-current text-[10px] text-muted-foreground"
-          >
-            初始资金
-          </text>
+          <YAxis
+            width={64}
+            tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
+            tickFormatter={tickLabel}
+            ticks={yTicks}
+            domain={[lo, hi]}
+            axisLine={false}
+            tickLine={false}
+            tickMargin={4}
+          />
+          <ReferenceLine
+            y={baseCents}
+            stroke="var(--border)"
+            strokeDasharray="3 3"
+            label={{ value: '初始资金', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 10 }}
+          />
+          <ChartTooltip
+            cursor={{ stroke: 'var(--border)', strokeDasharray: '2 2' }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null
+              const row = payload[0]?.payload as (typeof rows)[number] | undefined
+              if (!row) return null
+              return (
+                <div className="ck-chart-tooltip w-48 p-2.5">
+                  <p className="mb-1.5 font-medium tabular-nums">{row.tradeDate}</p>
+                  <dl className="grid gap-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">投资经理净值</dt>
+                      <dd className="tabular-nums">{formatCny(row.agent)}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">当日收益</dt>
+                      <dd className={cn('tabular-nums', positiveTone(row.dailyReturnBp))}>
+                        {formatBpPct(row.dailyReturnBp)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">累计收益</dt>
+                      <dd className={cn('tabular-nums', positiveTone(row.agentCumPct))}>
+                        {formatBpPct(row.agentCumPct * 100)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">{benchmarkName}收盘</dt>
+                      <dd className="tabular-nums">
+                        {row.benchmarkCloseCents == null ? '—' : indexLabel(row.benchmarkCloseCents)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">基准累计</dt>
+                      <dd className="tabular-nums">
+                        {formatBpPct(row.benchCumPct == null ? null : row.benchCumPct * 100)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted-foreground">超额</dt>
+                      <dd className={cn('tabular-nums', positiveTone(row.excessPct))}>
+                        {formatBpPct(row.excessPct == null ? null : row.excessPct * 100)}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              )
+            }}
+          />
+          <Line
+            type="linear"
+            dataKey="bench"
+            name={`${benchmarkName}折算`}
+            stroke="var(--color-bench)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 3.5, stroke: 'var(--card)', strokeWidth: 1.5 }}
+            isAnimationActive={false}
+            connectNulls={false}
+          />
+          <Line
+            type="linear"
+            dataKey="agent"
+            name="投资经理净值"
+            stroke="var(--color-agent)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 3.5, stroke: 'var(--card)', strokeWidth: 1.5 }}
+            isAnimationActive={false}
+          />
+        </LineChart>
+      </ChartContainer>
 
-          {benchPaths.map((segment, index) => (
-            <polyline
-              key={`bench-${index}`}
-              points={segment}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              className="text-muted-foreground/60"
-            />
+      <table className="sr-only">
+        <caption>净值走势逐日明细</caption>
+        <thead>
+          <tr>
+            <th scope="col">日期</th>
+            <th scope="col">投资经理净值</th>
+            <th scope="col">{benchmarkName}折算</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.tradeDate}>
+              <th scope="row">{row.tradeDate}</th>
+              <td>{formatCny(row.agent)}</td>
+              <td>{row.bench == null ? '—' : formatCny(row.bench)}</td>
+            </tr>
           ))}
-          {agentPaths.map((segment, index) => (
-            <polyline
-              key={`agent-${index}`}
-              points={segment}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              className="text-primary"
-            />
-          ))}
-
-          {hoverIndex != null && (
-            <>
-              <line
-                x1={x(hoverIndex)}
-                x2={x(hoverIndex)}
-                y1={M.top}
-                y2={H - M.bottom}
-                stroke="currentColor"
-                strokeDasharray="2 2"
-                strokeWidth={1}
-                className="text-border"
-              />
-              {benchEquities[hoverIndex] != null && (
-                <circle cx={x(hoverIndex)} cy={y(benchEquities[hoverIndex] as number)} r={3.5} className="fill-muted-foreground" />
-              )}
-              <circle cx={x(hoverIndex)} cy={y(points[hoverIndex].totalEquityCents)} r={3.5} className="fill-primary" />
-            </>
-          )}
-
-          {xTickIndices.map((index) => (
-            <text
-              key={index}
-              x={x(index)}
-              y={H - 8}
-              textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}
-              className="fill-current text-[10px] text-muted-foreground tabular-nums"
-            >
-              {formatShortDate(points[index].tradeDate)}
-            </text>
-          ))}
-        </svg>
-
-        {hovered && hoverIndex != null && (
-          <div
-            className="pointer-events-none absolute top-0 z-10 w-48 rounded-lg border bg-card p-2.5 text-[11px] shadow-lg"
-            style={{ left: `${hoverLeftPct}%`, transform: tooltipRightAligned ? 'translateX(calc(-100% - 8px))' : 'translateX(8px)' }}
-          >
-            <p className="mb-1.5 font-medium tabular-nums">{hovered.tradeDate}</p>
-            <dl className="grid gap-1">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">投资经理净值</dt>
-                <dd className="tabular-nums">{formatCny(hovered.totalEquityCents)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">当日收益</dt>
-                <dd className={cn('tabular-nums', positiveTone(hovered.dailyReturnBp))}>{formatBpPct(hovered.dailyReturnBp)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">累计收益</dt>
-                <dd className={cn('tabular-nums', positiveTone(hoveredCumPct))}>{formatBpPct(hoveredCumPct == null ? null : hoveredCumPct * 100)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">{benchmarkName}收盘</dt>
-                <dd className="tabular-nums">{hovered.benchmarkCloseCents == null ? '—' : indexLabel(hovered.benchmarkCloseCents)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">基准累计</dt>
-                <dd className="tabular-nums">{formatBpPct(hoveredBenchCumPct == null ? null : hoveredBenchCumPct * 100)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-muted-foreground">超额</dt>
-                <dd className={cn('tabular-nums', positiveTone(hoveredExcessPct))}>{formatBpPct(hoveredExcessPct == null ? null : hoveredExcessPct * 100)}</dd>
-              </div>
-            </dl>
-          </div>
-        )}
-      </div>
+        </tbody>
+      </table>
     </div>
   )
 }

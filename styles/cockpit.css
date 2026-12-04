@@ -389,21 +389,6 @@ a.ck-chip:hover {
   overflow: visible;
 }
 
-.ck-spark-line {
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.6;
-  vector-effect: non-scaling-stroke;
-}
-
-.ck-spark-area {
-  fill: currentColor;
-  opacity: 0.09;
-  stroke: none;
-}
-
 /* ---------- 置信度 ---------- */
 
 .ck-confidence {
@@ -3396,6 +3381,76 @@ a.ck-chip:hover {
     flex-basis: 100%;
     margin-left: 0;
   }
+}
+
+/* ---------- 指数走势 ---------- */
+
+/* 与上证快照、杠杆温度同属行情卡片组，上下都取 12px，而不是区块的 24px。 */
+.ck-section.ck-index-trend {
+  margin-top: 12px;
+  margin-bottom: 12px;
+}
+
+.ck-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--ck-faint);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ck-chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ck-chart-swatch {
+  flex: none;
+  width: 12px;
+  height: 2px;
+  border-radius: 999px;
+}
+
+.ck-chart-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.ck-chart-range {
+  padding: 1px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--ck-faint);
+  font-size: 11px;
+  line-height: 1.7;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ck-chart-range:hover {
+  background: var(--ck-surface-2);
+  color: var(--ck-ink);
+}
+
+.ck-chart-range[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--ck-accent) 32%, var(--ck-line));
+  background: var(--ck-accent-soft);
+  color: var(--ck-ink);
+}
+
+.ck-chart-tooltip {
+  border: 1px solid var(--ck-line);
+  border-radius: var(--ck-radius-sm);
+  background: var(--ck-surface);
+  box-shadow: var(--ck-shadow);
+  color: var(--ck-ink);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 /* ---------- 两融杠杆温度 ---------- */
