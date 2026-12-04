@@ -203,11 +203,11 @@ export default function SignalDetail({
               <thead>
                 <tr className="text-muted-foreground border-b">
                   <th className="text-left py-2 pr-4 font-medium">行业</th>
-                  <th className="text-right py-2 px-2 font-medium">方向样本</th>
-                  <th className="text-right py-2 px-2 font-medium">T+1</th>
-                  <th className="text-right py-2 px-2 font-medium">T+3</th>
-                  <th className="text-right py-2 px-2 font-medium">T+7</th>
-                  <th className="text-right py-2 pl-2 font-medium">命中率</th>
+                  <th className="text-left py-2 px-2 font-medium">方向样本</th>
+                  <th className="text-left py-2 px-2 font-medium">T+1</th>
+                  <th className="text-left py-2 px-2 font-medium">T+3</th>
+                  <th className="text-left py-2 px-2 font-medium">T+7</th>
+                  <th className="text-left py-2 pl-2 font-medium">命中率</th>
                 </tr>
               </thead>
               <tbody>
@@ -235,7 +235,7 @@ export default function SignalDetail({
                         </span>
                       </td>
                       <Hint content={dirCount !== row.samples ? `总事件 ${row.samples}(含中性/混合)` : undefined}>
-                        <td className="py-2 px-2 text-right tabular-nums">
+                        <td className="py-2 px-2 text-left tabular-nums">
                           {dirCount}
                           {!showNumbers && (
                             <span className="ml-1 text-xs text-muted-foreground">
@@ -244,16 +244,16 @@ export default function SignalDetail({
                           )}
                         </td>
                       </Hint>
-                      <td className="py-2 px-2 text-right tabular-nums">
+                      <td className="py-2 px-2 text-left tabular-nums">
                         {showNumbers ? <ReturnSpan value={row.avg_d1} /> : <span className="text-muted-foreground">—</span>}
                       </td>
-                      <td className="py-2 px-2 text-right tabular-nums">
+                      <td className="py-2 px-2 text-left tabular-nums">
                         {showNumbers ? <ReturnSpan value={row.avg_d3} /> : <span className="text-muted-foreground">—</span>}
                       </td>
-                      <td className="py-2 px-2 text-right tabular-nums">
+                      <td className="py-2 px-2 text-left tabular-nums">
                         {showNumbers ? <ReturnSpan value={row.avg_d7} /> : <span className="text-muted-foreground">—</span>}
                       </td>
-                      <td className="py-2 pl-2 text-right tabular-nums font-medium">
+                      <td className="py-2 pl-2 text-left tabular-nums font-medium">
                         {/* win_rate 为 NULL = 无带方向样本 */}
                         {showNumbers && row.win_rate != null
                           ? `${tier === "reference" ? "~" : ""}${row.win_rate}%`

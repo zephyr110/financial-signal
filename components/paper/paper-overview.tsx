@@ -347,12 +347,12 @@ function PositionsSection({ account, livePricing }: { account: PaperAccount; liv
               <thead>
                 <tr className="text-muted-foreground">
                   <th scope="col" className="py-1.5 pr-3 text-left font-medium">标的</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">股数</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">成本价</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">最新价</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">市值</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-medium">浮动盈亏</th>
-                  <th scope="col" className="py-1.5 pl-3 text-right font-medium">权重</th>
+                  <th scope="col" className="px-3 py-1.5 text-left font-medium">股数</th>
+                  <th scope="col" className="px-3 py-1.5 text-left font-medium">成本价</th>
+                  <th scope="col" className="px-3 py-1.5 text-left font-medium">最新价</th>
+                  <th scope="col" className="px-3 py-1.5 text-left font-medium">市值</th>
+                  <th scope="col" className="px-3 py-1.5 text-left font-medium">浮动盈亏</th>
+                  <th scope="col" className="py-1.5 pl-3 text-left font-medium">权重</th>
                 </tr>
               </thead>
               <tbody>
@@ -364,7 +364,7 @@ function PositionsSection({ account, livePricing }: { account: PaperAccount; liv
                         <code className="text-[10px] text-muted-foreground">{position.symbolCode}</code>
                       </div>
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-left tabular-nums">
                       {formatNumber(position.totalQty)}
                       {position.frozenQty > 0 && (
                         <span className="block text-[10px] text-muted-foreground">
@@ -372,17 +372,17 @@ function PositionsSection({ account, livePricing }: { account: PaperAccount; liv
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">¥{formatPrice(position.avgCostCents / 100)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-left tabular-nums">¥{formatPrice(position.avgCostCents / 100)}</td>
+                    <td className="px-3 py-1.5 text-left tabular-nums">
                       {position.priceCents == null ? '缺价' : `¥${formatPrice(position.priceCents / 100)}`}
                       {position.stalePrice && position.priceDate && (
                         <span className="ck-stale-tag">按 {formatShortDate(position.priceDate)}</span>
                       )}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-left tabular-nums">
                       {position.marketValueCents == null ? '—' : formatCny(position.marketValueCents)}
                     </td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-1.5 text-left tabular-nums">
                       {position.unrealizedCents == null ? (
                         '—'
                       ) : (
@@ -396,7 +396,7 @@ function PositionsSection({ account, livePricing }: { account: PaperAccount; liv
                         </>
                       )}
                     </td>
-                    <td className="py-1.5 pl-3 text-right tabular-nums">
+                    <td className="py-1.5 pl-3 text-left tabular-nums">
                       {position.weightPct == null ? '—' : `${position.weightPct.toFixed(1)}%`}
                     </td>
                   </tr>
