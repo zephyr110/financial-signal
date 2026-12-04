@@ -244,3 +244,36 @@
 .section-nav-group[data-open] .section-nav-chevron {
   transform: rotate(90deg);
 }
+
+/* 研究助手思考标题：活动时文字流光代替跳动圆点（参考 DeepSeek chat-demo） */
+@keyframes agent-think-shimmer {
+  from {
+    background-position: 150% center;
+  }
+  to {
+    background-position: -50% center;
+  }
+}
+
+.agent-think-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--foreground) 45%,
+    var(--foreground) 55%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: agent-think-shimmer 2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-think-shimmer {
+    animation: none;
+    background: none;
+    color: var(--foreground);
+  }
+}
