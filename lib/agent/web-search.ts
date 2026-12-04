@@ -64,6 +64,16 @@ function normalizeFreshness(value: unknown): NonNullable<WebSearchOptions['fresh
   return value === 'oneDay' || value === 'oneMonth' || value === 'noLimit' ? value : 'oneWeek';
 }
 
+/** 认证类失败给可操作的提示：最常见的错因是把模型 API Key 填进了搜索 Key。 */
+function assertResponseOk(res: Response): void {
+  if (res.status === 401 || res.status === 403) {
+    throw new Error(
+      `搜索服务拒绝认证（HTTP ${res.status}）：Key 无效或无访问权限。请确认填写的是所选搜索服务商（博查/Tavily）的 Key，而不是模型 API Key`
+    );
+  }
+  if (!res.ok) throw new Error(`搜索服务返回 HTTP ${res.status}`);
+}
+
 async function searchBocha(query: string, apiKey: string, opts: WebSearchOptions): Promise<WebSearchItem[]> {
   const res = await fetch('https://api.bochaai.com/v1/web-search', {
     method: 'POST',
@@ -77,7 +87,7 @@ async function searchBocha(query: string, apiKey: string, opts: WebSearchOptions
     signal: AbortSignal.timeout(15_000),
   });
   const json: any = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`搜索服务返回 HTTP ${res.status}`);
+  assertResponseOk(res);
   if (json?.code != null && json.code !== 0 && json.code !== 200) {
     throw new Error(json?.msg || `搜索服务返回 code ${json.code}`);
   }
@@ -105,7 +115,7 @@ async function searchTavily(query: string, apiKey: string, opts: WebSearchOption
     signal: AbortSignal.timeout(15_000),
   });
   const json: any = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`搜索服务返回 HTTP ${res.status}`);
+  assertResponseOk(res);
   const results = json?.results || [];
   return results.map((item: any) => ({
     title: truncate(item.title, 120) || '未命名结果',

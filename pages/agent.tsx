@@ -521,7 +521,8 @@ export default function AgentPage() {
         inputRef.current?.focus();
       }
     },
-    [input, loading, switching, sessionId, persistSession, refreshSessions, query, loadSession]
+    // webSearch 必须在依赖里：先输入后开联网再发送时，旧闭包会沿用上次的值
+    [input, loading, switching, sessionId, webSearch, persistSession, refreshSessions, query, loadSession]
   );
 
   // 编辑用户消息重发：本地截断该条之后的全部消息 → 更新内容 → 走编辑重发接口

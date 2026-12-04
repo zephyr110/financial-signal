@@ -709,7 +709,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      自动：按已配置的 BOCHA_API_KEY / TAVILY_API_KEY 推断（优先博查）。仅在研究助手打开「联网」开关后调用；保存后约 30 秒内热生效。
+                      自动：按已配置的 BOCHA_API_KEY / TAVILY_API_KEY 推断（优先博查）。这里填搜索服务商的 Key，不是模型 API Key；仅在研究助手打开「联网」开关后调用；保存后约 30 秒内热生效。
                     </p>
                     {saveButton(saveSettings, settingsUnavailable)}
                   </div>
