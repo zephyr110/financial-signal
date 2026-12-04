@@ -3346,6 +3346,41 @@ a.ck-chip:hover {
   white-space: nowrap;
 }
 
+/* 延迟/来源/刷新节奏只在 tooltip 里展开，别让次要口径挤占标题行。 */
+.ck-live-index-info {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ck-faint);
+  cursor: help;
+}
+
+.ck-live-index-info svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ck-live-index-info:hover,
+.ck-live-index-info:focus-visible {
+  color: var(--ck-ink);
+}
+
+.ck-live-index-info:focus-visible {
+  outline: 2px solid var(--ck-accent);
+  outline-offset: 2px;
+}
+
+.ck-live-index-tip {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
 .ck-live-index-empty,
 .ck-live-index-error {
   flex-basis: 100%;

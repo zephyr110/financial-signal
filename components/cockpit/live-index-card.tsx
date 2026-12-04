@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Info } from 'lucide-react'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { sourceDisplayName } from '@/lib/constants'
+import { Hint } from '@/components/ui/hint'
 import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime } from '@/lib/cockpit/format'
 import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
 import { DeltaValue } from './bits'
@@ -94,6 +96,9 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
   const tradeTime = tradeDate
     ? `${formatShortDate(tradeDate)} ${formatTime(quote.tradeTime)}`
     : '—'
+  const ageText = ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)
+  const sourceText = `来源 ${sourceDisplayName(quote.sourceId)}`
+  const refreshText = isDesktop ? '随界面刷新对齐' : '本地每 30 秒对齐'
 
   return (
     <section className="ck-card ck-live-index" aria-label="上证指数盘中快照">
@@ -117,9 +122,23 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
       <div className="ck-live-index-meta">
         <span>昨收 {formatPrice(quote.previousClose)}</span>
         <span>行情时间 {tradeTime}</span>
-        <span>{ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}</span>
-        <span>来源 {sourceDisplayName(quote.sourceId)}</span>
-        <span>{isDesktop ? '随界面刷新对齐' : '本地每 30 秒对齐'}</span>
+        <Hint
+          content={(
+            <span className="ck-live-index-tip">
+              <span>{ageText}</span>
+              <span>{sourceText}</span>
+              <span>{refreshText}</span>
+            </span>
+          )}
+        >
+          <button
+            type="button"
+            className="ck-live-index-info"
+            aria-label={`行情口径：${ageText}；${sourceText}；${refreshText}`}
+          >
+            <Info aria-hidden="true" />
+          </button>
+        </Hint>
       </div>
 
       {failed && (
