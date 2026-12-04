@@ -65,10 +65,15 @@ describe('A 股板别与手数', () => {
     expect(resolveBoard('300750.SZ')).toBe('chinext')
     expect(resolveBoard('301269.SZ')).toBe('chinext')
     expect(resolveBoard('830799.BJ')).toBe('bse')
+    expect(resolveBoard('510300.SH')).toBe('fund_sh')
+    expect(resolveBoard('588000.SH')).toBe('fund_sh')
+    expect(resolveBoard('159915.SZ')).toBe('fund_sz')
+    expect(resolveBoard('160105.SZ')).toBe('fund_sz')
     expect(resolveBoard('900901.SH')).toBeNull()
     expect(resolveBoard('200596.SZ')).toBeNull()
     expect(resolveBoard('600519')).toBeNull()
     expect(boardLabel('chinext')).toBe('创业板')
+    expect(boardLabel('fund_sh')).toBe('沪市基金')
   })
 
   it('买入股数按手数向下取整，科创板 200 股起', () => {
@@ -80,6 +85,10 @@ describe('A 股板别与手数', () => {
     expect(sizeBuyQuantity(250, 'star')).toBe(250)
     expect(lotRuleFor('star').minQty).toBe(200)
     expect(lotRuleFor('main_sh').step).toBe(100)
+    // 场内基金 100 份整数倍，与股票主板同口径。
+    expect(sizeBuyQuantity(150, 'fund_sh')).toBe(100)
+    expect(sizeBuyQuantity(99, 'fund_sz')).toBe(0)
+    expect(lotRuleFor('fund_sz')).toMatchObject({ minQty: 100, step: 100 })
   })
 
   it('卖出零股只能一次清仓', () => {
@@ -105,6 +114,12 @@ describe('涨跌停与成交价', () => {
       .toEqual({ limitUpCents: 1_106, limitDownCents: 905 })
     expect(theoreticalLimitPrices(1_000, 'main_sh', true))
       .toEqual({ limitUpCents: 1_050, limitDownCents: 950 })
+    // 基金默认 10%；跟踪双创的基金用元数据里的 20% 覆盖。
+    expect(priceLimitBpFor('fund_sh', false)).toBe(1_000)
+    expect(theoreticalLimitPrices(1_000, 'fund_sh', false))
+      .toEqual({ limitUpCents: 1_100, limitDownCents: 900 })
+    expect(theoreticalLimitPrices(400, 'fund_sh', false, 2_000))
+      .toEqual({ limitUpCents: 480, limitDownCents: 320 })
   })
 
   it('买入向上取整、卖出向下取整，并夹在涨跌停内', () => {
@@ -179,6 +194,27 @@ describe('费用与红利税', () => {
     const big = calcFees('buy', 10_000, 1_000, 1_000, DEFAULT_PAPER_POLICY.fees)
     expect(big.commissionCents).toBe(2_500)
     expect(big.transferFeeCents).toBe(100)
+  })
+
+  it('场内基金免印花税与过户费，佣金照收', () => {
+    const buy = calcFees('buy', 1_000, 1_000, 1_000, DEFAULT_PAPER_POLICY.fees, 'fund_sh')
+    expect(buy).toMatchObject({
+      stampTaxCents: 0,
+      transferFeeCents: 0,
+      commissionCents: 500,
+      totalFeesCents: 500,
+    })
+
+    const sell = calcFees('sell', 10_000, 1_000, 1_000, DEFAULT_PAPER_POLICY.fees, 'fund_sz')
+    expect(sell).toMatchObject({
+      stampTaxCents: 0,
+      transferFeeCents: 0,
+      commissionCents: 2_500,
+      totalFeesCents: 2_500,
+    })
+
+    // 不传 board 的旧调用仍按股票口径。
+    expect(calcFees('sell', 100, 1_000, 1_000, DEFAULT_PAPER_POLICY.fees).stampTaxCents).toBe(50)
   })
 
   it('红利税按持有期分档，未知按 10% 保守预扣', () => {

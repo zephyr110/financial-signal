@@ -11,9 +11,16 @@ import type {
   SymbolMeta,
 } from './types'
 import { ceilDiv, floorDiv, PPM, ppmCeil, roundHalfUpDiv } from './money'
+import { fundBoardForCode } from '../cockpit/fund-codes'
+
+export function isFundBoard(board: PaperBoard | null | undefined): boolean {
+  return board === 'fund_sh' || board === 'fund_sz'
+}
 
 /** A 股板别判定只看代码段；未知代码不猜板别，由数据质量门拦截。 */
 export function resolveBoard(symbolCode: string): PaperBoard | null {
+  const fundBoard = fundBoardForCode(symbolCode)
+  if (fundBoard) return fundBoard
   const m = /^(\d{6})\.(SH|SZ|BJ)$/.exec(symbolCode)
   if (!m) return null
   const code = m[1]
@@ -38,6 +45,8 @@ export function boardLabel(board: PaperBoard): string {
     star: '科创板',
     chinext: '创业板',
     bse: '北交所',
+    fund_sh: '沪市基金',
+    fund_sz: '深市基金',
   }[board]
 }
 
@@ -76,11 +85,15 @@ export function validateSellQuantity(input: {
   return { ok: false, reason: 'ODD_LOT' }
 }
 
-/** 理论涨跌停幅度：主板 10%（ST 5%），创业板/科创板 20%，北交所 30%。 */
+/**
+ * 理论涨跌停幅度：主板 10%（ST 5%），创业板/科创板 20%，北交所 30%。
+ * 基金默认 10%；跟踪双创指数的基金由元数据里的 limit_pct_bp 覆盖为 20%。
+ */
 export function priceLimitBpFor(board: PaperBoard, isSt: boolean): number {
   if (board === 'main_sh' || board === 'main_sz') return isSt ? 500 : 1000
   if (board === 'star' || board === 'chinext') return 2000
-  return 3000
+  if (board === 'bse') return 3000
+  return 1000
 }
 
 /** 仅用于核对/展示；成交一律以 paper_limit_price_daily 的取值为准。 */
@@ -88,8 +101,9 @@ export function theoreticalLimitPrices(
   prevCloseCents: number,
   board: PaperBoard,
   isSt: boolean,
+  limitPctBp?: number | null,
 ): { limitUpCents: number; limitDownCents: number } {
-  const bp = priceLimitBpFor(board, isSt)
+  const bp = limitPctBp != null && limitPctBp > 0 ? limitPctBp : priceLimitBpFor(board, isSt)
   return {
     limitUpCents: roundHalfUpDiv(prevCloseCents * (10_000 + bp), 10_000),
     limitDownCents: roundHalfUpDiv(prevCloseCents * (10_000 - bp), 10_000),
@@ -150,18 +164,20 @@ export function reserveBuyPriceCents(lastCloseCents: number, slippagePpm: number
   return ceilDiv(lastCloseCents * (PPM + slippagePpm), PPM)
 }
 
-/** 费用按整单成交额计，佣金有最低值；买入不收印花税。 */
+/** 费用按整单成交额计，佣金有最低值；买入不收印花税，场内基金免印花税与过户费。 */
 export function calcFees(
   side: PaperSide,
   qty: number,
   priceCents: number,
   openCents: number,
   fees: FeePolicy,
+  board?: PaperBoard | null,
 ): FeeBreakdown {
+  const fund = isFundBoard(board)
   const grossCents = qty * priceCents
   const commissionCents = Math.max(fees.minCommissionCents, ppmCeil(grossCents, fees.commissionPpm))
-  const stampTaxCents = side === 'sell' ? ppmCeil(grossCents, fees.stampTaxPpm) : 0
-  const transferFeeCents = ppmCeil(grossCents, fees.transferFeePpm)
+  const stampTaxCents = !fund && side === 'sell' ? ppmCeil(grossCents, fees.stampTaxPpm) : 0
+  const transferFeeCents = fund ? 0 : ppmCeil(grossCents, fees.transferFeePpm)
   return {
     grossCents,
     commissionCents,

@@ -28,6 +28,7 @@ const PAPER_TABLES = [
   'paper_cash_entries', 'paper_positions', 'paper_nav', 'paper_risk_events',
   'paper_risk_state', 'paper_reconciliations', 'paper_reviews',
   'paper_dividend_entitlements', 'paper_audit_log', 'paper_decision_outcomes',
+  'fund_basics',
 ]
 
 /** 实验/账户最小合法数据集，后续约束测试共用。 */
@@ -111,6 +112,29 @@ describe('paper schema', () => {
         VALUES ('a1', '600519.SH', 100, 60, 30, 1000, ?)`,
       args: [now],
     })).rejects.toThrow(/CHECK/i)
+  })
+
+  it('paper_symbol_meta 接受基金板别，未知板别仍被 CHECK 拒绝', async () => {
+    const { getDb } = await loadDb(path.join(dir, 'fund-board.db'))
+    const db = await getDb()
+
+    const insert = (symbolCode: string, exchange: string, board: string) => db.execute({
+      sql: `INSERT INTO paper_symbol_meta
+        (symbol_code, valid_from, valid_to, name, exchange, board, industry_code, industry_name,
+         is_st, lot_size, limit_pct_bp, no_price_limit, listed_at, delisted_at, source_id, meta_hash)
+        VALUES (?, '2026-12-01', NULL, ?, ?, ?, NULL, NULL, 0, 100, 1000, 0, NULL, NULL, 'test', ?)`,
+      args: [symbolCode, `测试${board}`, exchange, board, `hash-${board}`],
+    })
+
+    await insert('510300.SH', 'SH', 'fund_sh')
+    await insert('159915.SZ', 'SZ', 'fund_sz')
+    await expect(insert('512880.SH', 'SH', 'fund_bj')).rejects.toThrow(/CHECK/i)
+
+    const rows = await db.execute({
+      sql: "SELECT board FROM paper_symbol_meta WHERE board LIKE 'fund%' ORDER BY board",
+      args: [],
+    })
+    expect(rows.rows.map((row) => String(row.board))).toEqual(['fund_sh', 'fund_sz'])
   })
 
   it('账本事件表禁止 UPDATE/DELETE', async () => {

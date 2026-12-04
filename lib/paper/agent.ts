@@ -14,7 +14,7 @@ import {
 import { sizePositionCents, type CardEvidence } from './cards'
 import { loadPaperFeatureBundle } from './features'
 import { derivePositions, portfolioMarketValue } from './ledger'
-import { calcFees } from './market'
+import { calcFees, isFundBoard, lotRuleFor } from './market'
 import { resolvePaperBenchmarkCode } from './metrics'
 import { syncPaperSymbolMeta, syncPaperUniverse } from './meta'
 import { AGENT_CARD_PREFIX } from './agent-tags'
@@ -38,7 +38,7 @@ import type { PaperBoard, PaperPolicy } from './types'
  * 所有输入、模型尝试、结构化决策、执行事件与事后收益都落库，供回溯与胜率校准。
  */
 
-const PROMPT_VERSION = 'paper-agent-v2'
+const PROMPT_VERSION = 'paper-agent-v3'
 const MAX_ATTEMPTS = 2
 const MAX_DECISIONS = 8
 const MAX_NEWS = 40
@@ -156,6 +156,8 @@ export interface AgentSymbolSnapshot {
   name: string
   industryName: string | null
   board: PaperBoard | null
+  /** 可选，兼容旧快照；基金按 100 份整手、免印花税与过户费。 */
+  assetKind?: 'stock' | 'fund'
   lastCloseCents: number | null
   ma20Cents: number | null
   ma60Cents: number | null
@@ -253,6 +255,7 @@ export interface AgentContextPayload {
     maxDrawdownPct: number
     minCashBufferPct: number
     lotSize: number
+    fundLotSize: number
     tPlusOne: boolean
   }
   symbols: AgentSymbolSnapshot[]
@@ -472,8 +475,11 @@ export function normalizeAgentPlan(
         plannedQty = positionQtyBefore
       } else {
         // 减仓不足一手时卖最小一手：模型要的 1-9% 不能被放大成清仓。
-        const target = Math.floor(positionQtyBefore * reducePct / 100 / 100) * 100
-        plannedQty = Math.min(positionQtyBefore, Math.max(target, 100))
+        // 科创板 1 股递增但 200 股起，仍按整百卖出并保证不低于最小单位。
+        const rule = symbol.board ? lotRuleFor(symbol.board) : null
+        const step = rule && rule.step < 100 ? 100 : (rule?.step ?? 100)
+        const target = Math.floor(positionQtyBefore * reducePct / 100 / step) * step
+        plannedQty = Math.min(positionQtyBefore, Math.max(target, rule?.minQty ?? 100))
       }
     }
 
@@ -546,10 +552,12 @@ function systemPrompt(context: AgentContextPayload): string {
   const capital = Math.round(context.account.navCents / 100).toLocaleString('zh-CN')
   const limits = context.limits
   return [
-    `你管理一支当前净值 ${capital} 元的 A 股纸面模拟盘。目标是在严格风控下让净值长期增长：先控制回撤，再争取相对基准的超额收益（alpha）。`,
+    `你管理一支当前净值 ${capital} 元的 A 股纸面模拟盘（股票 + 场内基金）。目标是在严格风控下让净值长期增长：先控制回撤，再争取相对基准的超额收益（alpha）。`,
     '硬约束：',
-    '- 只做 A 股；T+1；买入必须是 100 股整数倍。',
-    `- 单票不超过 ${limits.maxSingleStockPct}%，单一行业不超过 ${limits.maxIndustryPct}%，最多持有 ${limits.maxPositions} 只；每天最多 ${limits.maxOrdersPerDay} 笔委托，最多新开 ${limits.maxNewPositionsPerDay} 个仓位。`,
+    '- 可交易沪深股票与场内基金（ETF/LOF，含宽基、行业主题、债券、商品、跨境、货币等指数基金）；T+1。',
+    '- 股票 100 股整数倍（科创板 200 股起），场内基金 100 份整数倍；symbol 必须带交易所后缀，如 600000.SH、510300.SH、159915.SZ。',
+    '- 场内基金免印花税与过户费，佣金与滑点同股票；基金报价最小变动 0.001 元，价格字段仍按“分”取整。',
+    `- 单个标的不超过 ${limits.maxSingleStockPct}%，单一行业（基金按基金类型）不超过 ${limits.maxIndustryPct}%，最多持有 ${limits.maxPositions} 只；每天最多 ${limits.maxOrdersPerDay} 笔委托，最多新开 ${limits.maxNewPositionsPerDay} 个仓位。`,
     `- 单笔最大亏损 ${limits.maxLossPerTradePct}%，日亏损 ${limits.maxDailyLossPct}% 与回撤 ${limits.maxDrawdownPct}% 会触发停手；保留至少 ${limits.minCashBufferPct}% 现金。`,
     ...(context.market.gateRiskOff ? ['- 当前市场闸门为 riskOff：禁止买入/加仓，只能减仓、清仓或观望。'] : []),
     '- 你只能使用用户消息里提供的行情、新闻与账户数据，不得编造价格、公告、财报或新闻。',
@@ -819,6 +827,7 @@ export async function buildAgentContext(input: {
       name: feature.name,
       industryName: feature.industryName,
       board: feature.board,
+      assetKind: isFundBoard(feature.board) ? 'fund' : 'stock',
       lastCloseCents: lastClose,
       ma20Cents: feature.ma20Cents,
       ma60Cents: feature.ma60Cents,
@@ -887,6 +896,7 @@ export async function buildAgentContext(input: {
       maxDrawdownPct: input.policy.risk.maxDrawdownBp / 100,
       minCashBufferPct: input.policy.risk.minCashBufferBp / 100,
       lotSize: 100,
+      fundLotSize: 100,
       tPlusOne: true,
     },
     symbols,
@@ -1368,7 +1378,7 @@ export async function runPaperAgentExecute(input: {
           skipped += 1
           continue
         }
-        const fees = calcFees('buy', qty, trigger, trigger, policy.fees)
+        const fees = calcFees('buy', qty, trigger, trigger, policy.fees, context.meta.board)
         const result = await confirmPaperOrder({
           accountId: user.id,
           actor: 'user',

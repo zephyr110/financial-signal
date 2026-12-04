@@ -223,13 +223,13 @@ export function sizePositionCents(input: {
   let qty = sizeBuyQuantity(floorDiv(riskBudget, perShareRisk), board)
   qty = Math.min(qty, sizeBuyQuantity(floorDiv(singleCap, referencePriceCents), board))
 
-  let fees = calcFees('buy', Math.max(1, qty), referencePriceCents, referencePriceCents, policy.fees)
+  let fees = calcFees('buy', Math.max(1, qty), referencePriceCents, referencePriceCents, policy.fees, board)
   let maxLoss = Math.max(0, perShareRisk * qty + fees.totalFeesCents)
   const lot = lotRuleFor(board).minQty
   while (qty > 0 && maxLoss > riskBudget) {
     qty -= lot
     if (qty <= 0) break
-    fees = calcFees('buy', qty, referencePriceCents, referencePriceCents, policy.fees)
+    fees = calcFees('buy', qty, referencePriceCents, referencePriceCents, policy.fees, board)
     maxLoss = Math.max(0, perShareRisk * qty + fees.totalFeesCents)
   }
   return {

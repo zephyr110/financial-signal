@@ -108,6 +108,51 @@ describe('paper_symbol_meta 同步', () => {
       ['2026-12-02', null],
     ])
   })
+
+  it('基金元数据取自 fund_basics：按基金类型分组、20% 限幅与 100 份整手', async () => {
+    const { db, meta } = await boot('fund')
+    await seed(db)
+    // 默认基金池里的两只；缺 fund_basics 的其余基金会跳过而不是报错。
+    await db.execute({
+      sql: `INSERT INTO fund_basics
+        (code, name, fund_type, invest_type, market, benchmark, list_date, delist_date, source_id, updated_at)
+        VALUES ('588000.SH', '科创50ETF', '股票型', '宽基指数', 'E', '上证科创板50成份指数', '2020-11-16', NULL, 'tushare', ?)`,
+      args: [NOW],
+    })
+    await db.execute({
+      sql: `INSERT INTO fund_basics
+        (code, name, fund_type, invest_type, market, benchmark, list_date, delist_date, source_id, updated_at)
+        VALUES ('518880.SH', '黄金ETF', '商品型', '商品', 'E', '上海黄金交易所Au99.99现货实盘合约', '2013-07-18', NULL, 'tushare', ?)`,
+      args: [NOW],
+    })
+
+    const res = await meta.syncPaperSymbolMeta({ tradeDate: '2026-12-01', experimentId: 'e1' })
+    expect(res.inserted).toBe(3)
+    expect(res.skipped.some((s) => s.symbolCode === '510300.SH' && s.reason.includes('fund_basics'))).toBe(true)
+
+    const fund = await db.execute({
+      sql: `SELECT name, board, industry_code, industry_name, lot_size, limit_pct_bp,
+                   listed_at, is_st, source_id
+            FROM paper_symbol_meta WHERE symbol_code = '588000.SH'`,
+      args: [],
+    })
+    expect(fund.rows[0]).toMatchObject({
+      name: '科创50ETF',
+      board: 'fund_sh',
+      industry_code: '基金:宽基指数',
+      lot_size: 100,
+      limit_pct_bp: 2000,
+      listed_at: '2020-11-16',
+      is_st: 0,
+      source_id: 'fund_basic',
+    })
+
+    const gold = await db.execute({
+      sql: 'SELECT limit_pct_bp FROM paper_symbol_meta WHERE symbol_code = ?',
+      args: ['518880.SH'],
+    })
+    expect(Number(gold.rows[0].limit_pct_bp)).toBe(1000)
+  })
 })
 
 afterAll(() => {

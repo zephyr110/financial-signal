@@ -193,6 +193,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 20, name: '模拟盘投资经理 agent 决策留痕与事后评估', up: migrationPaperAgentSchema },
   { version: 21, name: '两融余额日汇总（融资/融券/买入/流通市值）', up: migrationMarginOverview },
   { version: 22, name: '待深分信号部分索引', up: migrationAnalysisDeepPendingIndex },
+  { version: 23, name: '场内基金交易：板别扩围与基金基础信息', up: migrationPaperFundTrading },
 ];
 
 /** v5：backtest_result 补 direction 列（事件极性:long/short/neutral/mixed;NULL=迁移前遗留）。
@@ -1045,7 +1046,7 @@ async function migrationPaperSchema(db) {
         valid_to         TEXT,
         name             TEXT NOT NULL,
         exchange         TEXT NOT NULL,
-        board            TEXT NOT NULL CHECK (board IN ('main_sh','main_sz','star','chinext','bse')),
+        board            TEXT NOT NULL CHECK (board IN ('main_sh','main_sz','star','chinext','bse','fund_sh','fund_sz')),
         industry_code    TEXT,
         industry_name    TEXT,
         is_st            INTEGER NOT NULL DEFAULT 0 CHECK (is_st IN (0,1)),
@@ -1656,6 +1657,71 @@ async function migrationAnalysisDeepPendingIndex(db) {
       args: [],
     });
   } catch { /* 并发实例已先建索引 */ }
+}
+
+/**
+ * v23：模拟盘支持场内基金。paper_symbol_meta 的 board CHECK 不能原地扩展，
+ * 老库必须重建表；新库的 v19 建表已含基金板别，按建表 SQL 判断后跳过。
+ */
+async function migrationPaperFundTrading(db) {
+  const metaSql = await db.execute({
+    sql: "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'paper_symbol_meta'",
+    args: [],
+  });
+  const tableSql = String(metaSql.rows[0]?.sql || '');
+  if (tableSql && !tableSql.includes("'fund_sh'")) {
+    const tx = await db.transaction('write');
+    try {
+      await tx.executeMultiple(`
+        DROP TABLE IF EXISTS paper_symbol_meta_v23;
+        CREATE TABLE paper_symbol_meta_v23 (
+          symbol_code      TEXT NOT NULL,
+          valid_from       TEXT NOT NULL,
+          valid_to         TEXT,
+          name             TEXT NOT NULL,
+          exchange         TEXT NOT NULL,
+          board            TEXT NOT NULL CHECK (board IN ('main_sh','main_sz','star','chinext','bse','fund_sh','fund_sz')),
+          industry_code    TEXT,
+          industry_name    TEXT,
+          is_st            INTEGER NOT NULL DEFAULT 0 CHECK (is_st IN (0,1)),
+          lot_size         INTEGER NOT NULL CHECK (lot_size > 0),
+          limit_pct_bp     INTEGER CHECK (limit_pct_bp IS NULL OR limit_pct_bp > 0),
+          no_price_limit   INTEGER NOT NULL DEFAULT 0 CHECK (no_price_limit IN (0,1)),
+          listed_at        TEXT,
+          delisted_at      TEXT,
+          source_id        TEXT NOT NULL,
+          meta_hash        TEXT NOT NULL,
+          PRIMARY KEY (symbol_code, valid_from)
+        );
+        INSERT INTO paper_symbol_meta_v23
+          (symbol_code, valid_from, valid_to, name, exchange, board, industry_code, industry_name,
+           is_st, lot_size, limit_pct_bp, no_price_limit, listed_at, delisted_at, source_id, meta_hash)
+          SELECT symbol_code, valid_from, valid_to, name, exchange, board, industry_code, industry_name,
+           is_st, lot_size, limit_pct_bp, no_price_limit, listed_at, delisted_at, source_id, meta_hash
+          FROM paper_symbol_meta;
+        DROP TABLE paper_symbol_meta;
+        ALTER TABLE paper_symbol_meta_v23 RENAME TO paper_symbol_meta;
+      `);
+      await tx.commit();
+    } catch (err) {
+      try { await tx.rollback() } catch { /* tx already closed */ }
+      throw err;
+    }
+  }
+  await db.executeMultiple(`
+    CREATE TABLE IF NOT EXISTS fund_basics (
+      code        TEXT PRIMARY KEY,
+      name        TEXT NOT NULL,
+      fund_type   TEXT,
+      invest_type TEXT,
+      market      TEXT,
+      benchmark   TEXT,
+      list_date   TEXT,
+      delist_date TEXT,
+      source_id   TEXT NOT NULL,
+      updated_at  TEXT NOT NULL
+    );
+  `);
 }
 
 /** 表是否存在：迁移需兼容 PRAGMA 时代跳过了 v1 的库。 */
