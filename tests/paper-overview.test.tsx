@@ -252,6 +252,7 @@ describe('PaperOverview', () => {
     expect(screen.getByText('-3.42%')).toBeInTheDocument()
     expect(screen.getByText('实验以来 · 门槛 ≤10%')).toBeInTheDocument()
     expect(screen.getByText('满 252 个交易日才计算')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '夏普比率说明' })).toBeInTheDocument()
     expect(screen.getByText('9 / 250')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /最近决策 · 仅观察/ })).toHaveAttribute('href', '#paper-agent')
 
