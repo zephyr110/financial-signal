@@ -2,7 +2,6 @@ import crypto from 'crypto'
 import { getDb } from '../db'
 import { isChinaMarketOpen } from '../china-calendar'
 import { buildAndStoreDailyReport, PROMPT_VERSION, resolveDailyBriefDate } from './brief'
-import { isDesktopMode } from './desktop'
 import { todayShanghai } from './format'
 import { shanghaiClock } from './market-hours'
 import { getJournal, getLatestMarketDate, getPortfolio, getStockDetail, getTheses, getTodayPayload } from './repo'
@@ -894,7 +893,7 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
     case 'weekly_review': {
       await setProgress(task.id, 30, '汇总持仓与论点')
       const [portfolio, theses, journal] = await Promise.all([
-        getPortfolio({ live: isDesktopMode() }),
+        getPortfolio({ live: true }),
         getTheses(),
         getJournal(20),
       ])
@@ -912,7 +911,7 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
       const code = typeof params.code === 'string' ? params.code : ''
       if (!code) throw new Error('缺少股票代码')
       await setProgress(task.id, 35, '读取个股事实')
-      const detail = await getStockDetail(code, { live: isDesktopMode() })
+      const detail = await getStockDetail(code, { live: true })
       if (!detail) throw new Error(`未找到标的 ${code}`)
       return {
         code: detail.code,

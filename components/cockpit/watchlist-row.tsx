@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ChevronDown, Loader2, Plus } from 'lucide-react'
 import type { StockDetail, WatchlistItem } from '@/lib/cockpit/types'
-import { formatPrice } from '@/lib/cockpit/format'
+import { formatPrice, formatShortDate, formatTimeWithDate } from '@/lib/cockpit/format'
 import { http, httpErrorMessage } from '@/lib/http/client'
 import { watchAnchorId } from '@/lib/cockpit/anchor'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -75,6 +75,10 @@ export function WatchlistRow({ item }: { item: WatchlistItem }) {
           <div className="ck-watch-meta">
             {item.thesisStatus && <ThesisTag status={item.thesisStatus} />}
             <SourceChip source={item.source} link={false} />
+            {/* 价格来源时间要直接可见，旧收盘价不能被当成今日行情 */}
+            {item.priceAt
+              ? <span>行情 {formatTimeWithDate(item.priceAt)}</span>
+              : item.priceDate && <span>收盘 {formatShortDate(item.priceDate)}</span>}
             {item.nextEvent && <span>下一事件：{item.nextEvent}</span>}
             {/* 盘中快照可能先到；补库状态按日线缺口展示，否则失败/进行中会被价格掩盖 */}
             {(item.price === null || item.sparkline.length === 0) && (

@@ -32,7 +32,6 @@ import {
   tierLabel,
 } from '../cockpit/format';
 import { getJournal, getPortfolio, getSourceHealth, getStockDetail, getTheses, getTodayPayload, getWatchlist } from '../cockpit/repo';
-import { isDesktopMode } from '../cockpit/desktop';
 import { listNotifications } from '../cockpit/notifications';
 import { getTask, getTaskEvents, listTasks } from '../cockpit/tasks';
 import { searchSourceDocuments } from '../search/fts';
@@ -222,7 +221,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       '用于回答"我的自选表现如何""自选里有哪些标的"类问题。',
     parameters: { type: 'object', properties: {} },
     async execute() {
-      const items = await getWatchlist({ live: isDesktopMode() });
+      const items = await getWatchlist({ live: true });
       if (items.length === 0) return '自选为空。';
       const shown = items.slice(0, MAX_ROWS);
       return [
@@ -245,7 +244,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       '用于回答"我的持仓怎么样""哪些行业暴露高"类问题。金额为整数分，展示已格式化。',
     parameters: { type: 'object', properties: {} },
     async execute() {
-      const portfolio = await getPortfolio({ live: isDesktopMode() });
+      const portfolio = await getPortfolio({ live: true });
       if (portfolio.positions.length === 0) return '当前没有持仓记录。';
       const shown = portfolio.positions.slice(0, MAX_ROWS);
       const exposure = portfolio.exposure
@@ -315,7 +314,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
     async execute(args) {
       const code = String(args.code || '').trim();
       if (!code) return 'code 不能为空。';
-      const detail = await getStockDetail(code, { live: isDesktopMode() });
+      const detail = await getStockDetail(code, { live: true });
       if (!detail) return `未找到标的 ${code}（可能尚未入库）。`;
 
       const closes = detail.bars.map((b) => b.close);

@@ -6,7 +6,6 @@
  * 避免把整张表塞进每轮 prompt。
  */
 import { getPortfolio, getTheses, getWatchlist } from '../cockpit/repo';
-import { isDesktopMode } from '../cockpit/desktop';
 import { thesisStatusLabel } from '../cockpit/format';
 
 const MAX_WATCHLIST = 12;
@@ -15,10 +14,9 @@ const MAX_THESES = 8;
 
 export async function loadPersonalContextPrompt(): Promise<string> {
   try {
-    const live = isDesktopMode();
     const [watchlist, portfolio, theses] = await Promise.all([
-      getWatchlist({ live }),
-      getPortfolio({ live }),
+      getWatchlist({ live: true }),
+      getPortfolio({ live: true }),
       getTheses(),
     ]);
 

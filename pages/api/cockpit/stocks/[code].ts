@@ -1,6 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { buildMeta, ensureMethod, queryString, sendData, sendError } from '../../../../lib/cockpit/api'
-import { isDesktopMode } from '../../../../lib/cockpit/desktop'
 import { ensureCockpitDemoSeed } from '../../../../lib/cockpit/demo'
 import { getStockDetail } from '../../../../lib/cockpit/repo'
 
@@ -12,7 +11,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!code || code.length > 20) {
       return sendError(req, res, 400, 'INVALID_CODE', '股票代码无效')
     }
-    const detail = await getStockDetail(code, { live: isDesktopMode() })
+    const detail = await getStockDetail(code, { live: true })
     if (!detail) return sendError(req, res, 404, 'STOCK_NOT_FOUND', '未找到该标的')
     return sendData(res, detail, await buildMeta(detail.asOf))
   } catch (err) {

@@ -97,6 +97,8 @@ export interface PaperSummaryPosition {
   priceCents: number | null
   /** 估值所用收盘日期；为空表示完全没有历史收盘。 */
   priceDate: string | null
+  /** 盘中快照的成交时间；按收盘价估值时为空。 */
+  priceAt: string | null
   /** 用了早于今天的收盘价（停牌或盘中），市值仍计入但需标注。 */
   stalePrice: boolean
   marketValueCents: number | null
@@ -399,16 +401,16 @@ async function recentExperiments(): Promise<PaperSummary['recentExperiments']> {
   }))
 }
 
-/** 持仓取价：桌面端允许更新的盘中快照覆盖日线，判定与持仓/自选共用 liveQuoteWins。 */
+/** 持仓取价：允许更新的盘中快照覆盖日线，判定与持仓/自选共用 liveQuoteWins。 */
 export function resolvePaperMark(input: {
   bar: { priceCents: number; tradeDate: string; fetchedAt: string } | null
   quote: { priceCents: number; tradeTime: string } | null
   today: string
   live: boolean
-}): { priceCents: number; priceDate: string } | null {
+}): { priceCents: number; priceDate: string; priceAt?: string } | null {
   const { bar, quote, today, live } = input
   if (live && quote && liveQuoteWins(bar ?? undefined, quote, today)) {
-    return { priceCents: quote.priceCents, priceDate: dateShanghai(quote.tradeTime) }
+    return { priceCents: quote.priceCents, priceDate: dateShanghai(quote.tradeTime), priceAt: quote.tradeTime }
   }
   return bar ? { priceCents: bar.priceCents, priceDate: bar.tradeDate } : null
 }
@@ -468,6 +470,7 @@ async function loadAccounts(experimentId: string, today: string, live: boolean):
         remainingCostCents: position.remainingCostCents,
         priceCents: mark?.priceCents ?? null,
         priceDate: mark?.priceDate ?? null,
+        priceAt: mark?.priceAt ?? null,
         // 用早于今天的收盘估值说明停牌或行情未入库，市值仍按该价计入
         stalePrice: Boolean(mark && mark.priceDate !== today),
         marketValueCents,

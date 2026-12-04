@@ -48,6 +48,7 @@ function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAcco
         remainingCostCents: 8_989_337,
         priceCents: 8_220,
         priceDate: '2026-12-03',
+        priceAt: null,
         stalePrice: false,
         marketValueCents: 9_042_000,
         unrealizedCents: 52_800,

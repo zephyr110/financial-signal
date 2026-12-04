@@ -10,7 +10,6 @@ import {
   sendError,
 } from '../../../lib/cockpit/api'
 import { normalizeCode } from '../../../lib/cockpit/codes'
-import { isDesktopMode } from '../../../lib/cockpit/desktop'
 import { ensureCockpitDemoSeed } from '../../../lib/cockpit/demo'
 import { getWatchlist } from '../../../lib/cockpit/repo'
 import { enqueueMarketBackfill } from '../../../lib/cockpit/tasks'
@@ -26,8 +25,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!ensureMethod(req, res, ['GET', 'POST', 'DELETE'])) return
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    // 桌面端展示盘中最新价；web 端保持日线口径，避免额外的 Turso 读取。
-    const live = isDesktopMode()
+    // 盘中快照只在调度器写入后覆盖日线；没有调度器的部署自然回退收盘价。
+    const live = true
 
     if (req.method === 'GET') {
       return sendData(res, await getWatchlist({ live }), await buildMeta())

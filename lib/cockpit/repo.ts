@@ -427,6 +427,11 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
       name: nameMap.get(code) || code,
       price: liveQuote ? liveQuote.price : closePrice,
       changePct: liveQuote ? liveQuote.changePct : closeChangePct,
+      // 界面要区分盘中快照与收盘价，不能只给一个价格
+      priceDate: liveQuote
+        ? dateShanghai(liveQuote.tradeTime) || today
+        : last ? str(last.trade_date) : undefined,
+      priceAt: liveQuote ? liveQuote.tradeTime : undefined,
       sparkline: closes,
       note: str(item.note) || undefined,
       thesisStatus: thesisMap.get(code) as WatchlistItem['thesisStatus'],
@@ -497,6 +502,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
   const prices: Record<string, number> = {}
   const sources: Record<string, SourceRef> = {}
   const priceDates: Record<string, string> = {}
+  const priceAts: Record<string, string> = {}
   const barStamps = new Map<string, BarStamp>()
   let isDemo = accountId === 'demo-account'
   const sourceMap = new Map((sourcesRes.rows as unknown as Row[]).map((row) => [str(row.id), row]))
@@ -516,6 +522,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
       if (!liveQuoteWins(barStamps.get(code), quote, today)) continue
       prices[code] = quote.price
       priceDates[code] = dateShanghai(quote.tradeTime) || today
+      priceAts[code] = quote.tradeTime
       sources[code] = quote.source
     }
   }
@@ -531,7 +538,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     avgCostCents: num(row.avg_cost_cents),
   }))
 
-  return computePortfolio({ positions, prices, names, industries, sources, priceDates, latestTradeDate, isDemo })
+  return computePortfolio({ positions, prices, names, industries, sources, priceDates, priceAts, latestTradeDate, isDemo })
 }
 
 export async function getTheses(): Promise<ThesisView[]> {

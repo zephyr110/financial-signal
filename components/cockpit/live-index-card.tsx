@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Info } from 'lucide-react'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { sourceDisplayName } from '@/lib/constants'
-import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime, todayShanghai } from '@/lib/cockpit/format'
+import { LIVE_INDICES } from '@/lib/cockpit/live-indices'
 import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
+import { Hint } from '@/components/ui/hint'
 import { DeltaValue } from './bits'
 import { useDesktopRefresh } from './desktop-refresh'
 
@@ -12,9 +15,16 @@ function signedPoints(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`
 }
 
-/** 上证指数盘中快照：首屏用服务端数据，之后每 30 秒对齐一次；延迟如实标注。 */
-export default function LiveIndexCard({ initialQuote }: { initialQuote: RealtimeQuoteView | null }) {
-  const [quote, setQuote] = useState(initialQuote)
+/** 快照时间：当天只给时分，跨日补日期，昨日盘中价不会被当成今日。 */
+function tradeLabel(tradeTime: string): string {
+  const date = dateShanghai(tradeTime)
+  if (!date) return '—'
+  return date === todayShanghai() ? formatTime(tradeTime) : `${formatShortDate(date)} ${formatTime(tradeTime)}`
+}
+
+/** 三大指数盘中快照：首屏用服务端数据，之后每 30 秒对齐一次。 */
+export default function LiveIndexCard({ initialQuotes }: { initialQuotes: RealtimeQuoteView[] }) {
+  const [quotes, setQuotes] = useState(initialQuotes)
   const [failed, setFailed] = useState(false)
   const [now, setNow] = useState<number | null>(null)
   const { isDesktop } = useDesktopRefresh()
@@ -27,9 +37,9 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
 
   // 全局刷新重跑 GSSP 后组件不重挂，需要把新快照同步进本地 state
   useEffect(() => {
-    setQuote(initialQuote)
+    setQuotes(initialQuotes)
     setFailed(false)
-  }, [initialQuote])
+  }, [initialQuotes])
 
   useEffect(() => {
     // 桌面端由全局时钟带来新 props，不再自轮询
@@ -46,9 +56,9 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
           cache: 'no-store',
         })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const json = await res.json() as { data?: RealtimeQuoteView | null }
-        if (!cancelled && json.data) {
-          setQuote(json.data)
+        const json = await res.json() as { data?: RealtimeQuoteView[] | null }
+        if (!cancelled && Array.isArray(json.data) && json.data.length > 0) {
+          setQuotes(json.data)
           setFailed(false)
         }
       } catch {
@@ -70,57 +80,88 @@ export default function LiveIndexCard({ initialQuote }: { initialQuote: Realtime
     }
   }, [isDesktop])
 
-  if (!quote) {
-    return (
-      <section className="ck-card ck-live-index" aria-label="上证指数盘中快照">
-        <div className="ck-live-index-head">
-          <span className="ck-live-dot" aria-hidden="true" />
-          <h2 className="ck-live-index-title">上证指数</h2>
-          <code className="ck-live-index-code">000001.SH</code>
-          <span className="ck-live-index-state">暂无快照</span>
-        </div>
+  const byCode = new Map(quotes.map((quote) => [quote.code, quote]))
+  const present = quotes.filter((quote) => Number.isFinite(quote.price))
+  const fresh = now != null && present.some((quote) => quoteFetchedRecently(quote.fetchedAt, now))
+  const latest = present.reduce<RealtimeQuoteView | null>(
+    (acc, quote) => (!acc || Date.parse(quote.tradeTime) > Date.parse(acc.tradeTime) ? quote : acc),
+    null,
+  )
+  const ageSeconds = latest && now != null ? quoteAgeSeconds(latest.tradeTime, now) : null
+  const sourceNames = [...new Set(present.map((quote) => sourceDisplayName(quote.sourceId)))].join(' / ')
+  const ageText = ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)
+  const sourceText = sourceNames ? `来源 ${sourceNames}` : '来源 —'
+  const refreshText = isDesktop ? '随界面刷新对齐' : '本地每 30 秒对齐'
+
+  return (
+    <section className="ck-card ck-live-index" aria-label="指数盘中快照">
+      <div className="ck-live-index-head">
+        <span className={`ck-live-dot${fresh ? ' is-live' : ''}`} aria-hidden="true" />
+        <h2 className="ck-live-index-title">指数快照</h2>
+        <span className="ck-live-index-state">
+          {present.length === 0 ? '暂无快照' : fresh ? '盘中快照' : '最近快照'}
+        </span>
+        <Hint
+          content={(
+            <span className="ck-live-index-tip">
+              <span>{ageText}</span>
+              <span>{sourceText}</span>
+              <span>{refreshText}</span>
+            </span>
+          )}
+        >
+          <button
+            type="button"
+            className="ck-live-index-info"
+            aria-label={`行情口径：${ageText}；${sourceText}；${refreshText}`}
+          >
+            <Info aria-hidden="true" />
+          </button>
+        </Hint>
+      </div>
+
+      <div className="ck-live-index-grid">
+        {LIVE_INDICES.map(({ code, name }) => {
+          const quote = byCode.get(code)
+          if (!quote) {
+            return (
+              <div className="ck-live-index-tile" key={code}>
+                <span className="ck-live-index-tile-head">
+                  <span className="ck-live-index-tile-name">{name}</span>
+                  <code className="ck-live-index-code">{code}</code>
+                </span>
+                <span className="ck-live-index-tile-empty">暂无快照</span>
+              </div>
+            )
+          }
+          const change = quote.previousClose != null ? quote.price - quote.previousClose : null
+          const tone = change == null || Math.abs(change) < 0.005 ? 'ck-flat' : change > 0 ? 'ck-up' : 'ck-down'
+          return (
+            <div className="ck-live-index-tile" key={code}>
+              <span className="ck-live-index-tile-head">
+                <span className="ck-live-index-tile-name">{quote.name || name}</span>
+                <code className="ck-live-index-code">{code}</code>
+              </span>
+              <span className="ck-live-index-main">
+                <strong className="ck-live-index-price">{formatPrice(quote.price)}</strong>
+                <span className="ck-live-index-change">
+                  <DeltaValue value={quote.changePct} />
+                  {change != null && (
+                    <span className={`ck-live-index-points ${tone}`}>{signedPoints(change)}</span>
+                  )}
+                </span>
+              </span>
+              <span className="ck-live-index-tile-time">行情 {tradeLabel(quote.tradeTime)}</span>
+            </div>
+          )
+        })}
+      </div>
+
+      {present.length === 0 && (
         <p className="ck-live-index-empty">
           开盘后调度器会自动抓取盘中行情；这里的快照只来自已入库数据，不会用收盘值冒充实时。
         </p>
-      </section>
-    )
-  }
-
-  const fresh = now != null && quoteFetchedRecently(quote.fetchedAt, now)
-  const ageSeconds = now != null ? quoteAgeSeconds(quote.tradeTime, now) : null
-  const change = quote.previousClose != null ? quote.price - quote.previousClose : null
-  const tone = change == null || Math.abs(change) < 0.005 ? 'ck-flat' : change > 0 ? 'ck-up' : 'ck-down'
-  const tradeDate = dateShanghai(quote.tradeTime)
-  const tradeTime = tradeDate
-    ? `${formatShortDate(tradeDate)} ${formatTime(quote.tradeTime)}`
-    : '—'
-
-  return (
-    <section className="ck-card ck-live-index" aria-label="上证指数盘中快照">
-      <div className="ck-live-index-head">
-        <span className={`ck-live-dot${fresh ? ' is-live' : ''}`} aria-hidden="true" />
-        <h2 className="ck-live-index-title">{quote.name || '上证指数'}</h2>
-        <code className="ck-live-index-code">{quote.code}</code>
-        <span className="ck-live-index-state">{fresh ? '盘中快照' : '最近快照'}</span>
-      </div>
-
-      <div className="ck-live-index-main">
-        <strong className="ck-live-index-price">{formatPrice(quote.price)}</strong>
-        <span className="ck-live-index-change">
-          <DeltaValue value={quote.changePct} />
-          {change != null && (
-            <span className={`ck-live-index-points ${tone}`}>{signedPoints(change)}</span>
-          )}
-        </span>
-      </div>
-
-      <div className="ck-live-index-meta">
-        <span>昨收 {formatPrice(quote.previousClose)}</span>
-        <span>行情时间 {tradeTime}</span>
-        <span>{ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}</span>
-        <span>来源 {sourceDisplayName(quote.sourceId)}</span>
-        <span>{isDesktop ? '随界面刷新对齐' : '本地每 30 秒对齐'}</span>
-      </div>
+      )}
 
       {failed && (
         <p className="ck-live-index-error" role="status">

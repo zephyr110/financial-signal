@@ -3,7 +3,7 @@ import { ArrowRight, CircleDashed, Info } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { dateShanghai, formatCny, formatPrice, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { dateShanghai, formatCny, formatPrice, formatShortDate, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
 import { riskBlocking } from '@/lib/paper/display'
 import type { PaperSummary } from '@/lib/paper/summary'
 import { cn } from '@/lib/utils'
@@ -375,9 +375,17 @@ function PositionsSection({ account, livePricing }: { account: PaperAccount; liv
                     <td className="px-3 py-1.5 text-left tabular-nums">¥{formatPrice(position.avgCostCents / 100)}</td>
                     <td className="px-3 py-1.5 text-left tabular-nums">
                       {position.priceCents == null ? '缺价' : `¥${formatPrice(position.priceCents / 100)}`}
-                      {position.stalePrice && position.priceDate && (
+                      {position.priceCents != null && (position.priceAt ? (
+                        <span className="block text-[10px] text-muted-foreground">
+                          行情 {formatTimeWithDate(position.priceAt)}
+                        </span>
+                      ) : position.stalePrice && position.priceDate ? (
                         <span className="ck-stale-tag">按 {formatShortDate(position.priceDate)}</span>
-                      )}
+                      ) : position.priceDate ? (
+                        <span className="block text-[10px] text-muted-foreground">
+                          收盘 {formatShortDate(position.priceDate)}
+                        </span>
+                      ) : null)}
                     </td>
                     <td className="px-3 py-1.5 text-left tabular-nums">
                       {position.marketValueCents == null ? '—' : formatCny(position.marketValueCents)}

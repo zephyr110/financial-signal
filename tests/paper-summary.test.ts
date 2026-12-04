@@ -107,7 +107,8 @@ describe('持仓取价口径', () => {
       today,
       live: true,
     })
-    expect(mark).toEqual({ priceCents: 1100, priceDate: today })
+    // 带行情时间，界面才能标注“行情 HH:MM”而不是只给日期
+    expect(mark).toEqual({ priceCents: 1100, priceDate: today, priceAt: at(today, '09:35') })
   })
 
   it('收盘后入库的官方价不被同日更早的快照顶掉', () => {
@@ -136,7 +137,7 @@ describe('持仓取价口径', () => {
       quote: { priceCents: 1100, tradeTime: at(today, '10:30') },
       today,
       live: true,
-    })).toEqual({ priceCents: 1100, priceDate: today })
+    })).toEqual({ priceCents: 1100, priceDate: today, priceAt: at(today, '10:30') })
 
     expect(summaryMod.resolvePaperMark({
       bar: null,

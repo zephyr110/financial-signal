@@ -9,6 +9,8 @@ export interface PortfolioComputeInput {
   sources?: Record<string, SourceRef>
   /** 每个代码计价所用的行情日期。 */
   priceDates?: Record<string, string>
+  /** 盘中快照的成交时间；回退收盘价时无对应键。 */
+  priceAts?: Record<string, string>
   /** 全市场最新交易日；早于它的价格会被标记为旧价。 */
   latestTradeDate?: string | null
   isDemo?: boolean
@@ -69,6 +71,7 @@ export function computePortfolio(input: PortfolioComputeInput): PortfolioView {
       industry: input.industries?.[p.code] || '未分类',
       source: input.sources?.[p.code],
       priceDate,
+      priceAt: input.priceAts?.[p.code],
       stalePrice,
     })
   }

@@ -2,9 +2,10 @@ import Head from 'next/head'
 import Link from 'next/link'
 import type { GetServerSideProps } from 'next'
 import type { LeverageView, SourceHealth, TodayPayload } from '@/lib/cockpit/types'
-import { formatDateCn, formatTime, todayShanghai } from '@/lib/cockpit/format'
+import { formatDateCn, formatShortDate, formatTime, todayShanghai } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isChinaMarketOpen } from '@/lib/china-calendar'
+import { LIVE_INDEX_CODES } from '@/lib/cockpit/live-indices'
 import {
   getLatestMarginDate,
   getLatestMarketDate,
@@ -41,7 +42,7 @@ interface TodayProps {
   payload: TodayPayload | null
   sourceHealth: SourceHealth[]
   briefState: TodayBriefState
-  liveQuote: RealtimeQuoteView | null
+  liveQuotes: RealtimeQuoteView[]
   leverage: LeverageView | null
   marginAsOf: string | null
   loadError?: string
@@ -59,16 +60,17 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
     ])
     const today = todayShanghai()
     // 当日简报以收盘快照为准；盘中快照只在简报尚未更新到当天时出现，避免同一指数出现两次。
-    const liveQuote = payload?.tradeDate === today
-      ? null
-      : await getRealtimeQuote('000001.SH').catch(() => null)
+    const liveQuotes = payload?.tradeDate === today
+      ? []
+      : (await Promise.all(LIVE_INDEX_CODES.map((code) => getRealtimeQuote(code).catch(() => null))))
+          .filter((quote): quote is RealtimeQuoteView => quote != null)
     const marketOpen = payload && payload.tradeDate !== today
       ? await isChinaMarketOpen(today, { allowNetwork: false }).catch(() => null)
       : null
     const briefState = payload
       ? todayBriefState({ reportDate: payload.tradeDate, today, latestMarketDate, marketOpen })
       : 'current'
-    return { props: serializable({ payload, sourceHealth, briefState, liveQuote, leverage, marginAsOf }) }
+    return { props: serializable({ payload, sourceHealth, briefState, liveQuotes, leverage, marginAsOf }) }
   } catch (err) {
     console.error('[today]', err instanceof Error ? err.message : err)
     return {
@@ -76,7 +78,7 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
         payload: null,
         sourceHealth: [],
         briefState: 'current',
-        liveQuote: null,
+        liveQuotes: [],
         leverage: null,
         marginAsOf: null,
         loadError: '数据暂时不可用。请稍后刷新，或到任务中心重新生成收盘简报。',
@@ -89,7 +91,7 @@ export default function TodayPage({
   payload,
   sourceHealth,
   briefState,
-  liveQuote,
+  liveQuotes,
   leverage,
   marginAsOf,
   loadError,
@@ -120,7 +122,7 @@ export default function TodayPage({
             </EmptyState>
           ) : (
             <>
-              <LiveIndexCard initialQuote={liveQuote} />
+              <LiveIndexCard initialQuotes={liveQuotes} />
               <LeverageStrip view={leverage} />
               <EmptyState
                 title="今天还没有收盘简报"
@@ -201,14 +203,14 @@ export default function TodayPage({
           </aside>
         )}
         {(briefState === 'pending-close' || briefState === 'pending-generate') && (
-          <LiveIndexCard initialQuote={liveQuote} />
+          <LiveIndexCard initialQuotes={liveQuotes} />
         )}
         {indices.some((index) => index.sparkline.length > 1) && (
           <section className="ck-section ck-index-trend" aria-labelledby="index-trend-title">
             <SectionHeader
               id="index-trend-title"
               title="指数走势"
-              detail="近 20 个交易日收盘，按区间首日归一显示涨跌幅；与上方收盘快照同源，悬停或聚焦查看逐日明细。"
+              detail={`截至 ${formatShortDate(payload.tradeDate)} 收盘的近 20 个交易日，按区间首日归一显示涨跌幅；与上方收盘快照同源，悬停或聚焦查看逐日明细。`}
             />
             <div className="ck-card ck-card-pad">
               <IndexTrendChart indices={indices} />
@@ -225,7 +227,7 @@ export default function TodayPage({
           </div>
           <h2 className="ck-hero-claim" id="brief-claim">{hero.claim}</h2>
 
-          <MarketSnapshot indices={indices} breadth={breadth} turnover={turnover} />
+          <MarketSnapshot indices={indices} breadth={breadth} turnover={turnover} asOf={payload.tradeDate} />
 
           <EvidenceSpine items={hero.evidence} />
 

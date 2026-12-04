@@ -171,6 +171,27 @@ describe('桌面端盘中价覆盖', () => {
     expect(web.find((item) => item.code === '600519.SH')?.changePct).toBe(1.27)
   })
 
+  it('注明计价来源时间：快照给行情时分，日线给交易日', async () => {
+    const watchlist = await repo.getWatchlist({ live: true })
+    const live = watchlist.find((item) => item.code === '600519.SH')
+    expect(live?.priceAt).toBe(QUOTE_1569.tradeTime)
+    expect(live?.priceDate).toBe(today)
+
+    // 收盘后入库的日线胜出时不能挂快照时间，否则会被当成盘中价
+    const closed = watchlist.find((item) => item.code === '000001.SZ')
+    expect(closed?.priceAt).toBeUndefined()
+    expect(closed?.priceDate).toBe(today)
+
+    const portfolio = await repo.getPortfolio({ live: true })
+    expect(portfolio.positions.find((item) => item.code === '600519.SH')?.priceAt)
+      .toBe(QUOTE_1569.tradeTime)
+    expect(portfolio.positions.find((item) => item.code === '000001.SZ')?.priceAt).toBeUndefined()
+
+    const web = await repo.getWatchlist()
+    expect(web.find((item) => item.code === '600519.SH')?.priceAt).toBeUndefined()
+    expect(web.find((item) => item.code === '600519.SH')?.priceDate).toBe(today)
+  })
+
   it('快照缺涨跌时按昨收推导，脏值不当成 0', async () => {
     const live = await repo.getWatchlist({ live: true })
     expect(live.find((item) => item.code === '601318.SH')?.changePct).toBe(2)
