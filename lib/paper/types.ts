@@ -1,6 +1,8 @@
 /** 纸面模拟盘共用类型：金额一律整数分，股数一律整数股。 */
 
-export type PaperBoard = 'main_sh' | 'main_sz' | 'star' | 'chinext' | 'bse'
+export type PaperBoard =
+  | 'main_sh' | 'main_sz' | 'star' | 'chinext' | 'bse'
+  | 'fund_sh' | 'fund_sz'
 export type PaperSide = 'buy' | 'sell'
 export type PaperOrderType = 'open_market' | 'open_price_condition'
 export type PaperCardStatus =

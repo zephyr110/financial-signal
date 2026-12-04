@@ -15,6 +15,7 @@ interface SymbolRow {
   symbolCode: string
   isSt: boolean
   board: PaperBoard | null
+  limitPctBp: number | null
   noPriceLimit: boolean
 }
 
@@ -48,7 +49,7 @@ async function loadSymbols(experimentId: string, tradeDate: string): Promise<str
 async function loadSymbolMeta(symbolCode: string, tradeDate: string): Promise<SymbolRow | null> {
   const db = await getDb()
   const r = await db.execute({
-    sql: `SELECT is_st, board, no_price_limit FROM paper_symbol_meta
+    sql: `SELECT is_st, board, limit_pct_bp, no_price_limit FROM paper_symbol_meta
           WHERE symbol_code = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
           ORDER BY valid_from DESC LIMIT 1`,
     args: [symbolCode, tradeDate, tradeDate],
@@ -59,6 +60,7 @@ async function loadSymbolMeta(symbolCode: string, tradeDate: string): Promise<Sy
     symbolCode,
     isSt: Number(row.is_st) === 1,
     board: row.board == null ? null : String(row.board) as PaperBoard,
+    limitPctBp: row.limit_pct_bp == null ? null : Number(row.limit_pct_bp),
     noPriceLimit: Number(row.no_price_limit) === 1,
   }
 }
@@ -129,7 +131,7 @@ export async function ensurePaperMarketData(input: {
 
     // 无前收或新股无涨跌停限制时不合成限价；结算会显式按缺价处理，避免猜一个价格。
     if (meta && !meta.noPriceLimit && prevClose && meta.board) {
-      const limit = theoreticalLimitPrices(prevClose, meta.board, isSt)
+      const limit = theoreticalLimitPrices(prevClose, meta.board, isSt, meta.limitPctBp)
       const limitWrite = await db.execute({
         sql: `INSERT INTO paper_limit_price_daily
           (symbol_code, trade_date, limit_up_cents, limit_down_cents, source_id, fetched_at)

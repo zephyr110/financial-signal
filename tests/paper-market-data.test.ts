@@ -17,6 +17,7 @@ const SATURDAY = '2026-05-30'
 const SYMBOL = '600000.SH'
 const EXTERNAL_SYMBOL = '600001.SH'
 const SUSPENDED_SYMBOL = '600004.SH'
+const FUND_SYMBOL = '510300.SH'
 const INITIAL = 10_000_000
 const NOW = `${D1}T00:00:00.000Z`
 
@@ -38,14 +39,18 @@ async function insertBar(code: string, tradeDate: string, open: number, close: n
   })
 }
 
-async function insertMeta(code: string) {
+async function insertMeta(
+  code: string,
+  board = 'main_sh',
+  limitPctBp = 1000,
+) {
   await db.execute({
     sql: `INSERT INTO paper_symbol_meta
       (symbol_code, valid_from, valid_to, name, exchange, board, industry_code, industry_name,
        is_st, lot_size, limit_pct_bp, no_price_limit, listed_at, delisted_at, source_id, meta_hash)
-      VALUES (?, ?, NULL, ?, 'SH', 'main_sh', '银行', '银行', 0, 100, 1000, 0,
+      VALUES (?, ?, NULL, ?, 'SH', ?, '银行', '银行', 0, 100, ?, 0,
         '2020-01-02', NULL, 'test', ?)`,
-    args: [code, PREV, `测试${code}`, `hash-${code}`],
+    args: [code, PREV, `测试${code}`, board, limitPctBp, `hash-${code}`],
   })
 }
 
@@ -91,6 +96,7 @@ beforeAll(async () => {
     [EXTERNAL_SYMBOL, null],
     [SUSPENDED_SYMBOL, null],
     [SYMBOL, PREV],
+    [FUND_SYMBOL, null],
   ]
   for (const [code, removedAt] of universe) {
     await db.execute({
@@ -98,10 +104,13 @@ beforeAll(async () => {
             VALUES (?, ?, 'system', '测试池', ?, ?)`,
       args: [experimentId, code, NOW, removedAt],
     })
-    await insertMeta(code)
+    if (code === FUND_SYMBOL) await insertMeta(code, 'fund_sh', 2000)
+    else await insertMeta(code)
   }
   await insertBar(SYMBOL, PREV, 9.9, 10)
   await insertBar(SUSPENDED_SYMBOL, PREV, 19.8, 20)
+  // 科创/创业板系基金按元数据 20% 生成限价：4.00 → 4.80 / 3.20。
+  await insertBar(FUND_SYMBOL, PREV, 3.98, 4)
 
   await db.execute({
     sql: `INSERT INTO paper_market_status_daily
@@ -166,7 +175,7 @@ describe('模拟盘行情供给', () => {
       now: NOW,
     })
     // 移出自选但仍有在途委托的 SYMBOL 也要有限价。
-    expect(result).toMatchObject({ symbols: 3, limits: 2 })
+    expect(result).toMatchObject({ symbols: 4, limits: 3 })
 
     const derived = await db.execute({
       sql: `SELECT is_suspended, status_source FROM paper_market_status_daily
@@ -199,6 +208,17 @@ describe('模拟盘行情供给', () => {
       limit_up_cents: 3000,
       limit_down_cents: 1000,
       source_id: 'tushare',
+    })
+
+    // 基金限价用元数据里的 20% 覆盖，而不是默认 10%。
+    const fundLimit = await db.execute({
+      sql: 'SELECT limit_up_cents, limit_down_cents, source_id FROM paper_limit_price_daily WHERE symbol_code = ? AND trade_date = ?',
+      args: [FUND_SYMBOL, D1],
+    })
+    expect(fundLimit.rows[0]).toMatchObject({
+      limit_up_cents: 480,
+      limit_down_cents: 320,
+      source_id: 'derived_bar',
     })
   })
 

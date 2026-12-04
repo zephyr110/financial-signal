@@ -317,7 +317,7 @@ export function planSettlement(input: PlanSettlementInput): SettlementDecision {
     }
   }
 
-  const fees = calcFees(order.side, order.qty, priced.priceCents, market.bar.openCents, policy.fees)
+  const fees = calcFees(order.side, order.qty, priced.priceCents, market.bar.openCents, policy.fees, board)
   const totalCost = fees.grossCents + fees.totalFeesCents
 
   if (order.side === 'buy') {

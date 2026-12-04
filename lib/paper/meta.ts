@@ -1,10 +1,11 @@
 import crypto from 'crypto'
 import { getDb } from '../db'
+import { fundLimitPctBp, fundUniverseCodes } from '../cockpit/fund-codes'
 import { researchCodes } from '../cockpit/universe'
 import { addCalendarDays } from './calendar'
-import { lotRuleFor, priceLimitBpFor, resolveBoard } from './market'
+import { isFundBoard, lotRuleFor, priceLimitBpFor, resolveBoard } from './market'
 import { stableStringify } from './policy'
-import type { PaperBoard } from './types'
+import type { PaperBoard, SymbolMeta } from './types'
 
 /**
  * 标的元数据同步：paper_symbol_meta 是 SCD2，下游确认与结算都按 valid_from/valid_to 取值。
@@ -17,6 +18,8 @@ const BOARD_EXCHANGE: Record<PaperBoard, 'SH' | 'SZ' | 'BJ'> = {
   main_sz: 'SZ',
   chinext: 'SZ',
   bse: 'BJ',
+  fund_sh: 'SH',
+  fund_sz: 'SZ',
 }
 
 export interface PaperMetaSyncResult {
@@ -60,7 +63,10 @@ export async function loadPaperUniverse(input: {
     holdingsR.rows.map((row) => str(row.symbol_code)),
   )
   // 持仓与新研究标的优先：池满 60 后先截断池内旧成员，避免新自选/持仓永远进不来。
-  const symbols: string[] = [...new Set<string>([...holdings, ...research, ...pooled])].slice(0, limit)
+  const base = [...new Set<string>([...holdings, ...research, ...pooled])].slice(0, limit)
+  // 默认基金候选追加在股票之后，不占 60 只股票名额，也不把研究池挤爆。
+  const fundCodes = fundUniverseCodes().filter((code) => !base.includes(code))
+  const symbols: string[] = [...base, ...fundCodes]
   return { symbols, holdings, pooled }
 }
 
@@ -108,11 +114,7 @@ export async function syncPaperSymbolMeta(input: {
       result.skipped.push({ symbolCode, reason: '无法识别板别' })
       continue
     }
-    const [symbolR, barR, existingR] = await Promise.all([
-      db.execute({
-        sql: 'SELECT name, industry_l1 FROM symbols WHERE code = ?',
-        args: [symbolCode],
-      }),
+    const [barR, existingR] = await Promise.all([
       db.execute({
         sql: `SELECT MIN(trade_date) AS first_date FROM market_bars
               WHERE code = ? AND adjust_type = 'raw'`,
@@ -125,31 +127,72 @@ export async function syncPaperSymbolMeta(input: {
         args: [symbolCode],
       }),
     ])
-    if (!symbolR.rows.length) {
-      result.skipped.push({ symbolCode, reason: '缺少 symbols 元数据' })
-      continue
-    }
-    const symbol = symbolR.rows[0]
-    const name = str(symbol.name)
-    if (!name) {
-      result.skipped.push({ symbolCode, reason: '名称为空' })
-      continue
-    }
-    const isSt = isStName(name)
-    const meta = {
-      name,
-      exchange: BOARD_EXCHANGE[board],
-      board,
-      // 库里只有一级行业名，没有行业代码；用它当分组键，行业集中度上限才生效。
-      industryCode: str(symbol.industry_l1) || null,
-      industryName: str(symbol.industry_l1) || null,
-      isSt,
-      lotSize: lotRuleFor(board).minQty,
-      limitPctBp: priceLimitBpFor(board, isSt),
-      noPriceLimit: false,
-      listedAt: str(barR.rows[0]?.first_date) || null,
-      delistedAt: null as string | null,
-      sourceId: 'symbols',
+    const listedFromBar = str(barR.rows[0]?.first_date) || null
+    let meta: Omit<SymbolMeta, 'symbolCode' | 'validFrom' | 'validTo'>
+
+    if (isFundBoard(board)) {
+      const fundR = await db.execute({
+        sql: `SELECT name, fund_type, invest_type, benchmark, list_date, delist_date
+              FROM fund_basics WHERE code = ?`,
+        args: [symbolCode],
+      })
+      if (!fundR.rows.length) {
+        result.skipped.push({ symbolCode, reason: '缺少 fund_basics 元数据' })
+        continue
+      }
+      const fund = fundR.rows[0]
+      const name = str(fund.name)
+      if (!name) {
+        result.skipped.push({ symbolCode, reason: '名称为空' })
+        continue
+      }
+      // invest_type 能区分宽基/行业/债券等，比 fund_type 更适合当行业集中度分组键。
+      const typeLabel = str(fund.invest_type) || str(fund.fund_type) || '其他'
+      meta = {
+        name,
+        exchange: BOARD_EXCHANGE[board],
+        board,
+        industryCode: `基金:${typeLabel}`,
+        industryName: `基金·${typeLabel}`,
+        isSt: false,
+        lotSize: lotRuleFor(board).minQty,
+        limitPctBp: fundLimitPctBp(name, str(fund.benchmark) || null),
+        noPriceLimit: false,
+        listDate: str(fund.list_date) || listedFromBar,
+        delistDate: str(fund.delist_date) || null,
+        sourceId: 'fund_basic',
+      }
+    } else {
+      const symbolR = await db.execute({
+        sql: 'SELECT name, industry_l1 FROM symbols WHERE code = ?',
+        args: [symbolCode],
+      })
+      if (!symbolR.rows.length) {
+        result.skipped.push({ symbolCode, reason: '缺少 symbols 元数据' })
+        continue
+      }
+      const symbol = symbolR.rows[0]
+      const name = str(symbol.name)
+      if (!name) {
+        result.skipped.push({ symbolCode, reason: '名称为空' })
+        continue
+      }
+      const isSt = isStName(name)
+      meta = {
+        name,
+        exchange: BOARD_EXCHANGE[board],
+        board,
+        // 库里只有一级行业名，没有行业代码；用它当分组键，行业集中度上限才生效。
+        industryCode: str(symbol.industry_l1) || null,
+        industryName: str(symbol.industry_l1) || null,
+        isSt,
+        lotSize: lotRuleFor(board).minQty,
+        limitPctBp: priceLimitBpFor(board, isSt),
+        noPriceLimit: false,
+        listDate: listedFromBar,
+        delistDate: null as string | null,
+        sourceId: 'symbols',
+      }
     }
     const metaHash = crypto.createHash('sha256').update(stableStringify(meta)).digest('hex')
     const existing = existingR.rows[0]
@@ -185,7 +228,7 @@ export async function syncPaperSymbolMeta(input: {
       args: [
         symbolCode, input.tradeDate, meta.name, meta.exchange, meta.board, meta.industryCode,
         meta.industryName, meta.isSt ? 1 : 0, meta.lotSize, meta.limitPctBp,
-        meta.noPriceLimit ? 1 : 0, meta.listedAt, meta.delistedAt, meta.sourceId, metaHash,
+        meta.noPriceLimit ? 1 : 0, meta.listDate, meta.delistDate, meta.sourceId, metaHash,
       ],
     })
     result.inserted += 1
