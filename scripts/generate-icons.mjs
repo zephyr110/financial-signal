@@ -2,7 +2,8 @@
  * 生成桌面端 / Web 图标（对齐 zlog mac-icon-mask）：
  *   - build/icon.png：黑底白标 → 主体缩进板内（75%）→ Apple 超椭圆 squircle（inset 10%）
  *   - build/icon.icns：macOS iconutil（非 Darwin 跳过）
- *   - public favicon / apple-touch：同源蒙版的浅/深主题变体
+ *   - public favicon / apple-touch：圆角底铺满画布（网页不做 macOS 的 10% 透明
+ *     内缩），主体占画布约 59%，浅/深两版几何一致
  *
  * 用法：pnpm icons
  */
@@ -35,6 +36,9 @@ const CANVAS = 1024
 
 const BG_DARK = [18, 18, 18]
 const BG_LIGHT = [245, 245, 245]
+// 网页图标：圆角底铺满画布，主体 bbox 占画布 59%（对齐 zlog favicon 的 58–60%）。
+const WEB_GLYPH_RATIO = 0.59
+const WEB_ICON_OPTS = { inset: 0, glyphPad: (1 - WEB_GLYPH_RATIO) / 2 }
 
 // ── PNG decode / encode（零依赖，摘自 zlog gen-icons）────────────────
 
@@ -187,18 +191,25 @@ function placeLogoOnSquare(logo, size, bgRgb = BG_DARK) {
   return out
 }
 
-/** 浅色主题：黑标贴在浅灰底上，再套同一套 squircle。 */
-function placeDarkMarkOnLight(logo, size) {
-  const tinted = Buffer.from(logo.data)
-  for (let i = 0; i < logo.width * logo.height; i++) {
+/**
+ * 深底白标的成品 → 浅底深标，按亮度反解主体覆盖度，几何逐像素不动。
+ * 不能先染色再走 layoutGlyphOnPlate：那里的 findGlyphBounds 认亮部，浅底深标
+ * 会把背景当主体二次缩小（旧 favicon-light 的主体只剩画布 43%）。
+ */
+function recolorForLightPlate(rgba, size) {
+  const out = Buffer.alloc(rgba.length)
+  const fromLum = (BG_DARK[0] + BG_DARK[1] + BG_DARK[2]) / 3
+  const span = 255 - fromLum
+  for (let i = 0; i < size * size; i++) {
     const o = i * 4
-    if (tinted[o + 3] < 8) continue
-    // 原白标 → 近黑（保留 alpha）
-    tinted[o] = BG_DARK[0]
-    tinted[o + 1] = BG_DARK[1]
-    tinted[o + 2] = BG_DARK[2]
+    const lum = (rgba[o] + rgba[o + 1] + rgba[o + 2]) / 3
+    const a = Math.max(0, Math.min(1, (lum - fromLum) / span))
+    for (let c = 0; c < 3; c++) {
+      out[o + c] = Math.round(BG_DARK[c] * a + BG_LIGHT[c] * (1 - a))
+    }
+    out[o + 3] = rgba[o + 3]
   }
-  return placeLogoOnSquare({ width: logo.width, height: logo.height, data: tinted }, size, BG_LIGHT)
+  return out
 }
 
 function writeAppIcon(logo, destPng) {
@@ -289,19 +300,22 @@ function main() {
   writeAppIcon(logo, iconPng)
   writeIcns(iconPng, join(BUILD, "icon.icns"))
 
-  const darkApp = composeMacAppIcon(placeLogoOnSquare(logo, CANVAS, BG_DARK), CANVAS)
-  const lightApp = composeMacAppIcon(placeDarkMarkOnLight(logo, CANVAS), CANVAS)
+  // 网页图标不复用 macOS 应用图标构图：标签页没有系统 squircle，10% 透明内缩
+  // 只会让图标显小（zlog favicon 是铺满画布的）。
+  const darkWeb = composeMacAppIcon(placeLogoOnSquare(logo, CANVAS, BG_DARK), CANVAS, WEB_ICON_OPTS)
+  const lightWeb = recolorForLightPlate(darkWeb, CANVAS)
 
-  writeThemedPng(lightApp, join(PUBLIC, "favicon-light.png"), 512)
-  writeThemedPng(darkApp, join(PUBLIC, "favicon-dark.png"), 512)
-  writeThemedPng(darkApp, join(PUBLIC, "apple-touch-icon.png"), CANVAS)
+  writeThemedPng(lightWeb, join(PUBLIC, "favicon-light.png"), CANVAS)
+  writeThemedPng(darkWeb, join(PUBLIC, "favicon-dark.png"), CANVAS)
+  writeThemedPng(darkWeb, join(PUBLIC, "apple-touch-icon.png"), CANVAS)
   // favicon.ico：复用 32px PNG 字节（现代浏览器接受；兼作 sizes=any 回退）
-  writeThemedPng(darkApp, join(PUBLIC, "favicon.ico"), 32)
+  writeThemedPng(darkWeb, join(PUBLIC, "favicon.ico"), 32)
 
   clearBuilderIconCache()
 
   console.log(
-    `Generated macOS icons (inset=${MAC_ICON_INSET}, glyphPad=${MAC_ICON_GLYPH_PAD}):`
+    `Generated macOS icons (inset=${MAC_ICON_INSET}, glyphPad=${MAC_ICON_GLYPH_PAD}); ` +
+      `web icons full-bleed (glyph=${WEB_GLYPH_RATIO}):`
   )
   for (const rel of [
     "build/icon.png",
