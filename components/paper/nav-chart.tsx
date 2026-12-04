@@ -186,11 +186,18 @@ export function NavChart({
               const row = payload[0]?.payload as (typeof rows)[number] | undefined
               if (!row) return null
               return (
-                <div className="ck-chart-tooltip w-48 p-2.5">
+                <div className="ck-chart-tooltip w-52 p-2.5">
                   <p className="mb-1.5 font-medium tabular-nums">{row.tradeDate}</p>
                   <dl className="grid gap-1">
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">投资经理净值</dt>
+                      <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+                        <span
+                          className="inline-block size-1.5 rounded-full"
+                          style={{ backgroundColor: CHART_CONFIG.agent.color }}
+                          aria-hidden="true"
+                        />
+                        投资经理净值
+                      </dt>
                       <dd className="tabular-nums">{formatCny(row.agent)}</dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
@@ -204,6 +211,17 @@ export function NavChart({
                       <dd className={cn('tabular-nums', positiveTone(row.agentCumPct))}>
                         {formatBpPct(row.agentCumPct * 100)}
                       </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+                        <span
+                          className="inline-block size-1.5 rounded-full"
+                          style={{ backgroundColor: CHART_CONFIG.bench.color }}
+                          aria-hidden="true"
+                        />
+                        {benchmarkName}折算
+                      </dt>
+                      <dd className="tabular-nums">{row.bench == null ? '—' : formatCny(row.bench)}</dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
                       <dt className="text-muted-foreground">{benchmarkName}收盘</dt>

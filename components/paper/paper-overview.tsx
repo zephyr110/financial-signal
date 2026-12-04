@@ -322,9 +322,12 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
   )
 }
 
-function PositionsSection({ account }: { account: PaperAccount }) {
+function PositionsSection({ account, livePricing }: { account: PaperAccount; livePricing: boolean }) {
   const positionValueCents = account.positions.reduce((sum, position) => sum + (position.marketValueCents ?? 0), 0)
-  const totalEquityCents = account.nav?.totalEquityCents ?? account.cashCents + positionValueCents
+  // 盘中快照下历史 nav 权益已过期，权重分母改用现金 + 冻结 + 实时市值
+  const totalEquityCents = livePricing
+    ? account.cashCents + account.frozenCashCents + positionValueCents
+    : account.nav?.totalEquityCents ?? account.cashCents + positionValueCents
   const weightPct = totalEquityCents > 0 ? (positionValueCents / totalEquityCents) * 100 : null
   return (
     <section className="ck-section" aria-labelledby="paper-positions-title">
@@ -401,7 +404,11 @@ function PositionsSection({ account }: { account: PaperAccount }) {
               </tbody>
             </table>
           </div>
-          <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">市值按最近收盘价估值；缺价持仓不计入市值与权重。</p>
+          <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
+            {livePricing
+              ? '市值按最新价估值（盘中优先实时快照）；缺价持仓不计入市值与权重。'
+              : '市值按最近收盘价估值；缺价持仓不计入市值与权重。'}
+          </p>
         </div>
       )}
     </section>
@@ -810,9 +817,12 @@ function ExperimentLedger({
 export function PaperOverview({
   summary,
   onChanged,
+  livePricing = false,
 }: {
   summary: PaperSummary
   onChanged: () => Promise<void> | void
+  /** 桌面端摘要已按盘中快照估值，持仓区据此切换口径文案。 */
+  livePricing?: boolean
 }) {
   const { experiment, accounts } = summary
   if (!experiment) return null
@@ -855,7 +865,7 @@ export function PaperOverview({
 
       <Scorecard summary={summary} experiment={experiment} />
 
-      {user && <PositionsSection account={user} />}
+      {user && <PositionsSection account={user} livePricing={livePricing} />}
 
       <section className="ck-section" aria-labelledby="paper-nav-title">
         <SectionHeader

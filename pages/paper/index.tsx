@@ -5,6 +5,7 @@ import { useRouter } from 'next/router'
 import type { GetServerSideProps } from 'next'
 import { Bot } from 'lucide-react'
 import type { SourceHealth } from '@/lib/cockpit/types'
+import { isDesktopMode } from '@/lib/cockpit/desktop'
 import { getSourceHealth } from '@/lib/cockpit/repo'
 import { serializable } from '@/lib/cockpit/page-data'
 import { buildPaperSummary, type PaperSummary } from '@/lib/paper/summary'
@@ -16,6 +17,8 @@ import { buttonVariants } from '@/components/ui/button'
 interface PaperPageProps {
   summary: PaperSummary | null
   sourceHealth: SourceHealth[]
+  /** 桌面端允许盘中快照覆盖估值；Web 受 Turso 额度限制保持收盘价口径。 */
+  livePricing?: boolean
   loadError?: string
 }
 
@@ -27,8 +30,9 @@ export const getServerSideProps: GetServerSideProps<PaperPageProps> = async () =
     // 来源状态只作页脚参考，失败不该挡住模拟盘本体。
   }
   try {
-    const summary = await buildPaperSummary()
-    return { props: serializable({ summary, sourceHealth }) }
+    const livePricing = isDesktopMode()
+    const summary = await buildPaperSummary({ live: livePricing })
+    return { props: serializable({ summary, sourceHealth, livePricing }) }
   } catch (err) {
     console.error('[paper]', err instanceof Error ? err.message : err)
     return {
@@ -41,7 +45,7 @@ export const getServerSideProps: GetServerSideProps<PaperPageProps> = async () =
   }
 }
 
-export default function PaperPage({ summary, sourceHealth, loadError }: PaperPageProps) {
+export default function PaperPage({ summary, sourceHealth, livePricing = false, loadError }: PaperPageProps) {
   const router = useRouter()
   const refresh = useCallback(async () => {
     await router.replace(router.asPath)
@@ -71,7 +75,7 @@ export default function PaperPage({ summary, sourceHealth, loadError }: PaperPag
         ) : summary.setupRequired || !summary.experiment ? (
           <PaperSetup onChanged={refresh} />
         ) : (
-          <PaperOverview summary={summary} onChanged={refresh} />
+          <PaperOverview summary={summary} onChanged={refresh} livePricing={livePricing} />
         )}
       </CockpitShell>
     </>
