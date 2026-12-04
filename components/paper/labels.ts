@@ -47,6 +47,35 @@ export const ORDER_STATUS: Record<string, string> = {
   canceled: '已撤销',
 }
 
+export const AGENT_ACTION: Record<string, string> = {
+  buy: '买入',
+  add: '加仓',
+  reduce: '减仓',
+  exit: '清仓',
+  hold: '持有',
+  avoid: '回避',
+}
+
+export const AGENT_DECISION_STATUS: Record<string, string> = {
+  executed: '已执行',
+  noted: '仅记录',
+  skipped: '未执行',
+  pending: '待执行',
+}
+
+export const AGENT_RUN_STATUS: Record<string, string> = {
+  executed: '已执行',
+  skipped: '仅观察',
+  noted: '仅记录',
+  failed: '失败',
+  planning: '生成中',
+}
+
+export const BENCHMARK_LABEL: Record<string, string> = {
+  '000001.SH': '上证指数',
+  H00300: '沪深300全收益',
+}
+
 export const RISK_LABEL: Record<string, string> = {
   pass: '数据正常',
   warn: '数据警告',

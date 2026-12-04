@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { PaperMetricsReport } from '@/lib/paper/metrics'
 import type {
   PaperSummary,
   PaperSummaryAccount,
-  PaperSummaryCard,
+  PaperSummaryAgentDecision,
   PaperSummaryFill,
 } from '@/lib/paper/summary'
 import { PaperOverview } from '@/components/paper/paper-overview'
@@ -19,7 +20,24 @@ function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAcco
     cashCents: 41_010_663,
     frozenCashCents: 0,
     cumulativeReturnBp: 11,
-    positions: [],
+    positions: [
+      {
+        symbolCode: '603019.SH',
+        symbolName: '中科曙光',
+        totalQty: 1_100,
+        availableQty: 1_100,
+        frozenQty: 0,
+        avgCostCents: 8_172,
+        remainingCostCents: 8_989_337,
+        priceCents: 8_220,
+        priceDate: '2026-12-03',
+        stalePrice: false,
+        marketValueCents: 9_042_000,
+        unrealizedCents: 52_800,
+        unrealizedPct: 0.59,
+        weightPct: 18.1,
+      },
+    ],
     nav: {
       tradeDate: '2026-12-03',
       cashCents: 41_010_663,
@@ -42,24 +60,6 @@ function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAcco
   }
 }
 
-function card(overrides: Partial<PaperSummaryCard> = {}): PaperSummaryCard {
-  return {
-    id: 'card-1',
-    tradeDate: '2026-12-03',
-    symbolCode: '603019.SH',
-    symbolName: '中科曙光',
-    stance: 'candidate',
-    status: 'active',
-    thesis: '收盘站上均线，量能温和放大',
-    triggerPriceCents: 8_170,
-    stopPriceCents: 7_800,
-    maxPositionPctBp: 2_000,
-    confidenceScore: 82,
-    expiresAt: null,
-    ...overrides,
-  }
-}
-
 function fill(overrides: Partial<PaperSummaryFill> = {}): PaperSummaryFill {
   return {
     id: 'fill-1',
@@ -70,8 +70,89 @@ function fill(overrides: Partial<PaperSummaryFill> = {}): PaperSummaryFill {
     qty: 1_100,
     priceCents: 8_170,
     totalFeesCents: 2_337,
-    tradeDate: '2026-12-03',
+    tradeDate: '2026-12-02',
     priceBasis: 'official_daily_open',
+    ...overrides,
+  }
+}
+
+function decision(overrides: Partial<PaperSummaryAgentDecision> = {}): PaperSummaryAgentDecision {
+  return {
+    id: 'dec-1',
+    decidedForDate: '2026-12-02',
+    symbolCode: '603019.SH',
+    symbolName: '中科曙光',
+    action: 'buy',
+    conviction: 72,
+    plannedQty: 1_100,
+    status: 'executed',
+    statusReason: null,
+    thesis: '唯一同时站上 MA20 与 MA60 的算力标的',
+    fill: { priceCents: 8_170, qty: 1_100, grossCents: 8_987_000, totalFeesCents: 2_337 },
+    ...overrides,
+  }
+}
+
+function metricsReport(overrides: Partial<PaperMetricsReport> = {}): PaperMetricsReport {
+  const baseUser = {
+    kind: 'user' as const,
+    startDate: '2026-11-23',
+    endDate: '2026-12-03',
+    validDays: 9,
+    startEquityCents: 50_000_000,
+    endEquityCents: 50_052_663,
+    returnBp: 11,
+    annualizedReturnBp: null,
+    maxDrawdownBp: 0,
+    sharpe: null,
+    sortino: null,
+    averageEquityCents: 50_030_000,
+    totalFeesCents: 2_337,
+    feesDragBp: 0,
+    feesDragAnnualizedBp: null,
+    turnoverAnnualizedBp: null,
+    fillCount: 1,
+    buyAmountCents: 8_987_000,
+    sellAmountCents: 0,
+  }
+  return {
+    experimentId: 'exp-1',
+    asOf: '2026-12-03',
+    sample: {
+      validDays: 9,
+      triggeredCards: 1,
+      lastCardTradeDate: '2026-12-02',
+      lastCardMature60: false,
+      sufficientForDescriptive: false,
+      sufficientForSignificance: false,
+      rules: '少于 120 个有效交易日，只报计数，不下有效性结论。',
+    },
+    accounts: {
+      user: baseUser,
+      shadow: { ...baseUser, kind: 'shadow', returnBp: 0, fillCount: 0, buyAmountCents: 0, totalFeesCents: 0, endEquityCents: 50_000_000 },
+    },
+    benchmark: {
+      code: '000001.SH',
+      basis: 'price_index',
+      startDate: '2026-11-23',
+      endDate: '2026-12-03',
+      startCloseCents: 353_895,
+      endCloseCents: 366_402,
+      returnBp: 353,
+    },
+    equalWeightUniverse: {
+      symbols: 0,
+      method: 'insufficient_data',
+      returnBp: null,
+      turnoverCostBp: null,
+      months: 0,
+      note: '成分不足，等权宇宙暂不可用。',
+    },
+    excessBp: { user: -342, shadow: -353 },
+    execution: { triggeredCards: 1, confirmedCards: 1, filledCards: 1, executionRateBp: 10_000, deviations: [] },
+    outcomes: [],
+    calibration: { status: 'uncalibrated', brier: null, eligible: false, note: '尚无校准记录。' },
+    notes: ['少于 120 个有效交易日，只报计数，不下有效性结论。'],
     ...overrides,
   }
 }
@@ -87,8 +168,8 @@ function summary(): PaperSummary {
       now: '08:30',
       cutoffAt: '09:15',
       action: 'hold',
-      headline: '今天不用动：没有待确认的卡或在途委托',
-      todos: [{ kind: 'info', label: '今天没有待办' }],
+      headline: '今天不用动',
+      todos: [],
     },
     experiment: {
       id: 'exp-1',
@@ -99,16 +180,18 @@ function summary(): PaperSummary {
       benchmarkCode: 'H00300',
       initialCashCents: 50_000_000,
       status: 'active',
-      startedAt: '2026-12-01T00:00:00.000Z',
+      startedAt: '2026-11-23T00:00:00.000Z',
       plannedEndAt: null,
       endedAt: null,
-      validDays: 3,
+      validDays: 9,
       pauseReason: null,
       resetCount: 0,
       resetOf: null,
       protocol: {},
       baseline: {},
-      createdAt: '2026-12-01T00:00:00.000Z',
+      plannedTradingDays: 250,
+      targets: { maxDrawdownBp: 1_000, minSharpe: 0.5 },
+      createdAt: '2026-11-23T00:00:00.000Z',
     },
     accounts: [
       user,
@@ -117,6 +200,8 @@ function summary(): PaperSummary {
         kind: 'shadow',
         name: '影子账户',
         cashCents: 50_000_000,
+        cumulativeReturnBp: 0,
+        positions: [],
         nav: {
           ...user.nav!,
           cashCents: 50_000_000,
@@ -126,17 +211,28 @@ function summary(): PaperSummary {
         },
       }),
     ],
-    nav: { latest: user.nav, series: [] },
-    metrics: null,
+    nav: {
+      latest: user.nav,
+      series: [
+        { tradeDate: '2026-11-23', totalEquityCents: 50_000_000, dailyReturnBp: 0, drawdownBp: 0, benchmarkCloseCents: 353_895 },
+        { tradeDate: '2026-12-03', totalEquityCents: 50_052_663, dailyReturnBp: 11, drawdownBp: 0, benchmarkCloseCents: 366_402 },
+      ],
+    },
+    agent: {
+      latestRun: {
+        barsDate: '2026-12-03',
+        planTradeDate: '2026-12-04',
+        status: 'skipped',
+        marketView: 'riskOff 生效：量能不足，明日只做防守，不加仓。',
+        createdAt: '2026-12-03T09:10:00.000Z',
+      },
+      decisions: [decision()],
+    },
+    metrics: metricsReport(),
     metricsError: null,
     gates: null,
     gatesError: null,
-    cards: {
-      latestTradeDate: '2026-12-03',
-      pendingToday: 0,
-      pendingFuture: 0,
-      items: [],
-    },
+    cards: { latestTradeDate: null, pendingToday: 0, pendingFuture: 0, items: [] },
     orders: { recent: [], openCount: 0, counts: {} },
     fills: { recent: [], todayCount: 0 },
     reconciliation: { user: null, shadow: null, allPass: false },
@@ -147,80 +243,118 @@ function summary(): PaperSummary {
 }
 
 describe('PaperOverview', () => {
-  it('截止前有候选时给出确认 CTA 与确认按钮', () => {
-    const data = summary()
-    data.today = { ...data.today, action: 'review_cards', headline: '今天有 1 张卡等你决定（09:15 截止）' }
-    data.cards = { ...data.cards, pendingToday: 1, items: [card()] }
-    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+  it('记分卡展示结果与协议门槛，不再有手动确认入口', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: /确认决策卡 · 1 张/ })).toHaveAttribute('href', '#paper-cards')
-    expect(screen.getByRole('heading', { name: '决策卡 · 1 张待确认' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '确认买入' })).toBeInTheDocument()
-    expect(screen.queryByText('今日确认已截止（09:15）。')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /¥500,526\.63/ })).toBeInTheDocument()
+    expect(screen.getAllByText('+0.11%').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('相对上证指数')).toBeInTheDocument()
+    expect(screen.getByText('-3.42%')).toBeInTheDocument()
+    expect(screen.getByText('实验以来 · 门槛 ≤10%')).toBeInTheDocument()
+    expect(screen.getByText('满 252 个交易日才计算')).toBeInTheDocument()
+    expect(screen.getByText('9 / 250')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /最近决策 · 仅观察/ })).toHaveAttribute('href', '#paper-agent')
+
+    expect(screen.queryByText(/确认决策卡/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/09:15/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /确认/ })).not.toBeInTheDocument()
   })
 
-  it('截止后不渲染确认按钮，并说明只作观察', () => {
-    const data = summary()
-    data.today = { ...data.today, action: 'hold', now: '10:00', headline: '今天确认已截止：1 张卡未确认，只作观察' }
-    data.cards = { ...data.cards, pendingToday: 1, items: [card()] }
-    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+  it('净值走势画出双线图例，并可展开逐日净值', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: '查看未确认卡 · 1 张' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '确认买入' })).not.toBeInTheDocument()
-    expect(screen.getByText('今日确认已截止（09:15）。')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /净值走势/ })).toBeInTheDocument()
+    expect(screen.getByText('上证指数')).toBeInTheDocument()
+    expect(screen.queryByText('11/23')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /逐日净值/ }))
+    expect(screen.getByText('11/23')).toBeInTheDocument()
+    expect(screen.getAllByText('¥500,526.63').length).toBeGreaterThanOrEqual(1)
   })
 
-  it('主账户风控停牌时隐藏确认入口', () => {
-    const data = summary()
-    const user = account({ risk: { ...account().risk, killSwitch: true, killReason: '测试停牌' } })
-    data.accounts = [user, data.accounts[1]]
-    data.today = { ...data.today, action: 'blocked', headline: '风控停牌：先修复数据或风控问题，今天不产生新决策' }
-    data.cards = { ...data.cards, pendingToday: 1, items: [card()] }
-    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+  it('决策与执行展示市场观点、决策理由与成交明细', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: '查看决策卡 · 1 张' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '确认买入' })).not.toBeInTheDocument()
-    expect(screen.getByText('主账户风控停牌或数据失败，确认会被拒绝。')).toBeInTheDocument()
-    expect(screen.getByText('主账户风控停牌中，确认会被拒绝')).toBeInTheDocument()
+    expect(screen.getByText(/riskOff 生效/)).toBeInTheDocument()
+    expect(screen.getByText('买入')).toBeInTheDocument()
+    expect(screen.getByText('已执行')).toBeInTheDocument()
+    expect(screen.getByText('置信 72')).toBeInTheDocument()
+    expect(screen.getByText(/唯一同时站上 MA20 与 MA60/)).toBeInTheDocument()
+    expect(screen.getByText(/成交 1,100 股 × ¥81.70/)).toBeInTheDocument()
+    expect(screen.getByText(/成交额 ¥89,870.00/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /完整战绩/ })).toHaveAttribute('href', '/paper/agent')
   })
 
-  it('明日候选不在今天提前确认', () => {
-    const data = summary()
-    data.today = { ...data.today, now: '20:00', headline: '明天再看' }
-    data.cards = {
-      ...data.cards,
-      latestTradeDate: '2026-12-04',
-      pendingFuture: 1,
-      items: [card({ tradeDate: '2026-12-04' })],
-    }
-    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+  it('持仓明细包含成本价、最新价与浮动盈亏', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
-    expect(screen.getByRole('link', { name: /查看候选卡 · 1 张/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '确认买入' })).not.toBeInTheDocument()
-    expect(screen.getByText('明日开盘，09:15 前确认。')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '当前持仓' })).toBeInTheDocument()
+    expect(screen.getByText(/现金 ¥410,106\.63/)).toBeInTheDocument()
+    expect(screen.getByText('¥81.72')).toBeInTheDocument()
+    expect(screen.getByText('¥82.20')).toBeInTheDocument()
+    expect(screen.getByText('¥528.00')).toBeInTheDocument()
+    expect(screen.getByText('18.1%')).toBeInTheDocument()
   })
 
-  it('成交行显示成交额、费用与含费成本', () => {
+  it('对照区说明规则基线的空仓原因', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: '对照 · 规则基线' })).toBeInTheDocument()
+    expect(screen.getByText('规则基线累计')).toBeInTheDocument()
+    expect(screen.getByText('0 笔成交')).toBeInTheDocument()
+    expect(screen.getByText(/规则引擎没有给出候选卡，不是执行故障/)).toBeInTheDocument()
+  })
+
+  it('实验台账默认折叠，展开后才有委托、成交与风险内容', () => {
     const data = summary()
     data.fills = { recent: [fill()], todayCount: 1 }
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
+    expect(screen.queryByText('风险状态')).not.toBeInTheDocument()
+    expect(screen.queryByText('成交价 ¥81.70')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /实验台账/ }))
+
+    expect(screen.getByText('风险状态')).toBeInTheDocument()
+    expect(screen.getByText('委托')).toBeInTheDocument()
     expect(screen.getByText('成交价 ¥81.70')).toBeInTheDocument()
     expect(screen.getByText('成交额 ¥89,870.00')).toBeInTheDocument()
     expect(screen.getByText('费用 ¥23.37')).toBeInTheDocument()
     expect(screen.getByText('含费成本 ¥81.72/股')).toBeInTheDocument()
   })
 
-  it('数据质量失败时风控标签不再显示正常', () => {
+  it('暂停时给出恢复入口与暂停原因', () => {
+    const data = summary()
+    data.experiment = { ...data.experiment!, status: 'paused', pauseReason: '数据复核中' }
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText(/数据复核中/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /恢复实验/ })).toBeInTheDocument()
+  })
+
+  it('风控停牌时给出提示，且不存在确认按钮', () => {
+    const data = summary()
+    data.accounts = [
+      account({ risk: { ...account().risk, killSwitch: true, killReason: '测试停牌' } }),
+      data.accounts[1],
+    ]
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText(/投资经理账户风控停牌：测试停牌/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /确认/ })).not.toBeInTheDocument()
+  })
+
+  it('数据质量失败时风险标签不再显示正常', () => {
     const data = summary()
     data.accounts = [account({ risk: { ...account().risk, dataQuality: 'fail' } })]
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
-    expect(screen.getAllByText('数据失败').length).toBeGreaterThanOrEqual(2)
+    fireEvent.click(screen.getByRole('button', { name: /实验台账/ }))
+    expect(screen.getAllByText('数据失败').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('正常')).not.toBeInTheDocument()
   })
 
-  it('审计折叠的摘要能提示对账异常，展开后才挂载内容', () => {
+  it('台账折叠摘要能提示对账异常', () => {
     const data = summary()
     data.reconciliation = {
       user: null,
@@ -238,9 +372,14 @@ describe('PaperOverview', () => {
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
     expect(screen.getByText(/对账：影子账户 缺价挂起/)).toBeInTheDocument()
-    expect(screen.queryByText('风险状态')).not.toBeInTheDocument()
+  })
 
-    fireEvent.click(screen.getByRole('button', { name: '审计与实验协议' }))
-    expect(screen.getByText('风险状态')).toBeInTheDocument()
+  it('指标不可用时给出错误提示', () => {
+    const data = summary()
+    data.metrics = null
+    data.metricsError = '计算超时'
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText('指标暂不可用：计算超时')).toBeInTheDocument()
   })
 })

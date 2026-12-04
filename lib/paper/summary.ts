@@ -176,6 +176,39 @@ export interface PaperSummaryFill {
   priceBasis: string
 }
 
+export interface PaperSummaryAgentFill {
+  priceCents: number
+  qty: number
+  grossCents: number
+  totalFeesCents: number
+}
+
+export interface PaperSummaryAgentDecision {
+  id: string
+  decidedForDate: string
+  symbolCode: string
+  symbolName: string | null
+  action: string
+  conviction: number
+  plannedQty: number | null
+  status: string
+  statusReason: string | null
+  thesis: string
+  /** 已执行的决策带上成交明细；仅记录的决策为 null。 */
+  fill: PaperSummaryAgentFill | null
+}
+
+export interface PaperSummaryAgent {
+  latestRun: {
+    barsDate: string
+    planTradeDate: string
+    status: string
+    marketView: string | null
+    createdAt: string
+  } | null
+  decisions: PaperSummaryAgentDecision[]
+}
+
 export interface PaperSummaryReconciliation {
   accountId: string
   kind: 'user' | 'shadow'
@@ -217,6 +250,13 @@ export interface PaperSummaryExperiment {
   resetOf: string | null
   protocol: unknown
   baseline: unknown
+  /** 协议里的计划交易日数（默认 250），用来展示实验进度。 */
+  plannedTradingDays: number | null
+  /** 接管真实资金的准入阈值（协议 L2_TO_L3 阶段门）。 */
+  targets: {
+    maxDrawdownBp: number | null
+    minSharpe: number | null
+  }
   createdAt: string
 }
 
@@ -241,8 +281,11 @@ export interface PaperSummary {
       totalEquityCents: number
       dailyReturnBp: number | null
       drawdownBp: number | null
+      /** 同日基准收盘价；净值行里已存的上证指数快照。 */
+      benchmarkCloseCents: number | null
     }>
   }
+  agent: PaperSummaryAgent
   metrics: PaperMetricsReport | null
   metricsError: string | null
   gates: { l1: PaperGateReport; l2: PaperGateReport } | null
@@ -291,6 +334,25 @@ export interface PaperSummary {
   }>
 }
 
+/** 计划交易日与接管门槛来自冻结的协议，页面文案不另写死一份。 */
+function experimentPlan(row: PaperExperimentRow): Pick<PaperSummaryExperiment, 'plannedTradingDays' | 'targets'> {
+  const protocol = parseJsonColumn<Record<string, unknown>>(row.protocolJson, {})
+  const config = parseJsonColumn<Record<string, unknown>>(row.configJson, {})
+  const planned = Number(protocol.plannedTradingDays ?? config.plannedTradingDays)
+  const gates = protocol.gates
+  const l2 = typeof gates === 'object' && gates !== null ? (gates as Record<string, unknown>).L2_TO_L3 : null
+  const l2rec = typeof l2 === 'object' && l2 !== null ? l2 as Record<string, unknown> : {}
+  const maxDrawdown = Number(l2rec.maxDrawdownBp)
+  const minSharpe = Number(l2rec.minSharpe)
+  return {
+    plannedTradingDays: Number.isFinite(planned) && planned > 0 ? planned : null,
+    targets: {
+      maxDrawdownBp: Number.isFinite(maxDrawdown) && maxDrawdown > 0 ? maxDrawdown : null,
+      minSharpe: Number.isFinite(minSharpe) && minSharpe > 0 ? minSharpe : null,
+    },
+  }
+}
+
 function mapExperiment(row: PaperExperimentRow): PaperSummaryExperiment {
   return {
     id: row.id,
@@ -310,6 +372,7 @@ function mapExperiment(row: PaperExperimentRow): PaperSummaryExperiment {
     resetOf: row.resetOf,
     protocol: parseJsonColumn(row.protocolJson, {}),
     baseline: parseJsonColumn(row.baselineJson, {}),
+    ...experimentPlan(row),
     createdAt: row.createdAt,
   }
 }
@@ -444,17 +507,22 @@ async function loadAccounts(experimentId: string, today: string): Promise<{
 
 async function loadNavSeries(accountId: string): Promise<PaperSummary['nav']['series']> {
   const db = await getDb()
+  // 覆盖整个 250 日计划的净值曲线，走势图与逐日表共用这一份数据。
   const r = await db.execute({
-    sql: `SELECT trade_date, total_equity_cents, daily_return_bp, drawdown_bp
-          FROM paper_nav WHERE account_id = ? ORDER BY trade_date DESC LIMIT 60`,
+    sql: `SELECT trade_date, total_equity_cents, daily_return_bp, drawdown_bp, benchmark_json
+          FROM paper_nav WHERE account_id = ? ORDER BY trade_date DESC LIMIT 260`,
     args: [accountId],
   })
-  return r.rows.map((row) => ({
-    tradeDate: str(row.trade_date),
-    totalEquityCents: num(row.total_equity_cents),
-    dailyReturnBp: nullableNum(row.daily_return_bp),
-    drawdownBp: nullableNum(row.drawdown_bp),
-  })).reverse()
+  return r.rows.map((row) => {
+    const benchmark = parseJsonColumn<Record<string, unknown>>(row.benchmark_json, {})
+    return {
+      tradeDate: str(row.trade_date),
+      totalEquityCents: num(row.total_equity_cents),
+      dailyReturnBp: nullableNum(row.daily_return_bp),
+      drawdownBp: nullableNum(row.drawdown_bp),
+      benchmarkCloseCents: nullableNum(benchmark.closeCents),
+    }
+  }).reverse()
 }
 
 async function loadCards(experimentId: string, today: string): Promise<PaperSummary['cards']> {
@@ -594,6 +662,70 @@ async function loadFills(accountId: string, today: string): Promise<PaperSummary
       totalFeesCents: num(row.total_fees_cents),
       tradeDate: str(row.trade_date),
       priceBasis: str(row.price_basis),
+    })),
+  }
+}
+
+/** 投资经理的决策留档：最近一次运行的市场判断 + 逐条决策，已执行的回填成交明细。 */
+async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
+  const db = await getDb()
+  const [runR, decisionsR] = await Promise.all([
+    db.execute({
+      sql: `SELECT bars_date, plan_trade_date, status, market_view, created_at
+            FROM paper_agent_runs WHERE experiment_id = ?
+            ORDER BY created_at DESC, id DESC LIMIT 1`,
+      args: [experimentId],
+    }),
+    db.execute({
+      sql: `SELECT id, decided_for_date, symbol_code, symbol_name, action, conviction,
+                   planned_qty, status, status_reason, thesis, order_id
+            FROM paper_agent_decisions WHERE experiment_id = ?
+            ORDER BY decided_for_date DESC, seq ASC, created_at DESC LIMIT 14`,
+      args: [experimentId],
+    }),
+  ])
+  const orderIds = decisionsR.rows
+    .map((row) => nullableStr(row.order_id))
+    .filter((value): value is string => Boolean(value))
+  const fillsByOrder = new Map<string, PaperSummaryAgentFill>()
+  if (orderIds.length) {
+    const fillR = await db.execute({
+      sql: `SELECT order_id, price_cents, qty, gross_cents, total_fees_cents
+            FROM paper_fills WHERE order_id IN (${orderIds.map(() => '?').join(',')})`,
+      args: orderIds,
+    })
+    for (const row of fillR.rows) {
+      fillsByOrder.set(str(row.order_id), {
+        priceCents: num(row.price_cents),
+        qty: num(row.qty),
+        grossCents: num(row.gross_cents),
+        totalFeesCents: num(row.total_fees_cents),
+      })
+    }
+  }
+  const run = runR.rows[0]
+  return {
+    latestRun: run
+      ? {
+          barsDate: str(run.bars_date),
+          planTradeDate: str(run.plan_trade_date),
+          status: str(run.status),
+          marketView: nullableStr(run.market_view),
+          createdAt: str(run.created_at),
+        }
+      : null,
+    decisions: decisionsR.rows.map((row) => ({
+      id: str(row.id),
+      decidedForDate: str(row.decided_for_date),
+      symbolCode: str(row.symbol_code),
+      symbolName: nullableStr(row.symbol_name),
+      action: str(row.action),
+      conviction: num(row.conviction),
+      plannedQty: nullableNum(row.planned_qty),
+      status: str(row.status),
+      statusReason: nullableStr(row.status_reason),
+      thesis: str(row.thesis),
+      fill: fillsByOrder.get(nullableStr(row.order_id) ?? '') ?? null,
     })),
   }
 }
@@ -827,6 +959,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
       experiment: null,
       accounts: [],
       nav: { latest: null, series: [] },
+      agent: { latestRun: null, decisions: [] },
       metrics: null,
       metricsError: null,
       gates: null,
@@ -850,8 +983,9 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
   }
 
   const { accounts, user } = await loadAccounts(experiment.id, today)
-  const [navSeries, cards, orders, fills, reconciliation, reviews, history] = await Promise.all([
+  const [navSeries, agent, cards, orders, fills, reconciliation, reviews, history] = await Promise.all([
     user ? loadNavSeries(user.id) : Promise.resolve([]),
+    loadAgent(experiment.id),
     loadCards(experiment.id, today),
     user ? loadOrders(user.id) : Promise.resolve({ recent: [], openCount: 0, counts: {} }),
     user ? loadFills(user.id, today) : Promise.resolve({ recent: [], todayCount: 0 }),
@@ -899,6 +1033,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
     experiment: mapExperiment(experiment),
     accounts,
     nav: { latest: user?.nav ?? null, series: navSeries },
+    agent,
     metrics,
     metricsError,
     gates,
