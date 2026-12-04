@@ -11,7 +11,7 @@ describe('今日面板 · 上证指数快照', () => {
     expect(screen.queryByText(/昨收/)).toBeNull()
   })
 
-  it('展示现价、涨跌、昨收、延迟与来源', () => {
+  it('展示现价、涨跌与昨收，延迟/来源收进口径提示', () => {
     const quote: RealtimeQuoteView = {
       code: '000001.SH',
       name: '上证指数',
@@ -27,9 +27,12 @@ describe('今日面板 · 上证指数快照', () => {
     expect(screen.getByText('+0.63%')).toBeTruthy()
     expect(screen.getByText('+21.55')).toBeTruthy()
     expect(screen.getByText('昨收 3400.00')).toBeTruthy()
-    expect(screen.getByText('延迟 12 秒')).toBeTruthy()
-    expect(screen.getByText('来源 东方财富')).toBeTruthy()
     expect(screen.getByText('盘中快照')).toBeTruthy()
+    expect(screen.queryByText('延迟 12 秒')).toBeNull()
+    const info = screen.getByRole('button', { name: /行情口径/ })
+    expect(info.getAttribute('aria-label')).toContain('延迟 12 秒')
+    expect(info.getAttribute('aria-label')).toContain('来源 东方财富')
+    expect(info.getAttribute('aria-label')).toContain('本地每 30 秒对齐')
   })
 
   it('旧快照标注为最近快照，不称盘中', () => {
@@ -46,6 +49,7 @@ describe('今日面板 · 上证指数快照', () => {
     render(<LiveIndexCard initialQuote={quote} />)
     expect(screen.getByText('最近快照')).toBeTruthy()
     // 停更快照不再把收盘后的时长写成“延迟”
-    expect(screen.getByText('行情距今 2 小时')).toBeTruthy()
+    const info = screen.getByRole('button', { name: /行情口径/ })
+    expect(info.getAttribute('aria-label')).toContain('行情距今 2 小时')
   })
 })
