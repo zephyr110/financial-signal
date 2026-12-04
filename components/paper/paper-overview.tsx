@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { ArrowRight, CircleDashed } from 'lucide-react'
+import { ArrowRight, CircleDashed, Info } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { dateShanghai, formatCny, formatPrice, formatShortDate, formatTime } from '@/lib/cockpit/format'
 import { riskBlocking } from '@/lib/paper/display'
 import type { PaperSummary } from '@/lib/paper/summary'
@@ -192,7 +193,27 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
             <span className="ck-stat-note">{targetDd ? `实验以来 · 门槛 ≤${(targetDd / 100).toFixed(0)}%` : '实验以来'}</span>
           </div>
           <div className="ck-stat">
-            <span className="ck-stat-label">夏普</span>
+            <span className="ck-stat-label">
+              <span className="inline-flex items-center gap-1">
+                夏普
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="夏普比率说明"
+                        className="inline-flex size-3.5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      >
+                        <Info className="size-3" aria-hidden="true" />
+                      </button>
+                    }
+                  />
+                  <TooltipContent side="top" className="max-w-64 text-[11px] leading-4">
+                    夏普比率 = 年化收益 ÷ 年化波动，无风险利率按 0，衡量每承担 1 单位波动换来多少收益；越高说明盈利过程越平滑。它也是实验阶段门的一项，样本不足 252 个交易日时波动很大，只宜参考。
+                  </TooltipContent>
+                </Tooltip>
+              </span>
+            </span>
             <span className="ck-stat-value">{sharpe == null ? '—' : sharpe.toFixed(2)}</span>
             <span className="ck-stat-note">
               {sharpe == null ? '满 252 个交易日才计算' : targetSharpe ? `门槛 ≥${targetSharpe}` : '无风险利率按 0'}
@@ -834,11 +855,13 @@ export function PaperOverview({
 
       <Scorecard summary={summary} experiment={experiment} />
 
+      {user && <PositionsSection account={user} />}
+
       <section className="ck-section" aria-labelledby="paper-nav-title">
         <SectionHeader
           id="paper-nav-title"
           title="净值走势"
-          detail="投资经理与上证指数同期涨跌，按交易日等距、同一百分比口径归一。"
+          detail="投资经理净值与上证指数（按初始资金折算）同期对比；悬停或聚焦图表查看逐日明细。"
         />
         <div className="ck-card ck-card-pad">
           <NavChart
@@ -850,8 +873,6 @@ export function PaperOverview({
       </section>
 
       <AgentSection agent={summary.agent} />
-
-      {user && <PositionsSection account={user} />}
 
       <BaselineSection summary={summary} />
 

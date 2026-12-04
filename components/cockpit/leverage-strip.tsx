@@ -51,9 +51,9 @@ export default function LeverageStrip({ view }: { view: LeverageView | null }) {
           <span className="ck-leverage-label">两融余额</span>
           <strong>{formatYiCompact(view.totalBalance)}</strong>
           <span className="ck-leverage-sub">
-            <Hint content="两融余额占 A 股流通市值；近 3 年分位越高，说明当前杠杆越偏高。">
+            <Hint content="两融余额占 A 股流通市值的比例，在近 3 年交易日中的分位；越高说明当前杠杆越偏高。样本不足 3 年时显示 —。">
               <span>
-                占流通市值 {pct(view.totalPctOfCirculating)}
+                两融占流通市值 {pct(view.totalPctOfCirculating)}
                 {' · '}
                 {view.percentile3y == null ? '近 3 年分位 —' : `近 3 年 ${view.percentile3y}% 分位`}
               </span>
@@ -62,14 +62,14 @@ export default function LeverageStrip({ view }: { view: LeverageView | null }) {
         </div>
 
         <div className="ck-leverage-metric">
-          <span className="ck-leverage-label">融资买入</span>
+          <span className="ck-leverage-label">融资买入额</span>
           <strong>{formatYiCompact(view.financingBuy)}</strong>
           <span className="ck-leverage-sub">
             <Hint content="融资买入额占两市成交额；同日成交额未入库时显示 —，不跨日借用。">
-              <span>占两市成交 {pct(view.financingBuyRatio, 1)}</span>
+              <span>占两市成交额 {pct(view.financingBuyRatio, 1)}</span>
             </Hint>
             {view.financingBuy20dAvg != null && (
-              <span> · 20 日均 {formatYi(view.financingBuy20dAvg)}</span>
+              <span> · 前 20 日均 {formatYi(view.financingBuy20dAvg)}</span>
             )}
           </span>
         </div>
@@ -78,7 +78,7 @@ export default function LeverageStrip({ view }: { view: LeverageView | null }) {
           <div className="ck-leverage-trend-head">
             <span className="ck-leverage-label">{view.series.length} 日走势</span>
             <span className="ck-leverage-change">
-              {view.change20d == null ? '—' : formatSignedPct(view.change20d)}
+              {view.change20d == null ? '20 日变化 —' : `20 日变化 ${formatSignedPct(view.change20d)}`}
             </span>
           </div>
           <span className="ck-leverage-spark">
@@ -90,7 +90,7 @@ export default function LeverageStrip({ view }: { view: LeverageView | null }) {
       <Disclosure
         className="ck-leverage-details"
         title="两融明细与口径"
-        hint="融资余额 · 融券余额 · 5 日变化"
+        hint="余额拆分 · 占比 · 5 日变化 · 较前 20 日均"
         headingLevel={3}
       >
         <dl className="ck-leverage-detail-grid">
@@ -99,7 +99,7 @@ export default function LeverageStrip({ view }: { view: LeverageView | null }) {
           <div><dt>融券占两融</dt><dd>{pct(view.securitiesSharePct)}</dd></div>
           <div><dt>融资余额占流通市值</dt><dd>{pct(view.financingPctOfCirculating)}</dd></div>
           <div><dt>两融余额 5 日变化</dt><dd>{view.change5d == null ? '—' : formatSignedPct(view.change5d)}</dd></div>
-          <div><dt>融资买入较 20 日均</dt><dd>{view.financingBuyVs20dAvg == null ? '—' : formatSignedPct(view.financingBuyVs20dAvg)}</dd></div>
+          <div><dt>融资买入较前 20 日均</dt><dd>{view.financingBuyVs20dAvg == null ? '—' : formatSignedPct(view.financingBuyVs20dAvg)}</dd></div>
         </dl>
         {view.financingBuyRatio == null && (
           <p className="ck-leverage-note">同日两市成交额尚未入库，融资买入占比暂不计算。</p>

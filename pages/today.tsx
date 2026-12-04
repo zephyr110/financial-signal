@@ -19,7 +19,8 @@ import { getRealtimeQuote } from '@/lib/desk/repo'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { EvidenceSpine } from '@/components/cockpit/evidence-spine'
-import { MarketSnapshot, IndexTrendTable } from '@/components/cockpit/market-pulse'
+import { MarketSnapshot } from '@/components/cockpit/market-pulse'
+import { IndexTrendChart } from '@/components/cockpit/index-trend-chart'
 import { DocumentList } from '@/components/cockpit/document-list'
 import { TodayTabs } from '@/components/TodayTabs'
 import { TodayAutoRefresh } from '@/components/cockpit/today-auto-refresh'
@@ -202,6 +203,18 @@ export default function TodayPage({
         {(briefState === 'pending-close' || briefState === 'pending-generate') && (
           <LiveIndexCard initialQuote={liveQuote} />
         )}
+        {indices.some((index) => index.sparkline.length > 1) && (
+          <section className="ck-section" aria-labelledby="index-trend-title">
+            <SectionHeader
+              id="index-trend-title"
+              title="指数走势"
+              detail="近 20 个交易日收盘，按区间首日归一显示涨跌幅；与上方收盘快照同源，悬停或聚焦查看逐日明细。"
+            />
+            <div className="ck-card ck-card-pad">
+              <IndexTrendChart indices={indices} />
+            </div>
+          </section>
+        )}
         <LeverageStrip view={leverage} />
         <article className="ck-card ck-hero-card" aria-labelledby="brief-claim">
           <div className="ck-hero-top">
@@ -259,17 +272,6 @@ export default function TodayPage({
             </div>
           </div>
         </article>
-
-        {indices.some((index) => index.sparkline.length > 1) && (
-          <section className="ck-section" aria-labelledby="index-trend-title">
-            <SectionHeader
-              id="index-trend-title"
-              title="指数走势"
-              detail="近 5 个交易日收盘，T-0 为最新；与上方收盘快照同源，可横向滚动。"
-            />
-            <IndexTrendTable indices={indices} />
-          </section>
-        )}
 
         <section className="ck-section" aria-labelledby="impact-title">
           <SectionHeader

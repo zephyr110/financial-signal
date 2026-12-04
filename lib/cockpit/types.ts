@@ -69,6 +69,8 @@ export interface MarketIndex {
   close: number
   changePct: number
   sparkline: number[]
+  /** 与 sparkline 一一对应的交易日，旧调用方可以不带。 */
+  dates?: string[]
   source: SourceRef
 }
 

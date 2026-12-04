@@ -206,7 +206,9 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
     const row = bars[bars.length - 1]
     // 行情回补滞后时，最后一根可能是前一交易日的；不能把它当成当日收盘写进简报。
     if (!row || str(row.trade_date) !== tradeDate) continue
-    const closes = bars.slice(-20).map((b) => num(b.close))
+    const recentBars = bars.slice(-20)
+    const closes = recentBars.map((b) => num(b.close))
+    const barDates = recentBars.map((b) => str(b.trade_date))
     if (closes.length === 0) continue
     const sourceId = str(row.source_id)
     const asOf = str(row.trade_date, overviewAsOf)
@@ -224,7 +226,7 @@ export async function buildFactPack(tradeDate: string): Promise<FactPack> {
         factId: `fact:index:${code}`, value: last, unit: '点', asOf,
         sourceId, sourceUrl: source.url, tier: source.tier,
       }
-      indices.push({ code, name, close: last, changePct: pct, sparkline: closes, source })
+      indices.push({ code, name, close: last, changePct: pct, sparkline: closes, dates: barDates, source })
     } else {
       facts[`fact:stock:${code}`] = {
         factId: `fact:stock:${code}`, value: last, unit: '元', asOf,

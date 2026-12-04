@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type {
   Breadth,
   DataQualityItem,
-  MarketIndex,
   SourceHealth,
   SourceRef,
   Turnover,
@@ -16,7 +15,7 @@ import {
   Sparkline,
 } from '@/components/cockpit/bits'
 import { briefQualityHint, sourceHealthHint } from '@/lib/cockpit/format'
-import { IndexTrendTable, MarketSnapshot } from '@/components/cockpit/market-pulse'
+import { MarketSnapshot } from '@/components/cockpit/market-pulse'
 
 const source: SourceRef = {
   id: 'test-source',
@@ -63,43 +62,6 @@ describe('cockpit bits', () => {
     expect(breakdown).not.toHaveAttribute('title')
     fireEvent.focus(breakdown as Element)
     expect(await screen.findByText('本次未取到涨跌停统计')).toBeInTheDocument()
-  })
-})
-
-describe('IndexTrendTable', () => {
-  it('平铺展示最近五个交易日收盘，不再折叠', () => {
-    const index: MarketIndex = {
-      code: '000001.SH',
-      name: '上证指数',
-      close: 3000,
-      changePct: 1.2,
-      sparkline: [2900, 2910, 2920, 2930, 3000],
-      source,
-    }
-    const { container } = render(<IndexTrendTable indices={[index]} />)
-    expect(container.querySelector('details')).toBeNull()
-    expect(screen.getByRole('table')).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'T-0' })).toBeInTheDocument()
-    expect(screen.getByText('2900.00')).toBeInTheDocument()
-    expect(screen.getByText('3000.00')).toBeInTheDocument()
-  })
-
-  it('不足五个交易日时补破折号，不伪造历史值', () => {
-    const index: MarketIndex = {
-      code: '399001.SZ',
-      name: '深证成指',
-      close: 10000,
-      changePct: -0.5,
-      sparkline: [9950, 10000],
-      source,
-    }
-    render(<IndexTrendTable indices={[index]} />)
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3)
-  })
-
-  it('没有任何走势数据时不渲染空表', () => {
-    const { container } = render(<IndexTrendTable indices={[]} />)
-    expect(container).toBeEmptyDOMElement()
   })
 })
 
