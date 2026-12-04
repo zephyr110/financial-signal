@@ -4,8 +4,8 @@ import fs from 'fs'
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 
 /**
- * 桌面端口径：盘中快照能覆盖持仓/自选/个股的最新价；
- * Web（live=false）与收盘后入库的日线保持收盘价，避免两端口径漂移。
+ * 盘中口径：live=true 时晚于日线的快照覆盖持仓/自选/个股的最新价；
+ * live=false（远端库/默认）与收盘后入库的日线保持收盘价，避免两套口径漂移。
  */
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-live-pricing-test-'))
@@ -134,7 +134,7 @@ afterAll(() => {
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-describe('桌面端盘中价覆盖', () => {
+describe('盘中价覆盖', () => {
   it('持仓：晚于日线的快照覆盖估值，来源换成快照源', async () => {
     const live = await repo.getPortfolio({ live: true })
     const quote = live.positions.find((item) => item.code === '600519.SH')
@@ -151,14 +151,14 @@ describe('桌面端盘中价覆盖', () => {
     expect(stale?.price).toBe(220)
   })
 
-  it('持仓：Web 口径忽略盘中快照', async () => {
+  it('持仓：live=false 时忽略盘中快照', async () => {
     const web = await repo.getPortfolio()
     expect(web.positions.find((item) => item.code === '600519.SH')?.price).toBe(1600)
     expect(web.positions.find((item) => item.code === '600519.SH')?.source?.id)
       .toBe('test_bar_source')
   })
 
-  it('自选：桌面端覆盖价格与涨跌，Web 保持收盘价', async () => {
+  it('自选：live=true 覆盖价格与涨跌，默认保持收盘价', async () => {
     const live = await repo.getWatchlist({ live: true })
     const quote = live.find((item) => item.code === '600519.SH')
     expect(quote?.price).toBe(1620)
@@ -201,7 +201,7 @@ describe('桌面端盘中价覆盖', () => {
     expect(detail?.changePct).toBe(2)
   })
 
-  it('个股：桌面端标记 priceSource，Web 不标记', async () => {
+  it('个股：live=true 标记 priceSource，默认不标记', async () => {
     const live = await repo.getStockDetail('600519.SH', { live: true })
     expect(live?.price).toBe(1620)
     expect(live?.changePct).toBe(1.25)

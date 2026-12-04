@@ -11,6 +11,7 @@ import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { WatchlistEditor } from '@/components/cockpit/watchlist-editor'
 import { WatchlistRow } from '@/components/cockpit/watchlist-row'
 import { WatchlistQuotesRefresh, watchlistQuoteSignature } from '@/components/cockpit/live-pricing-refresh'
+import { liveQuotesAvailable } from '@/lib/cockpit/live-mode'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { http } from '@/lib/http/client'
 
@@ -23,6 +24,8 @@ const SORT_OPTIONS: Array<{ value: WatchlistSort; label: string; ariaLabel: stri
 interface WatchlistProps {
   items: WatchlistItem[]
   sourceHealth: SourceHealth[]
+  /** 部署是否可能有盘中快照；没有时签名永远不会变，不启用轮询。 */
+  liveQuotes?: boolean
   loadError?: string
 }
 
@@ -40,8 +43,10 @@ function BackfillRefresh({ active }: { active: boolean }) {
     const timer = setInterval(() => {
       void (async () => {
         try {
-          const json = await http.get<{ data?: WatchlistItem[] }>('/api/cockpit/watchlist')
-          if (!(json.data || []).some(backfillPending)) await router.replace(router.asPath)
+          const json = await http.get<{ data?: WatchlistItem[] }>('/api/cockpit/watchlist', { timeoutMs: 10_000 })
+          if (!(json.data || []).some(backfillPending)) {
+            await router.replace(router.asPath, undefined, { scroll: false })
+          }
         } catch {
           // 网络抖动交给下一次轮询。
         }
@@ -74,11 +79,12 @@ function FocusWatchRow() {
 export const getServerSideProps: GetServerSideProps<WatchlistProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
+    const liveQuotes = await liveQuotesAvailable()
     const [items, sourceHealth] = await Promise.all([
-      getWatchlist({ live: true }),
+      getWatchlist({ live: liveQuotes }),
       getSourceHealth(),
     ])
-    return { props: serializable({ items, sourceHealth }) }
+    return { props: serializable({ items, sourceHealth, liveQuotes }) }
   } catch (err) {
     console.error('[watchlist]', err instanceof Error ? err.message : err)
     return {
@@ -91,7 +97,7 @@ export const getServerSideProps: GetServerSideProps<WatchlistProps> = async () =
   }
 }
 
-export default function WatchlistPage({ items, sourceHealth, loadError }: WatchlistProps) {
+export default function WatchlistPage({ items, sourceHealth, liveQuotes = false, loadError }: WatchlistProps) {
   const [sort, setSort] = useState<WatchlistSort>('default')
   const sortedItems = useMemo(() => sortWatchlistItems(items, sort), [items, sort])
   const sortIndex = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === sort))
@@ -112,7 +118,10 @@ export default function WatchlistPage({ items, sourceHealth, loadError }: Watchl
         sourceHealth={sourceHealth}
       >
         <BackfillRefresh active={backfillActive} />
-        <WatchlistQuotesRefresh signature={watchlistQuoteSignature(items)} />
+        {/* 补库期间已每 5 秒重取；两套轮询同时打同一接口是浪费 */}
+        {liveQuotes && !backfillActive && (
+          <WatchlistQuotesRefresh signature={watchlistQuoteSignature(items)} />
+        )}
         <FocusWatchRow />
         {loadError && <div className="ck-error-banner">{loadError}</div>}
 

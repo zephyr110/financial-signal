@@ -10,6 +10,7 @@ import { serializable } from '@/lib/cockpit/page-data'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { PortfolioEditor, PortfolioRemove } from '@/components/cockpit/portfolio-editor'
 import { PortfolioQuotesRefresh, portfolioQuoteSignature } from '@/components/cockpit/live-pricing-refresh'
+import { liveQuotesAvailable } from '@/lib/cockpit/live-mode'
 import { buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { RiskCard } from '@/components/ui/risk-card'
@@ -23,17 +24,20 @@ import {
 interface PortfolioProps {
   portfolio: PortfolioView | null
   sourceHealth: SourceHealth[]
+  /** 部署是否可能有盘中快照；没有时签名永远不会变，不启用轮询。 */
+  liveQuotes?: boolean
   loadError?: string
 }
 
 export const getServerSideProps: GetServerSideProps<PortfolioProps> = async () => {
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
+    const liveQuotes = await liveQuotesAvailable()
     const [portfolio, sourceHealth] = await Promise.all([
-      getPortfolio({ live: true }),
+      getPortfolio({ live: liveQuotes }),
       getSourceHealth(),
     ])
-    return { props: serializable({ portfolio, sourceHealth }) }
+    return { props: serializable({ portfolio, sourceHealth, liveQuotes }) }
   } catch (err) {
     console.error('[portfolio]', err instanceof Error ? err.message : err)
     return {
@@ -58,7 +62,7 @@ function priceTimeLabel(position: PositionView): string | null {
   return null
 }
 
-export default function PortfolioPage({ portfolio, sourceHealth, loadError }: PortfolioProps) {
+export default function PortfolioPage({ portfolio, sourceHealth, liveQuotes = false, loadError }: PortfolioProps) {
   const router = useRouter()
   const addCode = typeof router.query.add === 'string' ? router.query.add.trim() : ''
   const empty = !portfolio || portfolio.positions.length === 0
@@ -78,7 +82,7 @@ export default function PortfolioPage({ portfolio, sourceHealth, loadError }: Po
         sourceHealth={sourceHealth}
       >
         {loadError && <div className="ck-error-banner">{loadError}</div>}
-        <PortfolioQuotesRefresh signature={portfolioQuoteSignature(portfolio)} />
+        {liveQuotes && <PortfolioQuotesRefresh signature={portfolioQuoteSignature(portfolio)} />}
 
         <Disclosure
           title="录入或更新持仓"

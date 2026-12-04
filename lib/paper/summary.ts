@@ -963,7 +963,7 @@ function buildTodos(input: {
   return { action: 'hold', headline: '今天不用动：没有待确认的卡或在途委托', todos }
 }
 
-/** live 为真时持仓按最新实时快照估值（仅桌面端），否则一律用日线收盘价。 */
+/** live 为真时持仓按最新实时快照估值；调用方按部署是否有快照写入决定。 */
 export async function buildPaperSummary(input: { now?: string; live?: boolean } = {}): Promise<PaperSummary> {
   const now = input.now ?? new Date().toISOString()
   const clock = shanghaiClock(input.now ? new Date(input.now) : new Date())

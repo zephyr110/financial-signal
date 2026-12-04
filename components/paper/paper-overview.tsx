@@ -829,7 +829,7 @@ export function PaperOverview({
 }: {
   summary: PaperSummary
   onChanged: () => Promise<void> | void
-  /** 桌面端摘要已按盘中快照估值，持仓区据此切换口径文案。 */
+  /** 摘要按盘中快照估值时，持仓区据此切换权益分母与口径文案。 */
   livePricing?: boolean
 }) {
   const { experiment, accounts } = summary

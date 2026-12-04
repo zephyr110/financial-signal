@@ -11,6 +11,7 @@ import {
 } from '../../../lib/cockpit/api'
 import { normalizeCode } from '../../../lib/cockpit/codes'
 import { ensureCockpitDemoSeed } from '../../../lib/cockpit/demo'
+import { liveQuotesAvailable } from '../../../lib/cockpit/live-mode'
 import { getWatchlist } from '../../../lib/cockpit/repo'
 import { enqueueMarketBackfill } from '../../../lib/cockpit/tasks'
 
@@ -25,8 +26,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!ensureMethod(req, res, ['GET', 'POST', 'DELETE'])) return
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
-    // 盘中快照只在调度器写入后覆盖日线；没有调度器的部署自然回退收盘价。
-    const live = true
+    // 只有本地进程会写盘中快照；Vercel/远端库读不到新快照，省掉这次查询。
+    const live = await liveQuotesAvailable()
 
     if (req.method === 'GET') {
       return sendData(res, await getWatchlist({ live }), await buildMeta())

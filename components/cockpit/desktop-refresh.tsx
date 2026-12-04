@@ -34,7 +34,7 @@ declare global {
   }
 }
 
-function editableFocused(): boolean {
+export function editableFocused(): boolean {
   const active = document.activeElement
   if (!(active instanceof HTMLElement)) return false
   return active.isContentEditable
@@ -44,7 +44,7 @@ function editableFocused(): boolean {
 }
 
 /** 弹窗/抽屉打开时不打断输入；base-ui 关闭后会卸载内容，存在即代表打开。 */
-function modalOpen(): boolean {
+export function modalOpen(): boolean {
   return Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]'))
 }
 

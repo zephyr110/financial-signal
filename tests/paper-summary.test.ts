@@ -99,7 +99,7 @@ describe('持仓取价口径', () => {
   const yesterday = '2026-05-29'
   const at = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+08:00`).toISOString()
 
-  it('桌面端盘中快照晚于日线时覆盖，并把日期换成快照交易日', () => {
+  it('盘中快照晚于日线时覆盖，并把日期换成快照交易日', () => {
     const mark = summaryMod.resolvePaperMark({
       // 盘前入库的日线快照早于盘中报价，快照应胜出
       bar: { priceCents: 1000, tradeDate: today, fetchedAt: at(today, '08:00') },
@@ -121,7 +121,7 @@ describe('持仓取价口径', () => {
     expect(mark).toEqual({ priceCents: 1000, priceDate: today })
   })
 
-  it('Web 口径忽略快照，始终用日线收盘价', () => {
+  it('live=false 时忽略快照，始终用日线收盘价', () => {
     const mark = summaryMod.resolvePaperMark({
       bar: { priceCents: 1000, tradeDate: yesterday, fetchedAt: at(yesterday, '15:05') },
       quote: { priceCents: 1100, tradeTime: at(today, '09:35') },

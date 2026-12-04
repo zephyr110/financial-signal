@@ -338,7 +338,7 @@ describe('PaperOverview', () => {
     expect(screen.getByText(/市值按最近收盘价估值/)).toBeInTheDocument()
   })
 
-  it('桌面端盘中口径：仓位分母改用现金加实时市值，并说明估值来源', () => {
+  it('盘中口径：仓位分母改用现金加实时市值，并说明估值来源', () => {
     const data = summary()
     data.accounts = [
       account({

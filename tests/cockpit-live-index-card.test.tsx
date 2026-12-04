@@ -75,4 +75,19 @@ describe('今日面板 · 三大指数快照', () => {
     const info = screen.getByRole('button', { name: /行情口径/ })
     expect(info.getAttribute('aria-label')).toContain('行情距今 2 小时')
   })
+
+  it('只有部分指数新鲜时整体标为最近快照，不把旧格算作盘中', () => {
+    const now = new Date().toISOString()
+    const old = new Date(Date.now() - 2 * 60 * 60_000).toISOString()
+    render(
+      <LiveIndexCard
+        initialQuotes={[
+          quote({ code: '000001.SH', name: '上证指数', tradeTime: now, fetchedAt: now }),
+          quote({ code: '399001.SZ', name: '深证成指', tradeTime: old, fetchedAt: old }),
+        ]}
+      />,
+    )
+    expect(screen.getByText('最近快照')).toBeTruthy()
+    expect(screen.queryByText('盘中快照')).not.toBeInTheDocument()
+  })
 })

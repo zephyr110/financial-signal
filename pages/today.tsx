@@ -6,6 +6,7 @@ import { formatDateCn, formatShortDate, formatTime, todayShanghai } from '@/lib/
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isChinaMarketOpen } from '@/lib/china-calendar'
 import { LIVE_INDEX_CODES } from '@/lib/cockpit/live-indices'
+import { liveQuotesAvailable } from '@/lib/cockpit/live-mode'
 import {
   getLatestMarginDate,
   getLatestMarketDate,
@@ -59,17 +60,21 @@ export const getServerSideProps: GetServerSideProps<TodayProps> = async () => {
       getLatestMarginDate().catch(() => null),
     ])
     const today = todayShanghai()
-    // 当日简报以收盘快照为准；盘中快照只在简报尚未更新到当天时出现，避免同一指数出现两次。
-    const liveQuotes = payload?.tradeDate === today
-      ? []
-      : (await Promise.all(LIVE_INDEX_CODES.map((code) => getRealtimeQuote(code).catch(() => null))))
-          .filter((quote): quote is RealtimeQuoteView => quote != null)
     const marketOpen = payload && payload.tradeDate !== today
       ? await isChinaMarketOpen(today, { allowNetwork: false }).catch(() => null)
       : null
     const briefState = payload
       ? todayBriefState({ reportDate: payload.tradeDate, today, latestMarketDate, marketOpen })
       : 'current'
+    // 当日简报以收盘快照为准；盘中快照只在简报尚未更新到当天时出现，避免同一指数出现两次。
+    // 卡片只在无简报或等待收盘/生成时渲染，休市日不必白读三条快照。
+    const wantsLive = !payload || briefState === 'pending-close' || briefState === 'pending-generate'
+    const liveQuotes = wantsLive
+      && payload?.tradeDate !== today
+      && await liveQuotesAvailable()
+      ? (await Promise.all(LIVE_INDEX_CODES.map((code) => getRealtimeQuote(code).catch(() => null))))
+          .filter((quote): quote is RealtimeQuoteView => quote != null)
+      : []
     return { props: serializable({ payload, sourceHealth, briefState, liveQuotes, leverage, marginAsOf }) }
   } catch (err) {
     console.error('[today]', err instanceof Error ? err.message : err)

@@ -8,6 +8,7 @@ import type { SourceHealth } from '@/lib/cockpit/types'
 import { getSourceHealth } from '@/lib/cockpit/repo'
 import { serializable } from '@/lib/cockpit/page-data'
 import { buildPaperSummary, type PaperSummary } from '@/lib/paper/summary'
+import { liveQuotesAvailable } from '@/lib/cockpit/live-mode'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { PaperSetup } from '@/components/paper/paper-setup'
 import { PaperOverview } from '@/components/paper/paper-overview'
@@ -29,8 +30,9 @@ export const getServerSideProps: GetServerSideProps<PaperPageProps> = async () =
     // 来源状态只作页脚参考，失败不该挡住模拟盘本体。
   }
   try {
-    const summary = await buildPaperSummary({ live: true })
-    return { props: serializable({ summary, sourceHealth, livePricing: true }) }
+    const livePricing = await liveQuotesAvailable()
+    const summary = await buildPaperSummary({ live: livePricing })
+    return { props: serializable({ summary, sourceHealth, livePricing }) }
   } catch (err) {
     console.error('[paper]', err instanceof Error ? err.message : err)
     return {
@@ -46,7 +48,7 @@ export const getServerSideProps: GetServerSideProps<PaperPageProps> = async () =
 export default function PaperPage({ summary, sourceHealth, livePricing = false, loadError }: PaperPageProps) {
   const router = useRouter()
   const refresh = useCallback(async () => {
-    await router.replace(router.asPath)
+    await router.replace(router.asPath, undefined, { scroll: false })
   }, [router])
 
   return (

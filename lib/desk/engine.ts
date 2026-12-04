@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { getDb } from '../db'
 import { dateShanghai, formatTime } from '../cockpit/format'
+import { LIVE_INDEX_CODES } from '../cockpit/live-indices'
 import { researchCodes } from '../cockpit/universe'
 import type { IndustryDailyView, DeskEvidence, DeskRefreshResult, DeskSeverity } from './types'
 import { personalIndustrySet } from './personal'
@@ -10,7 +11,6 @@ import { getOverseasQuotes } from './repo'
 
 type Row = Record<string, unknown>
 
-const INDEX_CODES = ['000001.SH', '399001.SZ', '399006.SZ'] as const
 const RECENT_TRADE_DATES = 25
 // 预警只跟持仓相关与波动最大的行业，行业判断本身全量生成
 const MAX_ALERT_INDUSTRIES = 8
@@ -451,10 +451,10 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
     db.execute({ sql: 'SELECT * FROM market_overview WHERE trade_date = ?', args: [tradeDate] }),
     db.execute({
       sql: `SELECT code, trade_date, close FROM market_bars
-            WHERE adjust_type = 'raw' AND code IN (${INDEX_CODES.map(() => '?').join(',')})
+            WHERE adjust_type = 'raw' AND code IN (${LIVE_INDEX_CODES.map(() => '?').join(',')})
               AND trade_date <= ? AND trade_date >= date(?, '-30 days')
             ORDER BY code, trade_date DESC`,
-      args: [...INDEX_CODES, tradeDate, tradeDate],
+      args: [...LIVE_INDEX_CODES, tradeDate, tradeDate],
     }),
     getOverseasQuotes(),
   ])

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Info } from 'lucide-react'
 import type { RealtimeQuoteView } from '@/lib/desk/types'
 import { sourceDisplayName } from '@/lib/constants'
-import { dateShanghai, formatPrice, formatQuoteAge, formatShortDate, formatTime, todayShanghai } from '@/lib/cockpit/format'
+import { formatPrice, formatQuoteAge, formatTimeWithDate } from '@/lib/cockpit/format'
 import { LIVE_INDICES } from '@/lib/cockpit/live-indices'
+import { livePlan } from '@/lib/cockpit/market-hours'
 import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
 import { Hint } from '@/components/ui/hint'
 import { DeltaValue } from './bits'
@@ -13,13 +14,6 @@ const POLL_MS = 30_000
 
 function signedPoints(value: number): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}`
-}
-
-/** 快照时间：当天只给时分，跨日补日期，昨日盘中价不会被当成今日。 */
-function tradeLabel(tradeTime: string): string {
-  const date = dateShanghai(tradeTime)
-  if (!date) return '—'
-  return date === todayShanghai() ? formatTime(tradeTime) : `${formatShortDate(date)} ${formatTime(tradeTime)}`
 }
 
 /** 三大指数盘中快照：首屏用服务端数据，之后每 30 秒对齐一次。 */
@@ -49,6 +43,8 @@ export default function LiveIndexCard({ initialQuotes }: { initialQuotes: Realti
 
     const load = async () => {
       if (checking || document.visibilityState !== 'visible') return
+      // 盘前/午休/收盘后没有新快照写入，轮询只是空转
+      if (livePlan().quoteIntervalMs == null) return
       checking = true
       try {
         const res = await fetch('/api/cockpit/live-index', {
@@ -57,7 +53,8 @@ export default function LiveIndexCard({ initialQuotes }: { initialQuotes: Realti
         })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = await res.json() as { data?: RealtimeQuoteView[] | null }
-        if (!cancelled && Array.isArray(json.data) && json.data.length > 0) {
+        // 空数组也是有效结果（如清库后）；沿用旧数据会让“本次刷新失败”永久挂着
+        if (!cancelled && Array.isArray(json.data)) {
           setQuotes(json.data)
           setFailed(false)
         }
@@ -83,6 +80,8 @@ export default function LiveIndexCard({ initialQuotes }: { initialQuotes: Realti
   const byCode = new Map(quotes.map((quote) => [quote.code, quote]))
   const present = quotes.filter((quote) => Number.isFinite(quote.price))
   const fresh = now != null && present.some((quote) => quoteFetchedRecently(quote.fetchedAt, now))
+  // 徽标说“盘中快照”必须三格都新鲜；只有一格新时整体只能算最近快照
+  const allFresh = present.length > 0 && present.every((quote) => quoteFetchedRecently(quote.fetchedAt, now))
   const latest = present.reduce<RealtimeQuoteView | null>(
     (acc, quote) => (!acc || Date.parse(quote.tradeTime) > Date.parse(acc.tradeTime) ? quote : acc),
     null,
@@ -99,7 +98,7 @@ export default function LiveIndexCard({ initialQuotes }: { initialQuotes: Realti
         <span className={`ck-live-dot${fresh ? ' is-live' : ''}`} aria-hidden="true" />
         <h2 className="ck-live-index-title">指数快照</h2>
         <span className="ck-live-index-state">
-          {present.length === 0 ? '暂无快照' : fresh ? '盘中快照' : '最近快照'}
+          {present.length === 0 ? '暂无快照' : allFresh ? '盘中快照' : '最近快照'}
         </span>
         <Hint
           content={(
@@ -151,7 +150,7 @@ export default function LiveIndexCard({ initialQuotes }: { initialQuotes: Realti
                   )}
                 </span>
               </span>
-              <span className="ck-live-index-tile-time">行情 {tradeLabel(quote.tradeTime)}</span>
+              <span className="ck-live-index-tile-time">行情 {formatTimeWithDate(quote.tradeTime)}</span>
             </div>
           )
         })}
