@@ -682,17 +682,17 @@ export async function loadLatestClosePriceCents(
   return r.rows.length ? yuanToCents(r.rows[0].close) : null
 }
 
-/** 持仓估值用：一次取回每个代码在 onOrBefore 及之前最近的收盘价与日期。 */
+/** 持仓估值用：一次取回每个代码在 onOrBefore 及之前最近的收盘价、日期与抓取时间。 */
 export async function loadLatestClosePrices(
   symbolCodes: string[],
   onOrBefore: string,
-): Promise<Record<string, { priceCents: number; tradeDate: string }>> {
+): Promise<Record<string, { priceCents: number; tradeDate: string; fetchedAt: string }>> {
   const codes = [...new Set(symbolCodes.filter(Boolean))]
   if (!codes.length) return {}
   const db = await getDb()
   const r = await db.execute({
-    sql: `SELECT code, trade_date, close FROM (
-            SELECT code, trade_date, close,
+    sql: `SELECT code, trade_date, close, fetched_at FROM (
+            SELECT code, trade_date, close, fetched_at,
                    ROW_NUMBER() OVER (PARTITION BY code ORDER BY trade_date DESC) AS rn
             FROM market_bars
             WHERE code IN (${codes.map(() => '?').join(',')})
@@ -700,11 +700,39 @@ export async function loadLatestClosePrices(
           ) WHERE rn = 1`,
     args: [...codes, onOrBefore],
   })
-  const out: Record<string, { priceCents: number; tradeDate: string }> = {}
+  const out: Record<string, { priceCents: number; tradeDate: string; fetchedAt: string }> = {}
   for (const row of r.rows) {
     const priceCents = yuanToCents(row.close)
     if (priceCents == null) continue
-    out[str(row.code)] = { priceCents, tradeDate: str(row.trade_date) }
+    out[str(row.code)] = { priceCents, tradeDate: str(row.trade_date), fetchedAt: str(row.fetched_at) }
+  }
+  return out
+}
+
+/** 盘中估值用：每个代码最新一条非示例快照（分），由调用方判定是否比日线新。 */
+export async function loadLatestRealtimeQuotes(
+  symbolCodes: string[],
+): Promise<Record<string, { priceCents: number; tradeTime: string }>> {
+  const codes = [...new Set(symbolCodes.filter(Boolean))]
+  if (!codes.length) return {}
+  const db = await getDb()
+  const r = await db.execute({
+    // 相关子查询走 (code, trade_time) 主键，避免整表 GROUP BY
+    sql: `SELECT q.code, q.price, q.trade_time
+          FROM realtime_quotes q
+          WHERE q.code IN (${codes.map(() => '?').join(',')})
+            AND q.is_demo = 0
+            AND q.trade_time = (
+              SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+              WHERE q2.code = q.code AND q2.is_demo = 0
+            )`,
+    args: codes,
+  })
+  const out: Record<string, { priceCents: number; tradeTime: string }> = {}
+  for (const row of r.rows) {
+    const priceCents = yuanToCents(row.price)
+    if (priceCents == null) continue
+    out[str(row.code)] = { priceCents, tradeTime: str(row.trade_time) }
   }
   return out
 }

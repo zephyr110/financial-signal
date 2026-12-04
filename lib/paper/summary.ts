@@ -1,4 +1,6 @@
 import { getDb } from '../db'
+import { dateShanghai } from '../cockpit/format'
+import { liveQuoteWins } from '../cockpit/live-price'
 import { shanghaiClock } from '../cockpit/market-hours'
 import { loadPaperSymbolNames, parseJsonColumn } from './api'
 import { isPaperTradingDay } from './calendar'
@@ -15,6 +17,7 @@ import {
   getPaperRiskState,
   listPaperAccounts,
   loadLatestClosePrices,
+  loadLatestRealtimeQuotes,
   loadPaperLedger,
   type PaperExperimentRow,
 } from './repo'
@@ -396,7 +399,21 @@ async function recentExperiments(): Promise<PaperSummary['recentExperiments']> {
   }))
 }
 
-async function loadAccounts(experimentId: string, today: string): Promise<{
+/** 持仓取价：桌面端允许更新的盘中快照覆盖日线，判定与持仓/自选共用 liveQuoteWins。 */
+export function resolvePaperMark(input: {
+  bar: { priceCents: number; tradeDate: string; fetchedAt: string } | null
+  quote: { priceCents: number; tradeTime: string } | null
+  today: string
+  live: boolean
+}): { priceCents: number; priceDate: string } | null {
+  const { bar, quote, today, live } = input
+  if (live && quote && liveQuoteWins(bar ?? undefined, quote, today)) {
+    return { priceCents: quote.priceCents, priceDate: dateShanghai(quote.tradeTime) }
+  }
+  return bar ? { priceCents: bar.priceCents, priceDate: bar.tradeDate } : null
+}
+
+async function loadAccounts(experimentId: string, today: string, live: boolean): Promise<{
   accounts: PaperSummaryAccount[]
   user: PaperSummaryAccount | null
   shadow: PaperSummaryAccount | null
@@ -423,14 +440,22 @@ async function loadAccounts(experimentId: string, today: string): Promise<{
   }))
 
   const symbols = loaded.flatMap((item) => item.ledgerPositions.map((position) => position.symbolCode))
-  const [names, marks] = await Promise.all([
+  const [names, marks, quotes] = await Promise.all([
     loadPaperSymbolNames(symbols),
     loadLatestClosePrices(symbols, today),
+    live
+      ? loadLatestRealtimeQuotes(symbols)
+      : Promise.resolve({} as Record<string, { priceCents: number; tradeTime: string }>),
   ])
 
   const accounts: PaperSummaryAccount[] = loaded.map(({ account, ledger, risk, navRow, ledgerPositions }) => {
     const positions: PaperSummaryPosition[] = ledgerPositions.map((position) => {
-      const mark = marks[position.symbolCode] ?? null
+      const mark = resolvePaperMark({
+        bar: marks[position.symbolCode] ?? null,
+        quote: quotes[position.symbolCode] ?? null,
+        today,
+        live,
+      })
       const marketValueCents = mark ? mark.priceCents * position.totalQty : null
       const unrealizedCents = marketValueCents == null ? null : marketValueCents - position.remainingCostCents
       return {
@@ -442,9 +467,9 @@ async function loadAccounts(experimentId: string, today: string): Promise<{
         avgCostCents: position.avgCostCents,
         remainingCostCents: position.remainingCostCents,
         priceCents: mark?.priceCents ?? null,
-        priceDate: mark?.tradeDate ?? null,
+        priceDate: mark?.priceDate ?? null,
         // 用早于今天的收盘估值说明停牌或行情未入库，市值仍按该价计入
-        stalePrice: Boolean(mark && mark.tradeDate !== today),
+        stalePrice: Boolean(mark && mark.priceDate !== today),
         marketValueCents,
         unrealizedCents,
         unrealizedPct: unrealizedCents != null && position.remainingCostCents > 0
@@ -455,9 +480,12 @@ async function loadAccounts(experimentId: string, today: string): Promise<{
     })
     positions.sort((a, b) => (b.marketValueCents ?? 0) - (a.marketValueCents ?? 0))
     const marketValueTotal = positions.reduce((sum, position) => sum + (position.marketValueCents ?? 0), 0)
-    const equityCents = navRow
-      ? num(navRow.total_equity_cents)
-      : ledger.cashTotalCents + marketValueTotal
+    // 盘中快照改变持仓市值，历史 nav 行的权益不再成立；收盘口径仍以 nav 为准
+    const equityCents = live
+      ? account.cashCents + ledger.frozenCashCents + marketValueTotal
+      : navRow
+        ? num(navRow.total_equity_cents)
+        : ledger.cashTotalCents + marketValueTotal
     for (const position of positions) {
       position.weightPct = equityCents > 0 && position.marketValueCents != null
         ? round2((position.marketValueCents / equityCents) * 100)
@@ -932,7 +960,8 @@ function buildTodos(input: {
   return { action: 'hold', headline: '今天不用动：没有待确认的卡或在途委托', todos }
 }
 
-export async function buildPaperSummary(input: { now?: string } = {}): Promise<PaperSummary> {
+/** live 为真时持仓按最新实时快照估值（仅桌面端），否则一律用日线收盘价。 */
+export async function buildPaperSummary(input: { now?: string; live?: boolean } = {}): Promise<PaperSummary> {
   const now = input.now ?? new Date().toISOString()
   const clock = shanghaiClock(input.now ? new Date(input.now) : new Date())
   const today = clock.date
@@ -982,7 +1011,7 @@ export async function buildPaperSummary(input: { now?: string } = {}): Promise<P
     metricsError = err instanceof Error ? err.message : '指标计算失败'
   }
 
-  const { accounts, user } = await loadAccounts(experiment.id, today)
+  const { accounts, user } = await loadAccounts(experiment.id, today, input.live === true)
   const [navSeries, agent, cards, orders, fills, reconciliation, reviews, history] = await Promise.all([
     user ? loadNavSeries(user.id) : Promise.resolve([]),
     loadAgent(experiment.id),

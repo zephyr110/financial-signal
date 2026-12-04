@@ -93,3 +93,66 @@ describe('模拟盘总览', () => {
     expect(paused.accounts.map((a) => a.status)).toEqual(['paused', 'paused'])
   })
 })
+
+describe('持仓取价口径', () => {
+  const today = '2026-06-01'
+  const yesterday = '2026-05-29'
+  const at = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+08:00`).toISOString()
+
+  it('桌面端盘中快照晚于日线时覆盖，并把日期换成快照交易日', () => {
+    const mark = summaryMod.resolvePaperMark({
+      // 盘前入库的日线快照早于盘中报价，快照应胜出
+      bar: { priceCents: 1000, tradeDate: today, fetchedAt: at(today, '08:00') },
+      quote: { priceCents: 1100, tradeTime: at(today, '09:35') },
+      today,
+      live: true,
+    })
+    expect(mark).toEqual({ priceCents: 1100, priceDate: today })
+  })
+
+  it('收盘后入库的官方价不被同日更早的快照顶掉', () => {
+    const mark = summaryMod.resolvePaperMark({
+      bar: { priceCents: 1000, tradeDate: today, fetchedAt: at(today, '15:05') },
+      quote: { priceCents: 1100, tradeTime: at(today, '14:59') },
+      today,
+      live: true,
+    })
+    expect(mark).toEqual({ priceCents: 1000, priceDate: today })
+  })
+
+  it('Web 口径忽略快照，始终用日线收盘价', () => {
+    const mark = summaryMod.resolvePaperMark({
+      bar: { priceCents: 1000, tradeDate: yesterday, fetchedAt: at(yesterday, '15:05') },
+      quote: { priceCents: 1100, tradeTime: at(today, '09:35') },
+      today,
+      live: false,
+    })
+    expect(mark).toEqual({ priceCents: 1000, priceDate: yesterday })
+  })
+
+  it('没有日线时只接受当天快照，隔日快照不当作最新价', () => {
+    expect(summaryMod.resolvePaperMark({
+      bar: null,
+      quote: { priceCents: 1100, tradeTime: at(today, '10:30') },
+      today,
+      live: true,
+    })).toEqual({ priceCents: 1100, priceDate: today })
+
+    expect(summaryMod.resolvePaperMark({
+      bar: null,
+      quote: { priceCents: 1100, tradeTime: at(yesterday, '15:00') },
+      today,
+      live: true,
+    })).toBeNull()
+  })
+
+  it('更早交易日的快照不覆盖今天的日线', () => {
+    const mark = summaryMod.resolvePaperMark({
+      bar: { priceCents: 1000, tradeDate: today, fetchedAt: at(today, '11:30') },
+      quote: { priceCents: 1100, tradeTime: at(yesterday, '15:00') },
+      today,
+      live: true,
+    })
+    expect(mark).toEqual({ priceCents: 1000, priceDate: today })
+  })
+})

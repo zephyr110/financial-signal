@@ -334,6 +334,26 @@ describe('PaperOverview', () => {
     expect(screen.getByText('¥82.20')).toBeInTheDocument()
     expect(screen.getByText('¥528.00')).toBeInTheDocument()
     expect(screen.getByText('18.1%')).toBeInTheDocument()
+    expect(screen.getByText(/市值按最近收盘价估值/)).toBeInTheDocument()
+  })
+
+  it('桌面端盘中口径：仓位分母改用现金加实时市值，并说明估值来源', () => {
+    const data = summary()
+    data.accounts = [
+      account({
+        nav: {
+          ...account().nav!,
+          // 收盘 nav 与实时权益不同，用来确认分母换成了实时权益（否则得 17.7%）
+          totalEquityCents: 51_000_000,
+        },
+      }),
+      data.accounts[1],
+    ]
+    render(<PaperOverview summary={data} onChanged={vi.fn()} livePricing />)
+
+    expect(screen.getByText(/现金 ¥410,106\.63 · 持仓市值 ¥90,420\.00 · 仓位 18\.1%/)).toBeInTheDocument()
+    expect(screen.getByText(/市值按最新价估值（盘中优先实时快照）/)).toBeInTheDocument()
+    expect(screen.queryByText(/市值按最近收盘价估值/)).not.toBeInTheDocument()
   })
 
   it('对照区说明规则基线的空仓原因', () => {
