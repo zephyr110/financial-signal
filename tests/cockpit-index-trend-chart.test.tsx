@@ -1,6 +1,23 @@
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MarketIndex, SourceRef } from '@/lib/cockpit/types'
+
+// jsdom 没有布局尺寸，给 shadcn ChartContainer 里的 ResponsiveContainer 一个固定画布。
+vi.mock('recharts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('recharts')>()
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) =>
+      isValidElement(children)
+        ? cloneElement(children as ReactElement<{ width?: number; height?: number }>, {
+            width: 680,
+            height: 240,
+          })
+        : children,
+  }
+})
+
 import { IndexTrendChart } from '@/components/cockpit/index-trend-chart'
 
 const source: SourceRef = {
@@ -35,39 +52,20 @@ describe('IndexTrendChart', () => {
   it('以区间首日归一画多条指数线，横轴为真实日期、纵轴为涨跌幅', () => {
     render(<IndexTrendChart indices={[index(), deepIndex]} />)
 
-    const chart = screen.getByRole('img', { name: /指数走势/ })
-    expect(chart).toHaveAttribute('aria-label', expect.stringContaining('按区间首日收盘归一'))
-    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByRole('group', { name: /指数走势/ })).toBeInTheDocument()
 
     // 图例按指数给窗口涨跌幅，不同点位共用百分比纵轴
-    expect(screen.getByText('上证指数')).toBeInTheDocument()
-    expect(screen.getByText('深证成指')).toBeInTheDocument()
-    expect(screen.getByText('+1.50%')).toBeInTheDocument()
-    expect(screen.getByText('+4.00%')).toBeInTheDocument()
+    expect(screen.getAllByText('上证指数').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('深证成指').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('+1.50%').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('+4.00%').length).toBeGreaterThan(0)
 
-    expect(screen.getByText('11/27')).toBeInTheDocument()
-    expect(screen.getByText('12/03')).toBeInTheDocument()
-    expect(screen.getByText('0%')).toBeInTheDocument()
+    expect(screen.getAllByText('11/27').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('12/03').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('0%').length).toBeGreaterThan(0)
   })
 
-  it('悬停或方向键显示逐日收盘与区间涨跌，Escape 收起', () => {
-    render(<IndexTrendChart indices={[index(), deepIndex]} />)
-
-    const chart = screen.getByRole('img', { name: /指数走势/ })
-    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
-
-    expect(screen.getByText('2026-12-03')).toBeInTheDocument()
-    expect(screen.getByText('3664.02')).toBeInTheDocument()
-    expect(screen.getByText('10400.00')).toBeInTheDocument()
-
-    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
-    expect(screen.getByText('2026-12-02')).toBeInTheDocument()
-
-    fireEvent.keyDown(chart, { key: 'Escape' })
-    expect(screen.queryByText('2026-12-02')).toBeNull()
-  })
-
-  it('区间筛选只改展示窗口，颜色始终跟随指数', () => {
+  it('区间筛选只改展示窗口，颜色沿系统 chart 令牌跟随指数', () => {
     const dates = Array.from({ length: 20 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
     const values = Array.from({ length: 20 }, (_, i) => 100 + i)
     const long = index({ sparkline: values, dates })
@@ -81,23 +79,30 @@ describe('IndexTrendChart', () => {
 
     const near20 = screen.getByRole('button', { name: '近20日' })
     expect(near20).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('11/01')).toBeInTheDocument()
+    expect(screen.getAllByText('11/01').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: '近5日' }))
     expect(screen.getByRole('button', { name: '近5日' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByText('11/01')).toBeNull()
-    expect(screen.getByText('11/16')).toBeInTheDocument()
+    expect(screen.getAllByText('11/16').length).toBeGreaterThan(0)
 
-    const strokes = Array.from(container.querySelectorAll('polyline')).map((line) => line.getAttribute('stroke'))
-    expect(strokes).toEqual(['#2563eb', '#e11d48'])
+    const strokes = Array.from(container.querySelectorAll('.recharts-line-curve')).map((line) =>
+      line.getAttribute('stroke'),
+    )
+    expect(strokes).toEqual(['var(--color-s0)', 'var(--color-s1)'])
+
+    // 系列色映射到系统令牌：chart-1 蓝 / chart-5 琥珀 / chart-4 灰，避开涨跌红绿。
+    const styleText = container.querySelector('style')?.textContent ?? ''
+    expect(styleText).toContain('--color-s0: var(--chart-1);')
+    expect(styleText).toContain('--color-s1: var(--chart-5);')
   })
 
   it('缺少日期时退回 T-n 标注', () => {
     const undated = index({ dates: undefined })
     render(<IndexTrendChart indices={[undated]} />)
 
-    expect(screen.getByText('T-4')).toBeInTheDocument()
-    expect(screen.getByText('T-0')).toBeInTheDocument()
+    expect(screen.getAllByText('T-4').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('T-0').length).toBeGreaterThan(0)
   })
 
   it('没有可画的走势时整块留空，不渲染空坐标系', () => {

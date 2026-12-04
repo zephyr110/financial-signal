@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { PaperMetricsReport } from '@/lib/paper/metrics'
 import type {
@@ -7,6 +8,22 @@ import type {
   PaperSummaryAgentDecision,
   PaperSummaryFill,
 } from '@/lib/paper/summary'
+
+// jsdom 没有布局尺寸，给 ChartContainer 里的 ResponsiveContainer 一个固定画布。
+vi.mock('recharts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('recharts')>()
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) =>
+      isValidElement(children)
+        ? cloneElement(children as ReactElement<{ width?: number; height?: number }>, {
+            width: 680,
+            height: 240,
+          })
+        : children,
+  }
+})
+
 import { PaperOverview } from '@/components/paper/paper-overview'
 
 function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAccount {
@@ -261,17 +278,17 @@ describe('PaperOverview', () => {
     expect(screen.queryByRole('button', { name: /确认/ })).not.toBeInTheDocument()
   })
 
-  it('净值走势带坐标轴刻度与区间筛选，逐日明细改为悬浮卡', () => {
+  it('净值走势带坐标轴刻度、区间筛选与表格视图', () => {
     render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
-    const chart = screen.getByRole('img', { name: /净值走势/ })
-    expect(chart).toBeInTheDocument()
-    expect(screen.getByText('投资经理净值')).toBeInTheDocument()
-    expect(screen.getByText('上证指数折算')).toBeInTheDocument()
-    expect(screen.getByText('11/23')).toBeInTheDocument()
-    expect(screen.getByText('12/03')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: /净值走势/ })).toBeInTheDocument()
+    expect(screen.getAllByText('投资经理净值').length).toBeGreaterThanOrEqual(1)
+    // 基准标签跟随 metrics 的基准代码（000001.SH → 上证指数）
+    expect(screen.getAllByText('上证指数折算').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('11/23').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('12/03').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/^¥\d+\.\d{2}万$/).length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('初始资金')).toBeInTheDocument()
+    expect(screen.getAllByText('初始资金').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByRole('button', { name: /逐日净值/ })).not.toBeInTheDocument()
 
     const all = screen.getByRole('button', { name: '全部' })
@@ -280,12 +297,11 @@ describe('PaperOverview', () => {
     fireEvent.click(near)
     expect(near).toHaveAttribute('aria-pressed', 'true')
 
-    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
-    expect(screen.getByText('2026-12-03')).toBeInTheDocument()
-    expect(screen.getByText('当日收益')).toBeInTheDocument()
-    expect(screen.getByText('3,664.02')).toBeInTheDocument()
-    expect(screen.getByText('基准累计')).toBeInTheDocument()
-    expect(screen.getByText('超额')).toBeInTheDocument()
+    // 逐日明细保留在读屏可读的表格里，悬浮卡只是视觉补充
+    const table = screen.getByRole('table', { name: '净值走势逐日明细' })
+    expect(within(table).getByText('2026-12-03')).toBeInTheDocument()
+    expect(within(table).getByText('¥500,526.63')).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '上证指数折算' })).toBeInTheDocument()
   })
 
   it('当前持仓位于净值走势上方', () => {
