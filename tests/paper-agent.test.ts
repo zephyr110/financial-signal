@@ -239,6 +239,38 @@ describe('normalizeAgentPlan', () => {
     expect(notHeld).toMatchObject({ status: 'skipped', statusReason: 'NOT_HELD' })
   })
 
+  it('场内基金按 100 份整手买卖，不会被当成未知板别拦截', () => {
+    const fund = symbol({
+      symbolCode: '510300.SH',
+      name: '沪深300ETF',
+      industryName: '基金·宽基指数',
+      board: 'fund_sh',
+      lastCloseCents: 400,
+      ma20Cents: 390,
+      ma60Cents: 380,
+      atr20Cents: 8,
+      assetKind: 'fund',
+    })
+    const buy = normalizeAgentPlan(plan([
+      rawDecision({ symbol: '510300.SH', plannedPriceCents: 400, stopPriceCents: 380 }),
+    ]), { symbols: [fund], policy, navCents: NAV }).decisions[0]
+    expect(buy).toMatchObject({ status: 'planned', symbolCode: '510300.SH' })
+    expect(buy.plannedQty).toBeGreaterThan(0)
+    expect((buy.plannedQty ?? 0) % 100).toBe(0)
+
+    const heldFund = symbol({
+      ...fund,
+      isHeld: true,
+      heldQty: 1_050,
+      availableQty: 1_050,
+      avgCostCents: 400,
+    })
+    const reduce = normalizeAgentPlan(plan([
+      rawDecision({ symbol: '510300.SH', action: 'reduce', reducePct: 25, plannedPriceCents: null, stopPriceCents: null }),
+    ]), { symbols: [heldFund], policy, navCents: NAV }).decisions[0]
+    expect(reduce).toMatchObject({ status: 'planned', plannedQty: 200 })
+  })
+
   it('每天最多新开 1 仓，其余保留为 skipped', () => {
     const result = normalizeAgentPlan(plan([
       rawDecision({ symbol: '600000.SH', conviction: 80 }),

@@ -1,5 +1,6 @@
 import { getDb } from '../../db'
 import { getSetting, SETTING_KEYS } from '../../settings'
+import { fundUniverseCodes, isFundCode } from '../fund-codes'
 import { todayShanghai } from '../format'
 import { fetchWithTimeout, type FetchLike } from './http'
 import {
@@ -267,6 +268,7 @@ function chooseTradeDate(openDates: string[], explicit?: string): string {
   return eligible[eligible.length - 1]
 }
 
+/** 基金候选即使尚未入池也要采：17:35 决策时才可能被选进模拟盘。 */
 async function resolveUniverse(): Promise<string[]> {
   const db = await getDb()
   const res = await db.execute({
@@ -292,7 +294,8 @@ async function resolveUniverse(): Promise<string[]> {
           ) ORDER BY code`,
     args: [],
   })
-  return res.rows.map((row) => str(row.code)).filter(Boolean)
+  const codes = [...new Set([...res.rows.map((row) => str(row.code)).filter(Boolean), ...fundUniverseCodes()])]
+  return codes.sort()
 }
 
 async function previousOpenDate(tradeDate: string): Promise<string | null> {
@@ -427,6 +430,50 @@ async function upsertSymbols(rows: Row[], fetchedAt: string): Promise<void> {
   }
 }
 
+function optionalDate(value: unknown): string | null {
+  const d = dashed(str(value))
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null
+}
+
+async function upsertFundBasics(rows: Row[], fetchedAt: string): Promise<void> {
+  const valid = rows.filter((row) => str(row.ts_code))
+  if (valid.length === 0) return
+  const db = await getDb()
+  const tx = await db.transaction('write')
+  try {
+    for (let offset = 0; offset < valid.length; offset += 150) {
+      const chunk = valid.slice(offset, offset + 150)
+      const values = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+      const args: unknown[] = []
+      for (const row of chunk) {
+        const code = str(row.ts_code)
+        args.push(
+          code, str(row.name) || code, str(row.fund_type) || null, str(row.invest_type) || null,
+          str(row.market) || null, str(row.benchmark) || null,
+          optionalDate(row.list_date), optionalDate(row.delist_date), SOURCE_ID, fetchedAt,
+        )
+      }
+      await tx.execute({
+        sql: `INSERT INTO fund_basics
+              (code, name, fund_type, invest_type, market, benchmark, list_date, delist_date,
+               source_id, updated_at)
+              VALUES ${values}
+              ON CONFLICT(code) DO UPDATE SET
+                name = excluded.name, fund_type = excluded.fund_type,
+                invest_type = excluded.invest_type, market = excluded.market,
+                benchmark = excluded.benchmark, list_date = excluded.list_date,
+                delist_date = excluded.delist_date, source_id = excluded.source_id,
+                updated_at = excluded.updated_at`,
+        args,
+      })
+    }
+    await tx.commit()
+  } catch (err) {
+    try { await tx.rollback() } catch { /* tx already closed */ }
+    throw err
+  }
+}
+
 async function expectedHistoryDates(tradeDate: string): Promise<string[]> {
   const db = await getDb()
   const res = await db.execute({
@@ -500,6 +547,21 @@ export async function ingestTushare(options: {
       await upsertSymbols(basics, fetchedAt)
     } catch (err) {
       warnings.push(`证券列表不可用：${messageOf(err).slice(0, 160)}`)
+    }
+
+    // 场内基金基础信息（名称/类型/业绩基准）供模拟盘元数据使用；
+    // 权限不足或限频时只丢基金，不影响股票与大盘数据。
+    try {
+      const funds = await tushareFetch(
+        'fund_basic',
+        { market: 'E', status: 'L' },
+        'ts_code,name,fund_type,invest_type,benchmark,list_date,delist_date,market',
+        token,
+        fetchImpl,
+      )
+      await upsertFundBasics(funds, fetchedAt)
+    } catch (err) {
+      warnings.push(`基金列表不可用：${messageOf(err).slice(0, 160)}`)
     }
 
     const indexBars: BarInput[] = []
@@ -590,10 +652,14 @@ export async function ingestTushare(options: {
     }
 
     const universe = await resolveUniverse()
-    const historyCodes = universe.slice(0, MAX_HISTORY_CODES)
-    if (universe.length > MAX_HISTORY_CODES) {
-      warnings.push(`研究标的 ${universe.length} 个，历史日线仅回补前 ${MAX_HISTORY_CODES} 个；当日 bar 全部写入`)
+    // 基金不在全市场 daily 里，历史窗口单独补；股票仍受逐只回补上限约束。
+    const fundCodes = universe.filter(isFundCode)
+    const stockCodes = universe.filter((code) => !isFundCode(code))
+    const historyCodes = stockCodes.slice(0, MAX_HISTORY_CODES)
+    if (stockCodes.length > MAX_HISTORY_CODES) {
+      warnings.push(`股票标的 ${stockCodes.length} 个，历史日线仅回补前 ${MAX_HISTORY_CODES} 个；当日 bar 全部写入`)
     }
+    historyCodes.push(...fundCodes)
     const expectedDates = await expectedHistoryDates(tradeDate)
     const completeHistory = await codesWithFullHistory(historyCodes, expectedDates)
     const universeBars: BarInput[] = []
@@ -601,10 +667,13 @@ export async function ingestTushare(options: {
     let historyFailures = 0
     let historyError = ''
     for (const code of historyCodes) {
-      if (!dailyByCode.has(code) || completeHistory.has(code)) continue
+      const fund = isFundCode(code)
+      if (completeHistory.has(code)) continue
+      // 股票当日 bar 已随全市场 daily 带回；基金必须走 fund_daily。
+      if (!fund && !dailyByCode.has(code)) continue
       try {
         const rows = await tushareFetch(
-          'daily',
+          fund ? 'fund_daily' : 'daily',
           { ts_code: code, start_date: compact(addDays(tradeDate, -HISTORY_DAYS)), end_date: compact(tradeDate) },
           'ts_code,trade_date,open,high,low,close,vol,amount',
           token,
@@ -622,6 +691,7 @@ export async function ingestTushare(options: {
     }
     // 当日 bar 不受历史回补上限影响，避免第 61 个标的当天缺行情。
     for (const code of universe) {
+      if (isFundCode(code)) continue
       const row = dailyByCode.get(code)
       if (!row) {
         missing.push(code)

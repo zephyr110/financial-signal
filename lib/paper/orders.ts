@@ -542,7 +542,9 @@ async function assertConfirmRisk(input: ConfirmPaperOrderInput, experimentId: st
     throw new PaperRepoError('MISSING_PRICE', `缺少 ${input.symbolCode} 最近收盘价，无法核对仓位与现金`)
   }
   const grossCents = input.qty * priceCents
-  const fees = priceCents > 0 ? calcFees(input.side, input.qty, priceCents, priceCents, policy.fees) : null
+  const fees = priceCents > 0
+    ? calcFees(input.side, input.qty, priceCents, priceCents, policy.fees, symbolContext.meta?.board)
+    : null
 
   if (input.side === 'buy' && fees) {
     const reservedCash = (input.reservations ?? [])

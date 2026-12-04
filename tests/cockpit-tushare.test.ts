@@ -67,6 +67,14 @@ function makeFetch({
           ['ts_code', 'symbol', 'name', 'industry', 'market', 'exchange', 'list_date'],
           [['600519.SH', '600519', '贵州茅台', '白酒', '主板', 'SSE', '20010827']],
         )
+      case 'fund_basic':
+        return table(
+          ['ts_code', 'name', 'fund_type', 'invest_type', 'benchmark', 'list_date', 'delist_date', 'market'],
+          [['510300.SH', '沪深300ETF', '股票型', '宽基指数', '沪深300指数', '20120528', '', 'E']],
+        )
+      case 'fund_daily':
+        // 基金历史暂缺：返回空表，验证按只回补时不会把空响应当失败。
+        return table(['ts_code', 'trade_date', 'open', 'high', 'low', 'close', 'vol', 'amount'], [])
       case 'index_daily': {
         if (indexFails) {
           return response({ code: 40203, msg: '抱歉，您访问接口(index_daily)频率超限(1次/分钟)' })
@@ -162,7 +170,8 @@ describe('Tushare 收盘入库', () => {
     expect(result.limitUpDownAvailable).toBe(true)
     expect(result.turnover).toEqual({ value: 100, changePct: 25 })
     expect(result.indices).toBe(3)
-    expect(result.universe).toBe(1)
+    // 自选股 1 只 + 默认基金池 12 只（基金不占股票历史回补名额）。
+    expect(result.universe).toBe(13)
     // 3 个指数 × 2 根 + 自选股 2 根
     expect(result.bars).toBe(8)
     expect(result.warnings).toEqual([])
@@ -178,6 +187,19 @@ describe('Tushare 收盘入库', () => {
     expect(Number(bar.rows[0]?.amount)).toBe(1_000_000_000) // 千元 → 元
     expect(bar.rows[0]?.source_id).toBe('tushare')
     expect(Number(bar.rows[0]?.is_demo)).toBe(0)
+
+    // 场内基金基础信息单独落 fund_basics，日期统一成 YYYY-MM-DD。
+    const fund = await db.execute({
+      sql: "SELECT name, fund_type, invest_type, benchmark, list_date FROM fund_basics WHERE code = '510300.SH'",
+      args: [],
+    })
+    expect(fund.rows[0]).toMatchObject({
+      name: '沪深300ETF',
+      fund_type: '股票型',
+      invest_type: '宽基指数',
+      benchmark: '沪深300指数',
+      list_date: '2012-05-28',
+    })
 
     const overview = await db.execute({
       sql: 'SELECT breadth_json, turnover_json FROM market_overview WHERE trade_date = ?',

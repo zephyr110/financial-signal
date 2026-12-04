@@ -119,7 +119,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!reservePriceCents || reservePriceCents <= 0) {
         throw new PaperRepoError('MISSING_PRICE', `缺少 ${symbolCode} 最近收盘价，无法计算冻结资金`)
       }
-      const fees = calcFees('buy', qty, reservePriceCents, reservePriceCents, ctx.policy.fees)
+      const fees = calcFees('buy', qty, reservePriceCents, reservePriceCents, ctx.policy.fees, symbolCtx.meta?.board)
       reservations.push({ kind: 'cash', amountCents: qty * reservePriceCents + fees.totalFeesCents })
     } else {
       reservations.push({ kind: 'shares', qty, symbolCode })

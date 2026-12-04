@@ -653,7 +653,7 @@ export async function runPaperShadowExecution(input: {
       skipped += 1
       continue
     }
-    const fees = calcFees('buy', sized.qty, triggerPriceCents, triggerPriceCents, policy.fees)
+    const fees = calcFees('buy', sized.qty, triggerPriceCents, triggerPriceCents, policy.fees, context.meta.board)
     const reservations = [{ kind: 'cash' as const, amountCents: sized.grossCents + fees.totalFeesCents }]
     const request = {
       accountId: shadow.id,
