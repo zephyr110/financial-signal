@@ -6,8 +6,8 @@ import type { SourceHealth, StockDetail } from '@/lib/cockpit/types'
 import { formatDateCn, formatPrice, formatShortDate, formatTimeWithDate } from '@/lib/cockpit/format'
 import { watchAnchorId } from '@/lib/cockpit/anchor'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
-import { isDesktopMode } from '@/lib/cockpit/desktop'
 import { getSourceHealth, getStockDetail } from '@/lib/cockpit/repo'
+import { liveQuotesAvailable } from '@/lib/cockpit/live-mode'
 import { serializable } from '@/lib/cockpit/page-data'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { EvidenceSpine } from '@/components/cockpit/evidence-spine'
@@ -35,7 +35,7 @@ export const getServerSideProps: GetServerSideProps<StockProps> = async (context
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
     const [detail, sourceHealth] = await Promise.all([
-      getStockDetail(code, { live: isDesktopMode() }),
+      getStockDetail(code, { live: await liveQuotesAvailable() }),
       getSourceHealth(),
     ])
     return { props: serializable({ code, detail, sourceHealth }) }

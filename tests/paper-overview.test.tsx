@@ -48,6 +48,7 @@ function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAcco
         remainingCostCents: 8_989_337,
         priceCents: 8_220,
         priceDate: '2026-12-03',
+        priceAt: null,
         stalePrice: false,
         marketValueCents: 9_042_000,
         unrealizedCents: 52_800,
@@ -337,7 +338,7 @@ describe('PaperOverview', () => {
     expect(screen.getByText(/市值按最近收盘价估值/)).toBeInTheDocument()
   })
 
-  it('桌面端盘中口径：仓位分母改用现金加实时市值，并说明估值来源', () => {
+  it('盘中口径：仓位分母改用现金加实时市值，并说明估值来源', () => {
     const data = summary()
     data.accounts = [
       account({

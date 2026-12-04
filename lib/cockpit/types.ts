@@ -194,6 +194,10 @@ export interface WatchlistItem {
   thesisStatus?: ThesisStatus
   nextEvent?: string
   source?: SourceRef
+  /** 行情日期；盘中快照为当天，回退日线时为收盘交易日。 */
+  priceDate?: string
+  /** 盘中快照的成交时间（ISO）；回退收盘价时为空。 */
+  priceAt?: string
   /** 最近一次自动补库任务的状态；日线已入库时界面不展示（盘中快照可能先到）。 */
   backfill?: 'queued' | 'running' | 'failed'
 }
@@ -218,6 +222,8 @@ export interface PositionView {
   source?: SourceRef
   /** 计价所用行情日期；缺价时为空。 */
   priceDate?: string
+  /** 盘中快照的成交时间（ISO）；按收盘价计价时为空。 */
+  priceAt?: string
   /** 行情日期早于全市场最新交易日，市值与盈亏按旧价计算。 */
   stalePrice?: boolean
 }

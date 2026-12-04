@@ -1784,6 +1784,14 @@ a.ck-chip:hover {
   font-family: var(--ck-sans);
 }
 
+/* 行情时间/收盘日期：与旧的 .ck-stale-tag 同排，但用弱化色 */
+.ck-quote-time {
+  display: block;
+  color: var(--ck-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .ck-table tr:hover td {
   background: color-mix(in srgb, var(--ck-surface-2) 55%, transparent);
 }
@@ -3332,20 +3340,6 @@ a.ck-chip:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.ck-live-index-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 12px;
-  margin-left: auto;
-  color: var(--ck-faint);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.ck-live-index-meta span {
-  white-space: nowrap;
-}
-
 /* 延迟/来源/刷新节奏只在 tooltip 里展开，别让次要口径挤占标题行。 */
 .ck-live-index-info {
   display: inline-flex;
@@ -3381,6 +3375,51 @@ a.ck-chip:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.ck-live-index-grid {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ck-live-index-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--ck-line);
+  border-radius: 10px;
+  background: var(--ck-surface-2);
+}
+
+.ck-live-index-tile-head {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ck-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ck-live-index-tile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ck-live-index-tile-time {
+  color: var(--ck-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-live-index-tile-empty {
+  color: var(--ck-faint);
+  font-size: 12px;
+  line-height: 1.9;
+}
+
 .ck-live-index-empty,
 .ck-live-index-error {
   flex-basis: 100%;
@@ -3399,17 +3438,16 @@ a.ck-chip:hover {
     align-items: flex-start;
   }
 
+  .ck-live-index-grid {
+    grid-template-columns: 1fr;
+  }
+
   .ck-live-index-main {
     gap: 8px;
   }
 
   .ck-live-index-price {
     font-size: 22px;
-  }
-
-  .ck-live-index-meta {
-    flex-basis: 100%;
-    margin-left: 0;
   }
 }
 

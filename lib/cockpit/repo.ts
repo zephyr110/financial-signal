@@ -427,6 +427,11 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
       name: nameMap.get(code) || code,
       price: liveQuote ? liveQuote.price : closePrice,
       changePct: liveQuote ? liveQuote.changePct : closeChangePct,
+      // 界面要区分盘中快照与收盘价，不能只给一个价格
+      priceDate: liveQuote
+        ? dateShanghai(liveQuote.tradeTime)
+        : last ? str(last.trade_date) : undefined,
+      priceAt: liveQuote ? liveQuote.tradeTime : undefined,
       sparkline: closes,
       note: str(item.note) || undefined,
       thesisStatus: thesisMap.get(code) as WatchlistItem['thesisStatus'],
@@ -454,7 +459,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
   }
   const accountId = str(account.id)
 
-  // 示例账户只跑示例数据；盘中快照覆盖仅用于真实持仓，且只在桌面端开启。
+  // 示例账户只跑示例数据；盘中快照覆盖仅用于真实持仓，且调用方要按部署能力传 live。
   const quotesPromise = live && accountId !== 'demo-account'
     ? db.execute({
         sql: `SELECT q.code, q.price, q.change_pct, q.trade_time, q.source_id
@@ -497,6 +502,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
   const prices: Record<string, number> = {}
   const sources: Record<string, SourceRef> = {}
   const priceDates: Record<string, string> = {}
+  const priceAts: Record<string, string> = {}
   const barStamps = new Map<string, BarStamp>()
   let isDemo = accountId === 'demo-account'
   const sourceMap = new Map((sourcesRes.rows as unknown as Row[]).map((row) => [str(row.id), row]))
@@ -515,7 +521,9 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     for (const [code, quote] of quoteOverlayMap(quotesRes.rows, sourceMap)) {
       if (!liveQuoteWins(barStamps.get(code), quote, today)) continue
       prices[code] = quote.price
-      priceDates[code] = dateShanghai(quote.tradeTime) || today
+      // liveQuoteWins 已保证 tradeTime 可解析出上海日期，无需回退 today
+      priceDates[code] = dateShanghai(quote.tradeTime)
+      priceAts[code] = quote.tradeTime
       sources[code] = quote.source
     }
   }
@@ -531,7 +539,7 @@ export async function getPortfolio(options: { live?: boolean } = {}): Promise<Po
     avgCostCents: num(row.avg_cost_cents),
   }))
 
-  return computePortfolio({ positions, prices, names, industries, sources, priceDates, latestTradeDate, isDemo })
+  return computePortfolio({ positions, prices, names, industries, sources, priceDates, priceAts, latestTradeDate, isDemo })
 }
 
 export async function getTheses(): Promise<ThesisView[]> {
@@ -616,7 +624,7 @@ export async function getStockDetail(
   const closeChangePct = closePrice !== null && prev && prev > 0
     ? round2(((closePrice - prev) / prev) * 100)
     : null
-  // 桌面端：晚于日线的盘中快照覆盖价格与涨跌；证据里的“收盘”仍用日线口径。
+  // 晚于日线的盘中快照覆盖价格与涨跌；证据里的“收盘”仍用日线口径。
   let price = closePrice
   let changePct = closeChangePct
   // asOf 说数据日期；fetched_at 是入库时间，回补老行情时会把三周前的收盘说成“今天更新”。

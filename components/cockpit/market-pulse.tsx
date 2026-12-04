@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Breadth, MarketIndex, Turnover } from '@/lib/cockpit/types'
-import { formatPrice, formatYi } from '@/lib/cockpit/format'
+import { formatPrice, formatShortDate, formatYi } from '@/lib/cockpit/format'
 import { Hint } from '@/components/ui/hint'
 import { DeltaValue, SourceChip } from './bits'
 
@@ -17,10 +17,13 @@ export function MarketSnapshot({
   indices,
   breadth,
   turnover,
+  asOf,
 }: {
   indices: MarketIndex[]
   breadth: Breadth
   turnover: Turnover
+  /** 收盘数据日期；有值时写明截至哪天，别让读者把旧收盘当今日。 */
+  asOf?: string
 }) {
   const total = breadth.up + breadth.flat + breadth.down
   const limitsKnown = breadth.limitUpDownAvailable !== false
@@ -89,11 +92,18 @@ export function MarketSnapshot({
           <DeltaValue value={turnover.changePct} />
         </div>
       </div>
-      {sources.length > 0 && (
+      {(sources.length > 0 || asOf) && (
         <div className="ck-snapshot-source">
-          <span>行情来源</span>
-          {sources.map((source) => <SourceChip source={source} key={source.id} />)}
-          <span>· 收盘后更新</span>
+          {sources.length > 0 && (
+            <>
+              <span>行情来源</span>
+              {sources.map((source) => <SourceChip source={source} key={source.id} />)}
+            </>
+          )}
+          <span>
+            {sources.length > 0 ? '· ' : ''}
+            {asOf ? `截至 ${formatShortDate(asOf)} 收盘` : '收盘后更新'}
+          </span>
         </div>
       )}
     </div>

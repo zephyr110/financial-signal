@@ -25,14 +25,16 @@ import {
   formatCost,
   formatCny,
   formatPrice,
+  formatShortDate,
   formatSignedPct,
   formatTime,
+  formatTimeWithDate,
   taskStatusLabel,
   thesisStatusLabel,
   tierLabel,
 } from '../cockpit/format';
 import { getJournal, getPortfolio, getSourceHealth, getStockDetail, getTheses, getTodayPayload, getWatchlist } from '../cockpit/repo';
-import { isDesktopMode } from '../cockpit/desktop';
+import { liveQuotesAvailable } from '../cockpit/live-mode';
 import { listNotifications } from '../cockpit/notifications';
 import { getTask, getTaskEvents, listTasks } from '../cockpit/tasks';
 import { searchSourceDocuments } from '../search/fts';
@@ -222,18 +224,22 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       '用于回答"我的自选表现如何""自选里有哪些标的"类问题。',
     parameters: { type: 'object', properties: {} },
     async execute() {
-      const items = await getWatchlist({ live: isDesktopMode() });
+      const items = await getWatchlist({ live: await liveQuotesAvailable() });
       if (items.length === 0) return '自选为空。';
       const shown = items.slice(0, MAX_ROWS);
       return [
         `自选 ${items.length} 只${items.length > shown.length ? `（显示前${shown.length}只）` : ''}：`,
         ...shown.map((it) => {
+          // 价格是快照还是收盘要说明，否则隔夜旧价会被当成今日行情
+          const stamp = it.priceAt
+            ? `｜行情 ${formatTimeWithDate(it.priceAt)}`
+            : it.priceDate ? `｜收盘 ${formatShortDate(it.priceDate)}` : '';
           const note = it.note ? `｜备注：${it.note}` : '';
           const thesis = it.thesisStatus ? `｜论点：${thesisStatusLabel(it.thesisStatus)}` : '';
           const nextEvent = it.nextEvent ? `｜事件：${it.nextEvent}` : '';
           const backfill = it.backfill ? `｜行情补库：${it.backfill}` : '';
           const source = it.source?.name ? `｜来源 ${it.source.name}` : '';
-          return `- ${it.code} ${it.name}：${formatPrice(it.price)}（${pct(it.changePct)}）${note}${thesis}${nextEvent}${backfill}${source}`;
+          return `- ${it.code} ${it.name}：${formatPrice(it.price)}（${pct(it.changePct)}）${stamp}${note}${thesis}${nextEvent}${backfill}${source}`;
         }),
       ].join('\n');
     },
@@ -245,7 +251,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       '用于回答"我的持仓怎么样""哪些行业暴露高"类问题。金额为整数分，展示已格式化。',
     parameters: { type: 'object', properties: {} },
     async execute() {
-      const portfolio = await getPortfolio({ live: isDesktopMode() });
+      const portfolio = await getPortfolio({ live: await liveQuotesAvailable() });
       if (portfolio.positions.length === 0) return '当前没有持仓记录。';
       const shown = portfolio.positions.slice(0, MAX_ROWS);
       const exposure = portfolio.exposure
@@ -257,11 +263,14 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
         `持仓 ${portfolio.positions.length} 只${portfolio.isDemo ? '（示例数据）' : ''}｜总市值 ${formatCny(portfolio.totalValue, true)}` +
           `｜持仓成本 ${formatCny(portfolio.costBasis, true)}｜总盈亏 ${formatCny(portfolio.totalPnl, true)}（${pct(portfolio.totalPnlPct)}）` +
           `｜集中度 ${portfolio.concentration.toFixed(1)}%`,
-        ...shown.map((p) =>
-          `- ${p.code} ${p.name} ${p.shares}股｜现价 ${formatPrice(p.price)}｜成本 ${formatPrice(p.avgCost)}` +
-          `｜市值 ${formatCny(p.marketValue, true)}｜盈亏 ${formatCny(p.pnl, true)}（${pct(p.pnlPct)}）` +
-          `｜权重 ${p.weight.toFixed(1)}%｜${p.industry}${p.source?.name ? `｜来源 ${p.source.name}` : ''}`,
-        ),
+        ...shown.map((p) => {
+          const stamp = p.priceAt
+            ? `｜行情 ${formatTimeWithDate(p.priceAt)}`
+            : p.priceDate ? `｜收盘 ${formatShortDate(p.priceDate)}` : '';
+          return `- ${p.code} ${p.name} ${p.shares}股｜现价 ${formatPrice(p.price)}${stamp}｜成本 ${formatPrice(p.avgCost)}` +
+            `｜市值 ${formatCny(p.marketValue, true)}｜盈亏 ${formatCny(p.pnl, true)}（${pct(p.pnlPct)}）` +
+            `｜权重 ${p.weight.toFixed(1)}%｜${p.industry}${p.source?.name ? `｜来源 ${p.source.name}` : ''}`;
+        }),
         exposure ? `行业暴露：${exposure}` : '',
         risks.length ? `风险提示：\n${risks.join('\n')}` : '',
       ].filter(Boolean).join('\n');
@@ -315,7 +324,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
     async execute(args) {
       const code = String(args.code || '').trim();
       if (!code) return 'code 不能为空。';
-      const detail = await getStockDetail(code, { live: isDesktopMode() });
+      const detail = await getStockDetail(code, { live: await liveQuotesAvailable() });
       if (!detail) return `未找到标的 ${code}（可能尚未入库）。`;
 
       const closes = detail.bars.map((b) => b.close);
@@ -347,7 +356,8 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
 
       return [
         `${detail.code} ${detail.name}（${detail.exchange}/${detail.industry}）${detail.isDemo ? '（示例数据）' : ''}`,
-        `现价 ${formatPrice(detail.price)}（${pct(detail.changePct)}）｜近5日 ${changeOver(5)}｜近20日 ${changeOver(20)}｜数据截至 ${detail.asOf || '—'}`,
+        `现价 ${formatPrice(detail.price)}（${pct(detail.changePct)}）｜近5日 ${changeOver(5)}｜近20日 ${changeOver(20)}` +
+          `｜数据截至 ${detail.priceSource ? `${formatTimeWithDate(detail.asOf)} 盘中快照` : detail.asOf || '—'}`,
         detail.bars.length > 0
           ? `日线 ${detail.bars.length} 条：${first?.date} ~ ${last?.date}｜区间 ${formatPrice(low)} ~ ${formatPrice(high)}`
           : '日线：暂无',

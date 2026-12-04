@@ -1,4 +1,5 @@
 import { getDb } from '../../db'
+import { LIVE_INDEX_CODES } from '../live-indices'
 import { fetchWithTimeout, type FetchLike } from './http'
 import {
   assertNoDemoData,
@@ -27,7 +28,6 @@ const MAX_RESEARCH_CODES = 60
 const BATCH_SIZE = 40
 const FIELDS = 'f2,f3,f12,f13,f14,f18,f124'
 const UT = 'bd1d9ddb04089700cf9c27f6f7426281'
-const INDEX_CODES = ['000001.SH', '399001.SZ', '399006.SZ'] as const
 
 const failures: Record<LiveProvider, number> = { eastmoney: 0, sina: 0, tencent: 0 }
 const cooldownUntil: Record<LiveProvider, number> = { eastmoney: 0, sina: 0, tencent: 0 }
@@ -117,7 +117,7 @@ async function liveCodes(): Promise<string[]> {
     seen.add(code)
     codes.push(code)
   }
-  for (const code of INDEX_CODES) {
+  for (const code of LIVE_INDEX_CODES) {
     if (!seen.has(code)) codes.push(code)
   }
   return codes

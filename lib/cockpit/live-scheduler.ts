@@ -1,6 +1,6 @@
-import { getActiveDbTarget, getDb, resolveDbTarget } from '../db'
-import { readDbConfig } from '../db-config'
+import { getDb } from '../db'
 import { isChinaMarketOpen } from '../china-calendar'
+import { liveSchedulerEnabled, localDbReady } from './live-mode'
 import { refreshOverseasQuotes } from '../desk/overseas'
 import {
   livePlan,
@@ -32,37 +32,7 @@ const NEWS_INTERVAL_MS = 30 * 60_000
 const NEWS_BUCKET_MS = 30 * 60_000
 const SINGLETON_KEY = '__cockpitLiveScheduler'
 
-export function liveSchedulerEnabled(
-  env: Record<string, string | undefined> = process.env,
-): boolean {
-  if (env.NODE_ENV === 'test') return false
-  if (env.NEXT_PHASE === 'phase-production-build') return false
-  if (env.VERCEL) return false
-  if (env.COCKPIT_DEMO === '1') return false
-  if (env.COCKPIT_LIVE_SCHEDULER === '0') return false
-  return true
-}
-
-async function localDbReady(): Promise<boolean> {
-  // 已连接的库不会再热切；判断必须以实际连接为准，否则"保存新配置但未重启"的窗口内
-  // 会把远端库当成本地库继续写，或反过来让本地任务停摆。
-  const active = getActiveDbTarget()
-  if (active) {
-    if (!active.url.startsWith('file:')) return false
-    await getDb()
-    return true
-  }
-  // 尚未建连接时按配置预判；设置页选择的 Turso 也写在 db-config.json。
-  let target
-  try {
-    target = resolveDbTarget(process.env, readDbConfig())
-  } catch {
-    return false
-  }
-  if (!target.url.startsWith('file:')) return false
-  await getDb()
-  return true
-}
+export { liveSchedulerEnabled }
 
 /**
  * 一次 daily_close 完成行情、公告与简报，再补板块行情快照和驾驶舱。
