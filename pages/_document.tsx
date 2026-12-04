@@ -4,7 +4,7 @@ export default function Document() {
   return (
     <Html lang="zh-CN" suppressHydrationWarning>
       <Head>
-        {/* 与 zlog 一致：浅色系统配深底标、深色系统配浅底标；媒体条件项在前，.ico 兜底。 */}
+        {/* 浅色系统用深色主体、深色系统用白色主体；媒体条件项在前，多尺寸 .ico 兜底。 */}
         <link rel="icon" type="image/png" href="/favicon-dark.png" media="(prefers-color-scheme: light)" />
         <link rel="icon" type="image/png" href="/favicon-light.png" media="(prefers-color-scheme: dark)" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
