@@ -1741,12 +1741,12 @@ a.ck-chip:hover {
 .ck-table .ck-num {
   font-family: var(--ck-mono);
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-align: left;
   white-space: nowrap;
 }
 
 .ck-table th.ck-num {
-  text-align: right;
+  text-align: left;
 }
 
 .ck-table-code {
@@ -1847,7 +1847,7 @@ a.ck-chip:hover {
   width: 1%;
   padding-right: 8px;
   padding-left: 4px;
-  text-align: right;
+  text-align: left;
 }
 
 .ck-position {
@@ -2397,11 +2397,6 @@ a.ck-chip:hover {
 .ck-price-table th {
   color: var(--ck-faint);
   font-weight: 500;
-}
-
-.ck-price-table td:last-child,
-.ck-price-table th:last-child {
-  text-align: right;
 }
 
 /* ---------- 论点 ---------- */

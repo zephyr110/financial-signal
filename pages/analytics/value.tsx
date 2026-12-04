@@ -103,9 +103,9 @@ export default function ValueReportPage() {
                     <thead>
                       <tr className="text-muted-foreground border-b">
                         <th className="text-left py-2 pr-4 font-medium">指标</th>
-                        <th className="text-right py-2 px-2 font-medium">实际值</th>
-                        <th className="text-right py-2 px-2 font-medium">阈值</th>
-                        <th className="text-right py-2 pl-2 font-medium">结论</th>
+                        <th className="text-left py-2 px-2 font-medium">实际值</th>
+                        <th className="text-left py-2 px-2 font-medium">阈值</th>
+                        <th className="text-left py-2 pl-2 font-medium">结论</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -117,15 +117,15 @@ export default function ValueReportPage() {
                               <p className="text-xs text-muted-foreground mt-0.5">{c.note}</p>
                             )}
                           </td>
-                          <td className="py-2.5 px-2 text-right tabular-nums font-medium">
+                          <td className="py-2.5 px-2 text-left tabular-nums font-medium">
                             {c.key === "backtest_feedback"
                               ? "—"
                               : `${(c.value * 100).toFixed(1)}%`}
                           </td>
-                          <td className="py-2.5 px-2 text-right tabular-nums text-muted-foreground">
+                          <td className="py-2.5 px-2 text-left tabular-nums text-muted-foreground">
                             {c.key === "backtest_feedback" ? "—" : `≥ ${(c.threshold * 100).toFixed(0)}%`}
                           </td>
-                          <td className="py-2.5 pl-2 text-right">
+                          <td className="py-2.5 pl-2 text-left">
                             {c.pass === null ? (
                               <span className="text-xs text-muted-foreground">待观察</span>
                             ) : c.pass ? (
