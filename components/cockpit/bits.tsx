@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
+import { Area, AreaChart, XAxis, YAxis } from 'recharts'
 import { ArrowDown, ArrowRight, ArrowUp, ChevronDown, Inbox, Minus } from 'lucide-react'
+import { ChartContainer } from '@/components/ui/chart'
 import type {
   Confidence,
   DataQualityItem,
@@ -148,30 +150,35 @@ export function Sparkline({
   }
   const min = Math.min(...clean)
   const max = Math.max(...clean)
-  const range = max - min || 1
-  const h = 30
-  const points = clean.map((value, index) => {
-    const x = (index / (clean.length - 1)) * 100
-    const y = h - 3 - ((value - min) / range) * (h - 6)
-    return `${x.toFixed(2)},${y.toFixed(2)}`
-  })
-  const line = `M ${points.join(' L ')}`
-  const area = `${line} L 100,${h} L 0,${h} Z`
+  const pad = (max - min || 1) * 0.1
   const dir = changePct != null && Number.isFinite(changePct)
     ? changePct
     : clean[clean.length - 1] - clean[0]
   const tone = neutral ? 'ck-spark-neutral' : dir > 0.00001 ? 'ck-up' : dir < -0.00001 ? 'ck-down' : 'ck-flat'
+  const data = clean.map((value, index) => ({ index, value }))
   return (
-    <svg
-      className={`ck-spark ${tone} ${className}`}
-      viewBox={`0 0 100 ${h}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={label}
-    >
-      <path className="ck-spark-area" d={area} />
-      <path className="ck-spark-line" d={line} strokeWidth={strokeWidth} />
-    </svg>
+    <div className={`ck-spark ${tone} ${className}`} role="img" aria-label={label}>
+      <ChartContainer
+        config={{ spark: { color: 'currentColor' } }}
+        className="aspect-auto h-full w-full"
+      >
+        <AreaChart data={data} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+          <XAxis dataKey="index" hide />
+          <YAxis domain={[min - pad, max + pad]} hide />
+          <Area
+            type="linear"
+            dataKey="value"
+            stroke="var(--color-spark)"
+            strokeWidth={strokeWidth}
+            fill="var(--color-spark)"
+            fillOpacity={0.09}
+            dot={false}
+            activeDot={false}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ChartContainer>
+    </div>
   )
 }
 

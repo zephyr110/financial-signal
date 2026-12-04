@@ -15,11 +15,12 @@ export const SENTIMENT_KEYS = ['positive', 'negative', 'neutral', 'mixed'] as co
 export type SentimentKey = (typeof SENTIMENT_KEYS)[number];
 
 // A股惯例：红涨绿跌；情感分布与行业分布共用同一套标签/颜色
+// 统一走系统 chart 令牌：红涨绿跌随主题切换，深色模式不再用固定 hex。
 export const SENTIMENT_COLORS: Record<SentimentKey, string> = {
-  positive: '#dc2626',
-  negative: '#16a34a',
-  neutral: '#6b7280',
-  mixed: '#f97316',
+  positive: 'var(--chart-3)',
+  negative: 'var(--chart-2)',
+  neutral: 'var(--chart-4)',
+  mixed: 'var(--chart-5)',
 };
 
 export const SENTIMENT_LABELS: Record<SentimentKey, string> = {
