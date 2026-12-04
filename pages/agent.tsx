@@ -65,7 +65,9 @@ export default function AgentPage() {
   // 正在编辑的用户消息（仅 hist-* 有数据库 id，可编辑重发）
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  // 贴底跟随：内容增长时瞬时钉到底部，用户上滑离开后暂停，回到底部再恢复
+  const stickyBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   // 分支切换后恢复滚动位置：切换会重载整条可见路径，不能自动甩到底部
@@ -142,8 +144,11 @@ export default function AgentPage() {
     }
   }, [sessionId, copyMessage]);
 
+  // 瞬时赋值而非平滑滚动：流式输出几十毫秒更新一次，平滑动画会被反复重启
   const scrollToBottom = useCallback(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollContainerRef.current;
+    if (!el || !stickyBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
   }, []);
 
   useEffect(() => {
@@ -154,6 +159,20 @@ export default function AgentPage() {
     if (skipAutoScrollRef.current) return;
     scrollToBottom();
   }, [messages, scrollToBottom]);
+
+  // 距底 40px 内视为跟随；用户主动上滑则停止，避免阅读位置被流式输出拽回
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (distance < 40) stickyBottomRef.current = true;
+      else if (el.scrollTop < lastScrollTopRef.current) stickyBottomRef.current = false;
+      lastScrollTopRef.current = el.scrollTop;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
 
   // 分支切换重载完成后，把滚动位置还给用户
   useEffect(() => {
@@ -210,6 +229,7 @@ export default function AgentPage() {
         setMessages([]);
         setEditingId(null);
         setEditingDraft("");
+        stickyBottomRef.current = true;
       }
       setError(null);
       setStreamError(null);
@@ -266,6 +286,8 @@ export default function AgentPage() {
       const editing = opts?.editingId ?? null;
       const regenerating = opts?.regenerateFromId ?? null;
       if ((!text && !regenerating) || loading || switching) return;
+      // 用户刚发出消息：即便此前上滑阅读，也回到贴底跟随
+      stickyBottomRef.current = true;
       lastTurnRef.current = { text, ...(opts || {}) };
       setInput("");
       setError(null);
@@ -561,6 +583,7 @@ export default function AgentPage() {
       setStreamError(null);
       pendingScrollTopRef.current = scrollContainerRef.current?.scrollTop ?? null;
       skipAutoScrollRef.current = true;
+      stickyBottomRef.current = false;
       try {
         await http.post(
           "/api/agent-branches",
@@ -1074,7 +1097,6 @@ export default function AgentPage() {
                   </div>
                 </div>
               )}
-              <div ref={bottomRef} />
               </div>{/* space-y-5 消息列表 */}
               </div>{/* 消息流内容列 */}
             </div>{/* agent-scroll 滚动区 */}

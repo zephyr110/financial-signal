@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Sparkles,
   Wrench,
   Loader2,
   CheckCircle2,
@@ -22,20 +23,6 @@ import { displayToolArgs, sanitizeToolSummary } from "@/lib/safe-json";
 
 interface AgentProcessingBlockProps {
   processing: ProcessingBlock;
-}
-
-function ThinkingDots() {
-  return (
-    <span className="inline-flex items-center gap-0.5 pl-0.5" aria-hidden>
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="size-1 rounded-full bg-muted-foreground/50 animate-bounce"
-          style={{ animationDelay: `${i * 0.15}s`, animationDuration: "0.9s" }}
-        />
-      ))}
-    </span>
-  );
 }
 
 function StatusBadge({ tool }: { tool: ToolCallInfo }) {
@@ -66,11 +53,25 @@ function StatusBadge({ tool }: { tool: ToolCallInfo }) {
   );
 }
 
-/** 单轮思考 + 工具调用：默认折叠，用户可点击展开（shadcn Collapsible + 过渡动画） */
+/**
+ * 单轮思考 + 工具调用。参考 DeepSeek chat-demo：标题行定高、活动时文字流光而非跳动圆点，
+ * 展开态默认跟随轮次（进行中展开、完成后收起），用户手动操作后不再自动切换。
+ */
 export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) {
-  const { tools, active, thinking, compaction } = processing;
-  const [open, setOpen] = useState(false);
+  const { tools, active, compaction } = processing;
+  const [open, setOpen] = useState(active);
+  const [userToggled, setUserToggled] = useState(false);
   const [compactOpen, setCompactOpen] = useState(false);
+
+  // 未手动干预时跟随轮次状态：进行中展开看步骤，完成后收起为一行摘要
+  useEffect(() => {
+    if (!userToggled) setOpen(active);
+  }, [active, userToggled]);
+
+  const handleOpenChange = (next: boolean) => {
+    setUserToggled(true);
+    setOpen(next);
+  };
 
   const doneCount = tools.filter((t) => t.status === "done").length;
   const errorCount = tools.filter((t) => t.status === "error").length;
@@ -80,16 +81,10 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
 
   const summaryLabel = active
     ? compaction?.status === "running"
-      ? "压缩历史上下文"
-      : thinking && tools.length === 0 && !compaction
-        ? "思考中"
-        : runningCount > 0
-          ? `调用工具中`
-          : thinking
-            ? "思考中"
-            : compaction && tools.length === 0
-              ? "压缩完成"
-              : `已调用 ${tools.length} 个工具`
+      ? "正在压缩历史上下文"
+      : runningCount > 0
+        ? "正在调用工具"
+        : "思考中"
     : compaction && tools.length === 0
       ? compaction.status === "failed"
         ? "压缩失败"
@@ -100,7 +95,7 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
 
   return (
     <div className="w-full min-w-0">
-      <Collapsible open={open} onOpenChange={setOpen}>
+      <Collapsible open={open} onOpenChange={handleOpenChange}>
         <div
           className={cn(
             "overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 transition-[box-shadow,ring-color] duration-300",
@@ -110,18 +105,19 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
         >
           <CollapsibleTrigger
             className={cn(
-              "flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-sm outline-none",
+              "flex h-9 w-full cursor-pointer items-center gap-2 px-3.5 text-left text-sm outline-none",
               "transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
               open && "bg-muted/30"
             )}
           >
-            <span className="min-w-0 flex-1">
-              <span className="font-medium text-foreground">{summaryLabel}</span>
-              {active && (thinking || runningCount > 0) && (
-                <span className="ml-1.5 inline-flex items-center text-muted-foreground">
-                  <ThinkingDots />
-                </span>
+            <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate font-medium",
+                active ? "agent-think-shimmer" : "text-foreground"
               )}
+            >
+              {summaryLabel}
             </span>
 
             {!active && (tools.length > 0 || compaction?.status === "done") && (
@@ -155,41 +151,22 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
             >
               <div className="overflow-hidden">
                 <Separator className="" />
-                <div className="space-y-0 px-3.5 py-3">
+                <div className="space-y-1.5 px-3 py-2">
                   {compaction && (
                     <CompactionRow compaction={compaction} open={compactOpen} onOpenChange={setCompactOpen} />
                   )}
 
-                  {thinking && (
-                    <div className="relative flex items-start gap-3 pb-3">
-                      <span className="relative z-10 mt-1.5 flex size-2 shrink-0 rounded-full bg-primary/80 ring-4 ring-card" />
-                      <div className="min-w-0 flex-1 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                        <span className="inline-flex items-center gap-2">
-                          正在分析并规划下一步
-                          {active && <ThinkingDots />}
-                        </span>
-                      </div>
+                  {/* 首个工具出现前只占一行固定高度，避免事件间反复插拔造成纵向跳动 */}
+                  {active && !compaction && tools.length === 0 && (
+                    <div className="flex h-8 items-center gap-2 rounded-md bg-muted/40 px-2.5 text-xs text-muted-foreground">
+                      <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
+                      正在分析并规划下一步
                     </div>
                   )}
 
-                  {tools.length > 0 && (
-                    <div
-                      className={cn(
-                        "relative space-y-2",
-                        (thinking || compaction || tools.length > 1) &&
-                          "before:absolute before:top-1 before:bottom-1 before:left-[3px] before:w-px before:bg-border"
-                      )}
-                    >
-                      {tools.map((tool, i) => (
-                        <ToolStepRow
-                          key={`${tool.name}-${i}`}
-                          tool={tool}
-                          isLast={i === tools.length - 1}
-                          showTimeline={tools.length > 1 || thinking || !!compaction}
-                        />
-                      ))}
-                    </div>
-                  )}
+                  {tools.map((tool, i) => (
+                    <ToolStepRow key={`${tool.name}-${i}`} tool={tool} />
+                  ))}
                 </div>
               </div>
             </div>
@@ -219,135 +196,101 @@ function CompactionRow({
 
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
-      <div className="relative pb-3 pl-5">
-        <span
+      <div className="overflow-hidden rounded-md ring-1 ring-foreground/8">
+        <CollapsibleTrigger
           className={cn(
-            "absolute top-2.5 left-0 z-10 size-2 rounded-full ring-4 ring-card",
-            isRunning ? "bg-primary/80" : isFailed ? "bg-destructive/80" : "bg-muted-foreground/50"
+            "flex h-8 w-full items-center gap-2 px-2.5 text-left text-xs outline-none",
+            "transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+            open && "bg-muted/25"
           )}
-        />
-        <div className="overflow-hidden rounded-lg ring-1 ring-foreground/8">
-          <CollapsibleTrigger
-            className={cn(
-              "flex w-full items-center gap-2 px-3 py-2 text-left text-xs outline-none",
-              "transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-              open && "bg-muted/25"
-            )}
-          >
-            <Archive className="size-3 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-medium text-foreground">{label}</span>
-            {isRunning ? (
-              <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
-            ) : isFailed ? (
-              <XCircle className="size-3.5 shrink-0 text-destructive" />
-            ) : (
-              <ChevronDown
-                className={cn(
-                  "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
-                  open && "rotate-180"
-                )}
-              />
-            )}
-          </CollapsibleTrigger>
-          {!isRunning && !isFailed && compaction.summary && (
-            <CollapsibleContent>
-              <Separator className="" />
-              <p className="bg-muted/20 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-                {sanitizeToolSummary(stripToolProtocolFromAnswer(compaction.summary))}
-              </p>
-            </CollapsibleContent>
+        >
+          <Archive className="size-3 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground">{label}</span>
+          {isRunning ? (
+            <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
+          ) : isFailed ? (
+            <XCircle className="size-3.5 shrink-0 text-destructive" />
+          ) : (
+            <ChevronDown
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+                open && "rotate-180"
+              )}
+            />
           )}
-        </div>
+        </CollapsibleTrigger>
+        {!isRunning && !isFailed && compaction.summary && (
+          <CollapsibleContent>
+            <Separator className="" />
+            <p className="bg-muted/20 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
+              {sanitizeToolSummary(stripToolProtocolFromAnswer(compaction.summary))}
+            </p>
+          </CollapsibleContent>
+        )}
       </div>
     </Collapsible>
   );
 }
 
-function ToolStepRow({
-  tool,
-  isLast,
-  showTimeline,
-}: {
-  tool: ToolCallInfo;
-  isLast: boolean;
-  showTimeline: boolean;
-}) {
-  const [argsOpen, setArgsOpen] = useState(tool.status === "running");
-
-  useEffect(() => {
-    if (tool.status === "running") setArgsOpen(true);
-  }, [tool.status]);
+function ToolStepRow({ tool }: { tool: ToolCallInfo }) {
+  // 参数默认收起：执行中自动展开会让步骤区随每个事件长高
+  const [argsOpen, setArgsOpen] = useState(false);
 
   return (
     <Collapsible open={argsOpen} onOpenChange={setArgsOpen}>
-      <div className={cn("relative", showTimeline && "pl-5", !isLast && "pb-1")}>
-        {showTimeline && (
-          <span
+      <div className="overflow-hidden rounded-md ring-1 ring-foreground/8">
+        <CollapsibleTrigger
+          className={cn(
+            "flex h-8 w-full items-center gap-2 px-2.5 text-left text-xs outline-none",
+            "transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+            argsOpen && "bg-muted/25"
+          )}
+        >
+          <Wrench className="size-3 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+            {getToolLabel(tool.name)}
+          </span>
+          <StatusBadge tool={tool} />
+          <ChevronDown
             className={cn(
-              "absolute top-2.5 left-0 z-10 size-2 rounded-full ring-4 ring-card",
-              tool.status === "done"
-                ? "bg-positive"
-                : tool.status === "error"
-                  ? "bg-destructive"
-                  : "bg-muted-foreground/40"
+              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+              argsOpen && "rotate-180"
             )}
           />
-        )}
+        </CollapsibleTrigger>
 
-        <div className="overflow-hidden rounded-lg ring-1 ring-foreground/8">
-          <CollapsibleTrigger
+        <CollapsibleContent>
+          <div
             className={cn(
-              "flex w-full items-center gap-2 px-3 py-2 text-left text-xs outline-none",
-              "transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-              argsOpen && "bg-muted/25"
+              "grid transition-[grid-template-rows,opacity] duration-200 ease-in-out",
+              argsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
             )}
           >
-            <Wrench className="size-3 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-              {getToolLabel(tool.name)}
-            </span>
-            <StatusBadge tool={tool} />
-            <ChevronDown
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
-                argsOpen && "rotate-180"
-              )}
-            />
-          </CollapsibleTrigger>
-
-          <CollapsibleContent>
-            <div
-              className={cn(
-                "grid transition-[grid-template-rows,opacity] duration-200 ease-in-out",
-                argsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-              )}
-            >
-              <div className="overflow-hidden">
-                <Separator className="" />
-                <div className="space-y-2 bg-muted/20 p-3">
+            <div className="overflow-hidden">
+              <Separator className="" />
+              <div className="space-y-2 bg-muted/20 p-3">
+                <div>
+                  <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                    参数
+                  </p>
+                  <pre className="overflow-x-auto rounded-md bg-background/80 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-muted-foreground ring-1 ring-foreground/6 whitespace-pre-wrap">
+                    {displayToolArgs(tool.args)}
+                  </pre>
+                </div>
+                {tool.summary && (
                   <div>
                     <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                      参数
+                      结果摘要
                     </p>
-                    <pre className="overflow-x-auto rounded-md bg-background/80 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-muted-foreground ring-1 ring-foreground/6 whitespace-pre-wrap">
-                      {displayToolArgs(tool.args)}
-                    </pre>
+                    <p className="rounded-md bg-background/80 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground ring-1 ring-foreground/6 whitespace-pre-wrap break-all">
+                      {sanitizeToolSummary(tool.summary)}
+                    </p>
                   </div>
-                  {tool.summary && (
-                    <div>
-                      <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                        结果摘要
-                      </p>
-                      <p className="rounded-md bg-background/80 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground ring-1 ring-foreground/6 whitespace-pre-wrap break-all">
-                        {sanitizeToolSummary(tool.summary)}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             </div>
-          </CollapsibleContent>
-        </div>
+          </div>
+        </CollapsibleContent>
       </div>
     </Collapsible>
   );
