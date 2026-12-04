@@ -2,8 +2,7 @@ import { useMemo } from "react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import EmptyData from "@/components/EmptyData";
 import { useChartTooltip, resolveTooltipColor } from "@/components/chart-tooltip";
-
-const COLORS = ["#2563eb", "#e11d48", "#16a34a", "#f97316", "#7c3aed", "#ca8a04"];
+import { CHART_COLORS as COLORS } from "@/lib/chart-colors";
 
 /**
  * Multi-line trend chart — industry signal count over time (2-hour buckets).

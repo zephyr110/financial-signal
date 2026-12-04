@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { formatCny, formatShortDate } from '@/lib/cockpit/format'
+import { lineSegments, niceTicks, spreadIndices } from '@/lib/chart-utils'
 import type { PaperSummary } from '@/lib/paper/summary'
 import { cn } from '@/lib/utils'
 import { formatBpPct, positiveTone } from './labels'
@@ -25,33 +26,6 @@ const RANGES = [
 ] as const
 
 type RangeKey = (typeof RANGES)[number]['key']
-
-function lineSegments(values: Array<number | null>, x: (i: number) => number, y: (v: number) => number): string[] {
-  const segments: string[] = []
-  let current: string[] = []
-  values.forEach((value, index) => {
-    if (value == null) {
-      if (current.length > 1) segments.push(current.join(' '))
-      current = []
-      return
-    }
-    current.push(`${x(index).toFixed(1)},${y(value).toFixed(1)}`)
-  })
-  if (current.length > 1) segments.push(current.join(' '))
-  return segments
-}
-
-function niceTicks(lo: number, hi: number, count: number): number[] {
-  const span = hi - lo
-  if (!(span > 0)) return [lo]
-  const raw = span / count
-  const mag = 10 ** Math.floor(Math.log10(raw))
-  const norm = raw / mag
-  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag
-  const ticks: number[] = []
-  for (let value = Math.ceil(lo / step) * step; value <= hi + step * 1e-6; value += step) ticks.push(value)
-  return ticks
-}
 
 /** 纵轴刻度按万元/元展示，避免出现 50052663 这种裸分数值。 */
 function tickLabel(cents: number): string {
@@ -104,10 +78,7 @@ export function NavChart({
   const benchPaths = lineSegments(benchEquities, x, y)
   const yTicks = niceTicks(lo, hi, 4)
 
-  const xTickCount = Math.min(5, points.length)
-  const xTickIndices = Array.from({ length: xTickCount }, (_, i) =>
-    Math.round((i * (points.length - 1)) / (xTickCount - 1)),
-  ).filter((value, index, arr) => arr.indexOf(value) === index)
+  const xTickIndices = spreadIndices(points.length, 5)
 
   const agentFinal = agentEquities[agentEquities.length - 1]
   const benchFinal = benchValues.length ? benchValues[benchValues.length - 1] : null
