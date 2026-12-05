@@ -24,9 +24,11 @@ const EVIDENCE_DIRECTION_ITEMS = [
 ]
 
 type EvidenceDraft = {
+  key: string
   direction: 'support' | 'oppose' | 'neutral'
   summary: string
   sourceDocumentId: string
+  observedAt: string
 }
 
 export function ThesisComposer({ initial }: { initial?: ThesisView }) {
@@ -40,11 +42,14 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   const [status, setStatus] = useState<ThesisStatus>(initial?.status || 'active')
   const [confidence, setConfidence] = useState(initial?.confidence || '中')
   const [invalidation, setInvalidation] = useState((initial?.invalidation || []).join('\n'))
+  const draftKey = useRef(0)
   const [evidenceRows, setEvidenceRows] = useState<EvidenceDraft[]>(
     (initial?.evidence || []).map((item) => ({
+      key: `evidence-${item.id}`,
       direction: item.direction,
       summary: item.summary,
       sourceDocumentId: item.sourceDocumentId || '',
+      observedAt: item.observedAt || '',
     })),
   )
   const [busy, setBusy] = useState(false)
@@ -59,8 +64,10 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   }
 
   function addEvidence() {
+    // 稳定 key：删除中间行时不能按位置复用节点，否则输入框内容会错位。
+    const key = `draft-${draftKey.current++}`
     setEvidenceRows((rows) => (
-      rows.length >= 12 ? rows : [...rows, { direction: 'support', summary: '', sourceDocumentId: '' }]
+      rows.length >= 12 ? rows : [...rows, { key, direction: 'support', summary: '', sourceDocumentId: '', observedAt: '' }]
     ))
   }
 
@@ -101,6 +108,8 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
             direction: row.direction,
             summary: row.summary.trim(),
             sourceDocumentId: row.sourceDocumentId.trim() || undefined,
+            // 原样带回观察时间；缺省会被服务端回填为保存时刻。
+            observedAt: row.observedAt.trim() || undefined,
           }))
           .filter((row) => row.summary),
       }, { fallbackMessage: '保存论点失败。' })
@@ -224,7 +233,7 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
             <p className="ck-form-hint">还没有证据条目；支撑与反方事实都记在这里，复盘时对照。</p>
           )}
           {evidenceRows.map((item, index) => (
-            <div key={index} className="flex flex-col gap-2 md:flex-row md:items-center">
+            <div key={item.key} className="flex flex-col gap-2 md:flex-row md:items-center">
               <Select
                 items={EVIDENCE_DIRECTION_ITEMS}
                 value={item.direction}

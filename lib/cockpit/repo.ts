@@ -560,7 +560,7 @@ export async function getTheses(): Promise<ThesisView[]> {
     }),
     db.execute({
       sql: `SELECT id, thesis_id, direction, summary, source_document_id, observed_at
-            FROM thesis_evidence ORDER BY id DESC`,
+            FROM thesis_evidence ORDER BY id ASC`,
       args: [],
     }),
   ])

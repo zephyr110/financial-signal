@@ -13,6 +13,10 @@ export function JournalEntryActions({ entry }: { entry: JournalEntry }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  if (entry.reason.startsWith('【示例】')) {
+    return <span className="ck-inline-meta">示例日志只读</span>
+  }
+
   async function saveNote() {
     setBusy(true)
     setError(null)
@@ -23,7 +27,8 @@ export function JournalEntryActions({ entry }: { entry: JournalEntry }) {
         { fallbackMessage: '保存复盘失败。' },
       )
       setEditing(false)
-      await router.replace('/research')
+      // 用 asPath 刷新本页数据：保留 ?edit=，且 key 不变不会重挂载清空论点草稿。
+      await router.replace(router.asPath)
     } catch (error) {
       setError(httpErrorMessage(error, '网络连接失败，未保存复盘。'))
     } finally {
@@ -39,7 +44,7 @@ export function JournalEntryActions({ entry }: { entry: JournalEntry }) {
         query: { id: entry.id },
         fallbackMessage: '删除记录失败。',
       })
-      await router.replace('/research')
+      await router.replace(router.asPath)
     } catch (error) {
       // 保持确认态，否则错误提示会随按钮一起被卸载。
       setError(httpErrorMessage(error, '网络连接失败，未删除。'))

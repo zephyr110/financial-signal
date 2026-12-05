@@ -112,7 +112,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if (sourceDocumentId.length > 200) {
           return sendError(req, res, 400, 'INVALID_EVIDENCE', '来源文档 ID 过长')
         }
-        const observedAt = typeof row.observedAt === 'string' && row.observedAt.length <= 40 ? row.observedAt : now
+        const observedAtRaw = typeof row.observedAt === 'string' ? row.observedAt.trim() : ''
+        const observedAt = observedAtRaw && observedAtRaw.length <= 40 ? observedAtRaw : now
         evidence.push({ direction, summary, sourceDocumentId: sourceDocumentId || null, observedAt })
       }
     }

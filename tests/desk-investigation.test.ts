@@ -118,6 +118,35 @@ describe('desk investigation', () => {
     expect(mock.chatCompletion).not.toHaveBeenCalled()
   })
 
+  it('陈旧外盘不进入反方证据与主证据', async () => {
+    const db = await dbModule.getDb()
+    const now = Date.now()
+    const iso = (ms: number) => new Date(ms).toISOString()
+    await db.execute({
+      sql: `INSERT INTO overseas_quotes
+              (symbol, trade_time, price, previous_close, change_pct, source_id, delay_minutes, is_demo, fetched_at)
+            VALUES ('_FRESHX', ?, 100, 101, -1, 'cboe', 15, 0, ?)`,
+      args: [iso(now - 3600_000), iso(now)],
+    })
+    await db.execute({
+      sql: `INSERT INTO overseas_quotes
+              (symbol, trade_time, price, previous_close, change_pct, source_id, delay_minutes, is_demo, fetched_at)
+            VALUES ('_STALEX', ?, 100, 105, -5, 'cboe', 15, 0, ?)`,
+      args: [iso(now - 10 * 24 * 3600_000), iso(now)],
+    })
+    const industryRow = await db.execute({ sql: 'SELECT industry FROM industry_daily LIMIT 1', args: [] })
+    const industry = alertIndustry || String(industryRow.rows[0]?.industry || '')
+    expect(industry).toBeTruthy()
+
+    const counter = await inv.collectCounterEvidence({ industry })
+    expect(counter.digest).toContain('_FRESHX')
+    expect(counter.digest).not.toContain('_STALEX')
+
+    const evidence = await inv.collectEvidence({ industry })
+    expect(evidence.digest).toContain('_FRESHX')
+    expect(evidence.digest).not.toContain('_STALEX')
+  })
+
   it('同一预警同一天重复深挖复用既有调查', async () => {
     const again = await inv.createInvestigation({ alertId, manual: true })
     expect(again.created).toBe(false)
@@ -184,6 +213,12 @@ describe('desk investigation', () => {
     expect(retried.investigation.status).toBe('queued')
     expect(retried.investigation.errorMessage).toBeUndefined()
     expect(retried.investigation.progress).toBe(0)
+
+    // 已回到队列的同一问题不再 requeue：UPDATE 带 status='failed' 守卫。
+    const queuedAgain = await inv.createInvestigation({ alertId, manual: true, dedupeDate: '2026-02-02', question })
+    expect(queuedAgain.created).toBe(false)
+    expect(queuedAgain.investigation.id).toBe(manual.investigation.id)
+    expect(queuedAgain.investigation.status).toBe('queued')
   })
 
   it('有 LLM 时按预算调用只读工具，工具引用进入结论', async () => {

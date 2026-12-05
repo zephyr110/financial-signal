@@ -129,9 +129,11 @@ export function InvestigationSheet({
     setStarting(true)
     setError('')
     try {
+      // 重试沿用原调查的问题，否则去重键不同会再建一条新调查。
+      const question = investigation?.question
       const payload = target.kind === 'alert'
-        ? { alertId: target.alert.id }
-        : { judgmentId: target.judgment.id }
+        ? { alertId: target.alert.id, question }
+        : { judgmentId: target.judgment.id, question }
       const data = await deskApi<{ investigation: InvestigationView }>('/api/desk/investigations', {
         method: 'POST',
         body: JSON.stringify(payload),

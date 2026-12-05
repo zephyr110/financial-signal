@@ -41,10 +41,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const db = await getDb()
 
     if (req.method === 'DELETE') {
-      const id = queryInt(req.query.id, 0, 1, Number.MAX_SAFE_INTEGER)
-      if (!id) return sendError(req, res, 400, 'INVALID_ID', '记录 ID 无效')
-      const result = await db.execute({ sql: 'DELETE FROM journal_entries WHERE id = ?', args: [id] })
-      if (!result.rowsAffected) return sendError(req, res, 404, 'ENTRY_NOT_FOUND', '记录不存在')
+      // 不能用 queryInt：它会把 0/负数/小数夹到 1，误删 1 号日志。
+      const id = Number(req.query.id)
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        return sendError(req, res, 400, 'INVALID_ID', '记录 ID 无效')
+      }
+      const target = await db.execute({ sql: 'SELECT reason FROM journal_entries WHERE id = ?', args: [id] })
+      const targetRow = target.rows[0]
+      if (!targetRow) return sendError(req, res, 404, 'ENTRY_NOT_FOUND', '记录不存在')
+      // 与 demo.ts 的种子标记一致：示例日志只读，播种不会补回被删的行。
+      if (String(targetRow.reason ?? '').startsWith('【示例】')) {
+        return sendError(req, res, 409, 'DEMO_READONLY', '示例日志只读；请记录自己的决定')
+      }
+      await db.execute({ sql: 'DELETE FROM journal_entries WHERE id = ?', args: [id] })
       noStore(res)
       return res.status(200).json({ data: { id }, meta: await buildMeta() })
     }
@@ -52,11 +61,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === 'PATCH') {
       const id = Number(body.id)
       if (!Number.isInteger(id) || id <= 0) return sendError(req, res, 400, 'INVALID_ID', '记录 ID 无效')
-      if (body.outcomeNote !== undefined && typeof body.outcomeNote !== 'string') {
+      // 必须显式传字符串：缺省不能当作清除，否则部分更新会静默清空已有备注。
+      if (typeof body.outcomeNote !== 'string') {
         return sendError(req, res, 400, 'INVALID_OUTCOME_NOTE', '复盘备注需为文本')
       }
+      const target = await db.execute({ sql: 'SELECT reason FROM journal_entries WHERE id = ?', args: [id] })
+      const targetRow = target.rows[0]
+      if (!targetRow) return sendError(req, res, 404, 'ENTRY_NOT_FOUND', '记录不存在')
+      if (String(targetRow.reason ?? '').startsWith('【示例】')) {
+        return sendError(req, res, 409, 'DEMO_READONLY', '示例日志只读；请记录自己的决定')
+      }
       // 传空串表示清除复盘备注。
-      const outcomeNote = typeof body.outcomeNote === 'string' ? body.outcomeNote.trim().slice(0, 500) : ''
+      const outcomeNote = body.outcomeNote.trim().slice(0, 500)
       const result = await db.execute({
         sql: 'UPDATE journal_entries SET outcome_note = ? WHERE id = ?',
         args: [outcomeNote || null, id],

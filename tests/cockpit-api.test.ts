@@ -170,6 +170,7 @@ describe('cockpit API', () => {
       [{ id: 0, outcomeNote: 'x' }, 400, 'INVALID_ID'],
       [{ id: 99999, outcomeNote: 'x' }, 404, 'ENTRY_NOT_FOUND'],
       [{ id: 1, outcomeNote: 42 }, 400, 'INVALID_OUTCOME_NOTE'],
+      [{ id: 1 }, 400, 'INVALID_OUTCOME_NOTE'],
     ])('PATCH 非法输入 %j 被拒绝', async (body, status, code) => {
       const res = mockRes()
       await journalHandler(mockReq('PATCH', { body }), res)
@@ -196,6 +197,42 @@ describe('cockpit API', () => {
       await journalHandler(mockReq('DELETE'), missing)
       expect(missing._status).toBe(400)
       expect(missing._body.error.code).toBe('INVALID_ID')
+
+      // 0/负数不能被夹到 1 号记录上。
+      for (const bad of ['0', '-5']) {
+        const invalid = mockRes()
+        await journalHandler(mockReq('DELETE', { query: { id: bad } }), invalid)
+        expect(invalid._status).toBe(400)
+        expect(invalid._body.error.code).toBe('INVALID_ID')
+      }
+    })
+
+    it('示例日志只读：PATCH/DELETE 返回 409 且行保留', async () => {
+      const db = await dbModule.getDb()
+      const seeded = await db.execute({
+        sql: `INSERT INTO journal_entries
+                (entry_date, code, action, thesis_id, reason, outcome_note, created_at)
+              VALUES ('2026-10-22', NULL, 'watch', NULL, '【示例】演示日志', NULL, ?)`,
+        args: [new Date().toISOString()],
+      })
+      const id = Number(seeded.lastInsertRowid)
+
+      const patched = mockRes()
+      await journalHandler(mockReq('PATCH', { body: { id, outcomeNote: '不该写入' } }), patched)
+      expect(patched._status).toBe(409)
+      expect(patched._body.error.code).toBe('DEMO_READONLY')
+
+      const deleted = mockRes()
+      await journalHandler(mockReq('DELETE', { query: { id: String(id) } }), deleted)
+      expect(deleted._status).toBe(409)
+      expect(deleted._body.error.code).toBe('DEMO_READONLY')
+
+      const row = await db.execute({
+        sql: 'SELECT reason, outcome_note FROM journal_entries WHERE id = ?',
+        args: [id],
+      })
+      expect(row.rows).toHaveLength(1)
+      expect(row.rows[0]?.outcome_note).toBeNull()
     })
 
     it('不支持的方法返回 405 与 Allow', async () => {
@@ -239,6 +276,23 @@ describe('cockpit API', () => {
       const support = thesis.evidence.find((e: any) => e.direction === 'support')
       expect(support.sourceDocumentId).toBe('doc-1')
       expect(support.observedAt).toBe('2026-10-20')
+      // 证据按录入顺序返回：编辑器保存时原样回传，顺序不能每次保存都翻转。
+      expect(thesis.evidence.map((e: any) => e.summary)).toEqual([
+        '渠道调研显示动销环比改善',
+        '库存周转天数仍在高位',
+        '等待月度数据验证',
+      ])
+    })
+
+    it('空白 observedAt 由服务端回填，不落空字符串', async () => {
+      const res = await createThesis({
+        title: '观察时间回填测试',
+        evidence: [{ direction: 'support', summary: '回填用证据', observedAt: '   ' }],
+      })
+      expect(res._status).toBe(201)
+      const thesis = res._body.data.find((item: any) => item.title === '观察时间回填测试')
+      expect(thesis.evidence[0].observedAt).toBeTruthy()
+      expect(String(thesis.evidence[0].observedAt).trim()).not.toBe('')
     })
 
     it('更新传 evidence 整体替换，不传则保留原证据', async () => {

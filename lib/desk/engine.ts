@@ -449,6 +449,8 @@ interface MarketInputs {
   indexSourceId: string | null
   /** 因超过新鲜度门槛被排除的外盘行情条数。 */
   overseasStaleCount: number
+  /** 被排除行情涉及的信源，用于陈旧证据署名。 */
+  overseasStaleSourceIds: string[]
 }
 
 async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
@@ -498,6 +500,9 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
 
   // 陈旧外盘行情只提示、不打分：源停更时旧涨跌不能代表今天的隔夜方向。
   const freshOverseas = overseas.filter((quote) => isOverseasQuoteFresh(quote))
+  const overseasStaleSourceIds = [...new Set(
+    overseas.filter((quote) => !isOverseasQuoteFresh(quote)).map((quote) => quote.sourceId).filter(Boolean),
+  )]
   const overseasChanges = freshOverseas
     .map((quote) => quote.changePct)
     .filter((value): value is number => value != null)
@@ -511,6 +516,7 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
     overseasChange: overseasChanges.length ? round2(mean(overseasChanges)) : null,
     overseas: freshOverseas,
     overseasStaleCount: overseas.length - freshOverseas.length,
+    overseasStaleSourceIds,
   }
 }
 
@@ -543,8 +549,8 @@ function marketJudgment(
   const score = round2(clamp(breadthScore + limitScore + indexScore + overseasScore + turnoverScore, -100, 100))
   const stance = stanceOf(score)
   // 证据必须署名真实信源：免费源刷新时 source_id 是 eastmoney/tencent 等，只有 Tushare 模式才是 tushare。
-  const fallbackSourceId = str([...sourceMap.keys()][0], 'unknown')
-  const marketSourceId = inputs.overviewSourceId || inputs.indexSourceId || fallbackSourceId
+  // 无实际来源时标 unknown，不能挪用 source_registry 的第一个信源。
+  const marketSourceId = inputs.overviewSourceId || inputs.indexSourceId || 'unknown'
   const overseasSourceId = inputs.overseas[0]?.sourceId || 'cboe'
   const evidence: DeskEvidence[] = [
     {
@@ -585,7 +591,8 @@ function marketJudgment(
       id: `mj:${tradeDate}:overseas-stale`,
       kind: 'overseas',
       label: '外盘行情陈旧，未计入判断',
-      value: `${inputs.overseasStaleCount} 条超过 4 天未更新`,
+      value: `${inputs.overseasStaleCount} 条行情交易时间超 4 天或抓取超 48 小时`,
+      ...sourceEvidence(inputs.overseasStaleSourceIds[0] || inputs.overseas[0]?.sourceId || 'unknown', sourceMap, tradeDate, null),
     })
   }
 
@@ -609,7 +616,7 @@ function marketJudgment(
       inputs.indexChange != null && inputs.indexChange > 0 && breadthPct < 50 ? '指数上涨但多数个股下跌，可能存在权重拉抬' : '',
       inputs.overseasChange != null && inputs.overseasChange < -1 ? '外盘偏弱，开盘情绪可能承压' : '',
       !inputs.breadth.available ? '涨跌停数据未取到，广度结论置信度下调' : '',
-      !inputs.overseasChange && inputs.overseasStaleCount > 0 ? '外盘行情陈旧，判断未纳入外盘方向' : '',
+      inputs.overseasChange == null && inputs.overseasStaleCount > 0 ? '外盘行情陈旧，判断未纳入外盘方向' : '',
     ].filter(Boolean),
     evidence,
     sourceId: marketSourceId,
@@ -927,7 +934,8 @@ async function evaluateJudgments(tradeDate: string): Promise<number> {
       args: [tradeDate, cutoff],
     }),
     db.execute({
-      sql: 'SELECT judgment_id, horizon_days FROM judgment_evaluations',
+      // 基准缺失的行视为未完成：日后指数日线补齐时要在下一次刷新回填。
+      sql: 'SELECT judgment_id, horizon_days FROM judgment_evaluations WHERE benchmark_pct IS NOT NULL',
       args: [],
     }),
     // 基准用上证指数收盘价：库内唯一有完整指数日线的代码，沪深300 未采集。
@@ -970,10 +978,14 @@ async function evaluateJudgments(tradeDate: string): Promise<number> {
       const benchmarkPct = startClose && endClose && startClose > 0
         ? round2((endClose / startClose - 1) * 100)
         : null
+      // 冲突时只补基准，不改已冻结的收益与命中结果。
       const result = await db.execute({
-        sql: `INSERT OR IGNORE INTO judgment_evaluations
+        sql: `INSERT INTO judgment_evaluations
           (judgment_id, eval_date, horizon_days, hit, return_pct, benchmark_pct, note, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(judgment_id, eval_date, horizon_days) DO UPDATE SET
+            benchmark_pct = excluded.benchmark_pct
+          WHERE judgment_evaluations.benchmark_pct IS NULL AND excluded.benchmark_pct IS NOT NULL`,
         args: [
           judgmentId, dates[endIndex], horizon, hit ? 1 : 0, returnPct, benchmarkPct,
           stance === 'neutral' ? '中性判断以 ±1.5% 内为命中' : null, new Date().toISOString(),

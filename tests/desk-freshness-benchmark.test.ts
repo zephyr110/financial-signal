@@ -14,6 +14,7 @@ const failingFetch = (async () => new Response('', { status: 503 })) as typeof f
 let demo: typeof import('../lib/cockpit/demo')
 let engine: typeof import('../lib/desk/engine')
 let overseas: typeof import('../lib/desk/overseas')
+let repo: typeof import('../lib/desk/repo')
 let dbModule: typeof import('../lib/db')
 let prevTradeDate = ''
 let refreshResult: Awaited<ReturnType<typeof import('../lib/desk/engine').refreshDesk>>
@@ -27,6 +28,7 @@ describe('desk freshness and benchmark', () => {
     demo = await import('../lib/cockpit/demo')
     engine = await import('../lib/desk/engine')
     overseas = await import('../lib/desk/overseas')
+    repo = await import('../lib/desk/repo')
     dbModule = await import('../lib/db')
     await demo.ensureCockpitDemoSeed()
     const db = await dbModule.getDb()
@@ -111,6 +113,28 @@ describe('desk freshness and benchmark', () => {
     }
   })
 
+  it('基准收益缺失时，下一次刷新会回填且不改写已冻结的收益', async () => {
+    const db = await dbModule.getDb()
+    const cleared = await db.execute({
+      sql: 'UPDATE judgment_evaluations SET benchmark_pct = NULL WHERE eval_date = ? AND horizon_days = 1',
+      args: [demo.DEMO_TRADE_DATE],
+    })
+    expect(Number(cleared.rowsAffected)).toBeGreaterThan(0)
+
+    await engine.refreshDesk({ tradeDate: demo.DEMO_TRADE_DATE, fetchImpl: failingFetch })
+
+    const rows = await db.execute({
+      sql: 'SELECT hit, return_pct, benchmark_pct FROM judgment_evaluations WHERE eval_date = ? AND horizon_days = 1',
+      args: [demo.DEMO_TRADE_DATE],
+    })
+    expect(rows.rows.length).toBeGreaterThan(0)
+    for (const row of rows.rows) {
+      expect(row.benchmark_pct).not.toBeNull()
+      expect(row.hit).not.toBeNull()
+      expect(row.return_pct).not.toBeNull()
+    }
+  })
+
   it('过了复核日期的 open 判断在刷新后标记为过期', async () => {
     const db = await dbModule.getDb()
     await db.execute({
@@ -124,6 +148,11 @@ describe('desk freshness and benchmark', () => {
     await engine.refreshDesk({ tradeDate: demo.DEMO_TRADE_DATE, fetchImpl: failingFetch })
     const row = await db.execute({ sql: 'SELECT status FROM judgments WHERE id = ?', args: ['j:expired-test'] })
     expect(row.rows[0]?.status).toBe('expired')
+
+    // 过期只影响复核状态，历史交易日的快照仍要可查。
+    const snapshot = await repo.getDeskSnapshot('2026-09-30')
+    expect(snapshot.market?.id).toBe('j:expired-test')
+    expect(snapshot.market?.status).toBe('expired')
   })
 
   it('陈旧外盘只提示不参与打分', async () => {
@@ -151,10 +180,48 @@ describe('desk freshness and benchmark', () => {
     expect(freshQuote.rows[0]?.value).toBe('+1.5%（延迟行情）')
     expect(freshQuote.rows[0]?.source_id).toBe('cboe')
     const stale = await db.execute({
-      sql: 'SELECT value FROM judgment_evidence WHERE id = ?',
+      sql: 'SELECT value, source_id FROM judgment_evidence WHERE id = ?',
       args: [`mj:${demo.DEMO_TRADE_DATE}:overseas-stale`],
     })
-    expect(stale.rows[0]?.value).toBe('1 条超过 4 天未更新')
+    // 文案要覆盖两个陈旧分支（交易时间超 4 天 / 抓取超 48 小时），并署名陈旧行情的信源。
+    expect(stale.rows[0]?.value).toBe('1 条行情交易时间超 4 天或抓取超 48 小时')
+    expect(stale.rows[0]?.source_id).toBe('cboe')
+  })
+
+  it('外盘均值恰为 0 时不再提示未纳入外盘方向', async () => {
+    const db = await dbModule.getDb()
+    const now = Date.now()
+    const iso = (ms: number) => new Date(ms).toISOString()
+    await db.execute({ sql: 'DELETE FROM overseas_quotes', args: [] })
+    for (const [symbol, change] of [['_DJI', 2], ['_IXIC', -2]] as const) {
+      await db.execute({
+        sql: `INSERT INTO overseas_quotes
+                (symbol, trade_time, price, previous_close, change_pct, source_id, delay_minutes, is_demo, fetched_at)
+              VALUES (?, ?, 100, 100, ?, 'cboe', 15, 0, ?)`,
+        args: [symbol, iso(now - 3600_000), change, iso(now)],
+      })
+    }
+    await db.execute({
+      sql: `INSERT INTO overseas_quotes
+              (symbol, trade_time, price, previous_close, change_pct, source_id, delay_minutes, is_demo, fetched_at)
+            VALUES ('_STALEZ', ?, 100, 105, -5, 'cboe', 15, 0, ?)`,
+      args: [iso(now - 10 * 24 * 3600_000), iso(now)],
+    })
+
+    await engine.refreshDesk({ tradeDate: demo.DEMO_TRADE_DATE, fetchImpl: failingFetch })
+
+    const evidence = await db.execute({
+      sql: 'SELECT value FROM judgment_evidence WHERE id = ?',
+      args: [`mj:${demo.DEMO_TRADE_DATE}:overseas`],
+    })
+    expect(evidence.rows[0]?.value).toBe('0%（延迟行情）')
+
+    const judgment = await db.execute({
+      sql: 'SELECT risks_json FROM judgments WHERE id = ?',
+      args: [`j:${demo.DEMO_TRADE_DATE}:market`],
+    })
+    const risks = JSON.parse(String(judgment.rows[0]?.risks_json || '[]')) as string[]
+    expect(risks.some((risk) => risk.includes('未纳入外盘方向'))).toBe(false)
   })
 
   afterAll(async () => {
