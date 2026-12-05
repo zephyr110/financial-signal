@@ -11,6 +11,7 @@ import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { ThesisCard } from '@/components/cockpit/thesis-card'
 import { ThesisActions, ThesisComposer } from '@/components/cockpit/thesis-editor'
 import { JournalComposer } from '@/components/cockpit/journal-composer'
+import { JournalEntryActions } from '@/components/cockpit/journal-actions'
 import { Badge } from '@/components/ui/badge'
 import { Disclosure, EmptyState, SectionHeader, SectionLink } from '@/components/cockpit/bits'
 
@@ -171,6 +172,7 @@ export default function ResearchPage({
                   {entry.outcomeNote && (
                     <p className="ck-journal-outcome">复盘：{entry.outcomeNote}</p>
                   )}
+                  <JournalEntryActions entry={entry} />
                 </article>
               ))}
             </div>

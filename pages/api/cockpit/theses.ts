@@ -90,24 +90,72 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return sendError(req, res, 409, 'DEMO_READONLY', '示例论点只读；请新建自己的论点')
     }
     const now = new Date().toISOString()
+    // evidence 缺省表示"不动已有证据"；显式传数组则整体替换。
+    const rawEvidence = body.evidence
+    let evidence: Array<{ direction: string; summary: string; sourceDocumentId: string | null; observedAt: string }> | null = null
+    if (rawEvidence !== undefined) {
+      if (!Array.isArray(rawEvidence) || rawEvidence.length > 12) {
+        return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据需为不超过 12 条的数组')
+      }
+      evidence = []
+      for (const item of rawEvidence) {
+        const row = item && typeof item === 'object' ? item as Record<string, unknown> : {}
+        const direction = typeof row.direction === 'string' ? row.direction : ''
+        if (!['support', 'oppose', 'neutral'].includes(direction)) {
+          return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据方向应为 support、oppose 或 neutral')
+        }
+        const summary = typeof row.summary === 'string' ? row.summary.trim() : ''
+        if (!summary || summary.length > 200) {
+          return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据描述需为 1–200 字')
+        }
+        const sourceDocumentId = typeof row.sourceDocumentId === 'string' ? row.sourceDocumentId.trim() : ''
+        if (sourceDocumentId.length > 200) {
+          return sendError(req, res, 400, 'INVALID_EVIDENCE', '来源文档 ID 过长')
+        }
+        const observedAt = typeof row.observedAt === 'string' && row.observedAt.length <= 40 ? row.observedAt : now
+        evidence.push({ direction, summary, sourceDocumentId: sourceDocumentId || null, observedAt })
+      }
+    }
+
     let id = requestedId
-    if (id) {
-      const existing = await db.execute({ sql: 'SELECT id FROM theses WHERE id = ?', args: [id] })
-      if (!existing.rows[0]) return sendError(req, res, 404, 'THESIS_NOT_FOUND', '论点不存在')
-      await db.execute({
-        sql: `UPDATE theses SET code = ?, title = ?, claim = ?, horizon = ?, status = ?,
-              confidence = ?, invalidation_json = ?, updated_at = ? WHERE id = ?`,
-        args: [code, title, claim, horizon, status, confidence, JSON.stringify(invalidation), now, id],
-      })
-    } else {
-      id = crypto.randomUUID()
-      await db.execute({
-        sql: `INSERT INTO theses
-              (id, code, title, claim, horizon, status, confidence, invalidation_json,
-               created_at, updated_at, last_reviewed_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-        args: [id, code, title, claim, horizon, status, confidence, JSON.stringify(invalidation), now, now],
-      })
+    const tx = await db.transaction('write')
+    try {
+      if (id) {
+        const existing = await tx.execute({ sql: 'SELECT id FROM theses WHERE id = ?', args: [id] })
+        if (!existing.rows[0]) {
+          await tx.rollback()
+          return sendError(req, res, 404, 'THESIS_NOT_FOUND', '论点不存在')
+        }
+        await tx.execute({
+          sql: `UPDATE theses SET code = ?, title = ?, claim = ?, horizon = ?, status = ?,
+                confidence = ?, invalidation_json = ?, updated_at = ? WHERE id = ?`,
+          args: [code, title, claim, horizon, status, confidence, JSON.stringify(invalidation), now, id],
+        })
+      } else {
+        id = crypto.randomUUID()
+        await tx.execute({
+          sql: `INSERT INTO theses
+                (id, code, title, claim, horizon, status, confidence, invalidation_json,
+                 created_at, updated_at, last_reviewed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          args: [id, code, title, claim, horizon, status, confidence, JSON.stringify(invalidation), now, now],
+        })
+      }
+      if (evidence) {
+        await tx.execute({ sql: 'DELETE FROM thesis_evidence WHERE thesis_id = ?', args: [id] })
+        for (const item of evidence) {
+          await tx.execute({
+            sql: `INSERT INTO thesis_evidence
+                  (thesis_id, direction, summary, source_document_id, observed_at, created_at)
+                  VALUES (?, ?, ?, ?, ?, ?)`,
+            args: [id, item.direction, item.summary, item.sourceDocumentId, item.observedAt, now],
+          })
+        }
+      }
+      await tx.commit()
+    } catch (err) {
+      try { await tx.rollback() } catch { /* tx already closed */ }
+      throw err
     }
     noStore(res)
     return res.status(requestedId ? 200 : 201).json({ data: await getTheses(), meta: await buildMeta() })

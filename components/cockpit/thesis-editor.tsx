@@ -17,6 +17,17 @@ const CONFIDENCE_ITEMS = [
   { value: '中', label: '中' },
   { value: '高', label: '高' },
 ]
+const EVIDENCE_DIRECTION_ITEMS = [
+  { value: 'support', label: '支撑' },
+  { value: 'oppose', label: '反方' },
+  { value: 'neutral', label: '中性' },
+]
+
+type EvidenceDraft = {
+  direction: 'support' | 'oppose' | 'neutral'
+  summary: string
+  sourceDocumentId: string
+}
 
 export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   const router = useRouter()
@@ -29,8 +40,29 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   const [status, setStatus] = useState<ThesisStatus>(initial?.status || 'active')
   const [confidence, setConfidence] = useState(initial?.confidence || '中')
   const [invalidation, setInvalidation] = useState((initial?.invalidation || []).join('\n'))
+  const [evidenceRows, setEvidenceRows] = useState<EvidenceDraft[]>(
+    (initial?.evidence || []).map((item) => ({
+      direction: item.direction,
+      summary: item.summary,
+      sourceDocumentId: item.sourceDocumentId || '',
+    })),
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  function updateEvidence(index: number, patch: Partial<EvidenceDraft>) {
+    setEvidenceRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  }
+
+  function removeEvidence(index: number) {
+    setEvidenceRows((rows) => rows.filter((_, i) => i !== index))
+  }
+
+  function addEvidence() {
+    setEvidenceRows((rows) => (
+      rows.length >= 12 ? rows : [...rows, { direction: 'support', summary: '', sourceDocumentId: '' }]
+    ))
+  }
 
   function resetForm() {
     setCode('')
@@ -40,6 +72,7 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
     setStatus('active')
     setConfidence('中')
     setInvalidation('')
+    setEvidenceRows([])
     setError(null)
   }
 
@@ -63,6 +96,13 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
         status,
         confidence,
         invalidation: lines,
+        evidence: evidenceRows
+          .map((row) => ({
+            direction: row.direction,
+            summary: row.summary.trim(),
+            sourceDocumentId: row.sourceDocumentId.trim() || undefined,
+          }))
+          .filter((row) => row.summary),
       }, { fallbackMessage: '保存论点失败。' })
       // 表单收在 Disclosure 里；保存后收起并清空草稿，避免误重复提交。
       if (!editing) resetForm()
@@ -177,6 +217,52 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
             placeholder={'例如：连续两个季度毛利率低于 60%\n例如：核心产品批价跌破 800 元'}
             onChange={(event) => setInvalidation(event.target.value)}
           />
+        </div>
+        <div className="ck-field ck-field-full">
+          <span className="ck-label">支撑 / 反方证据（条数会显示在论点卡片上）</span>
+          {evidenceRows.length === 0 && (
+            <p className="ck-form-hint">还没有证据条目；支撑与反方事实都记在这里，复盘时对照。</p>
+          )}
+          {evidenceRows.map((item, index) => (
+            <div key={index} className="flex flex-col gap-2 md:flex-row md:items-center">
+              <Select
+                items={EVIDENCE_DIRECTION_ITEMS}
+                value={item.direction}
+                onValueChange={(value) => updateEvidence(index, { direction: value as EvidenceDraft['direction'] })}
+              >
+                <SelectTrigger className="w-full md:w-24" aria-label={`证据 ${index + 1} 方向`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EVIDENCE_DIRECTION_ITEMS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                className="flex-1 text-base md:text-sm"
+                value={item.summary}
+                maxLength={200}
+                placeholder="证据摘要，如：Q3 批价环比回升 5%"
+                aria-label={`证据 ${index + 1} 摘要`}
+                onChange={(event) => updateEvidence(index, { summary: event.target.value })}
+              />
+              <Input
+                className="w-full text-base md:w-44 md:text-sm"
+                value={item.sourceDocumentId}
+                maxLength={200}
+                placeholder="来源文档 ID（可选）"
+                aria-label={`证据 ${index + 1} 来源文档`}
+                onChange={(event) => updateEvidence(index, { sourceDocumentId: event.target.value })}
+              />
+              <Button type="button" variant="ghost" size="sm" onClick={() => removeEvidence(index)}>
+                移除
+              </Button>
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" onClick={addEvidence} disabled={evidenceRows.length >= 12}>
+            添加证据
+          </Button>
         </div>
       </div>
       <div className="ck-form-actions">

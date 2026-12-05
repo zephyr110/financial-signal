@@ -247,6 +247,14 @@ export interface PortfolioView {
   isDemo: boolean
 }
 
+export interface ThesisEvidenceView {
+  id: number
+  direction: 'support' | 'oppose' | 'neutral'
+  summary: string
+  sourceDocumentId?: string
+  observedAt: string
+}
+
 export interface ThesisView {
   id: string
   code: string
@@ -260,6 +268,7 @@ export interface ThesisView {
   supportCount: number
   opposeCount: number
   lastReviewedAt?: string
+  evidence: ThesisEvidenceView[]
 }
 
 export interface StockDetail {

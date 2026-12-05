@@ -26,7 +26,7 @@ function bodyObject(body: unknown): Record<string, unknown> {
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (!ensureMethod(req, res, ['GET', 'POST'])) return
+  if (!ensureMethod(req, res, ['GET', 'POST', 'PATCH', 'DELETE'])) return
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
 
@@ -38,6 +38,34 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return sendError(req, res, 403, 'ORIGIN_MISMATCH', '拒绝跨站写入')
     }
     const body = bodyObject(req.body)
+    const db = await getDb()
+
+    if (req.method === 'DELETE') {
+      const id = queryInt(req.query.id, 0, 1, Number.MAX_SAFE_INTEGER)
+      if (!id) return sendError(req, res, 400, 'INVALID_ID', '记录 ID 无效')
+      const result = await db.execute({ sql: 'DELETE FROM journal_entries WHERE id = ?', args: [id] })
+      if (!result.rowsAffected) return sendError(req, res, 404, 'ENTRY_NOT_FOUND', '记录不存在')
+      noStore(res)
+      return res.status(200).json({ data: { id }, meta: await buildMeta() })
+    }
+
+    if (req.method === 'PATCH') {
+      const id = Number(body.id)
+      if (!Number.isInteger(id) || id <= 0) return sendError(req, res, 400, 'INVALID_ID', '记录 ID 无效')
+      if (body.outcomeNote !== undefined && typeof body.outcomeNote !== 'string') {
+        return sendError(req, res, 400, 'INVALID_OUTCOME_NOTE', '复盘备注需为文本')
+      }
+      // 传空串表示清除复盘备注。
+      const outcomeNote = typeof body.outcomeNote === 'string' ? body.outcomeNote.trim().slice(0, 500) : ''
+      const result = await db.execute({
+        sql: 'UPDATE journal_entries SET outcome_note = ? WHERE id = ?',
+        args: [outcomeNote || null, id],
+      })
+      if (!result.rowsAffected) return sendError(req, res, 404, 'ENTRY_NOT_FOUND', '记录不存在')
+      noStore(res)
+      return res.status(200).json({ data: { id, outcomeNote: outcomeNote || null }, meta: await buildMeta() })
+    }
+
     const entryDate = typeof body.entryDate === 'string' ? body.entryDate : todayShanghai()
     if (!/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) {
       return sendError(req, res, 400, 'INVALID_DATE', '记录日期格式应为 YYYY-MM-DD')
@@ -61,7 +89,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const thesisId = typeof body.thesisId === 'string' && body.thesisId.trim() ? body.thesisId.trim() : null
     const outcomeNote = typeof body.outcomeNote === 'string' ? body.outcomeNote.trim().slice(0, 500) : null
 
-    const db = await getDb()
     if (thesisId) {
       const thesis = await db.execute({ sql: 'SELECT id FROM theses WHERE id = ?', args: [thesisId] })
       if (!thesis.rows[0]) return sendError(req, res, 400, 'THESIS_NOT_FOUND', '关联论点不存在')
