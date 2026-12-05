@@ -1,8 +1,7 @@
 /**
  * P2.2 观察列表 Watchlist v1 —— 纯前端 localStorage 实现。
  *
- * WatchlistService 接口抽象：v2 账号体系只需换实现（R3 缓解），
- * 数据模型（type, id, addedAt）与未来后端表一一对应。
+ * 数据模型（type, id, addedAt）与后端表一一对应。
  * 事件名约定：添加报 watchlist_add、移除报 watchlist_remove（各自独立计数，
  * 避免移除动作污染 value.ts 的"添加率"指标）。
  */
@@ -14,17 +13,6 @@ export interface WatchlistItem {
   type: WatchlistType;
   id: string;
   addedAt: string;
-}
-
-export interface WatchlistService {
-  /** 全部条目（按加入时间倒序）。 */
-  getAll(): WatchlistItem[];
-  has(type: WatchlistType, id: string): boolean;
-  /** 切换跟踪状态，返回新状态（true = 已跟踪）。 */
-  toggle(type: WatchlistType, id: string): boolean;
-  remove(type: WatchlistType, id: string): void;
-  /** 订阅变更（跨组件/跨 tab 同步），返回退订函数。 */
-  subscribe(cb: () => void): () => void;
 }
 
 const STORAGE_KEY = 'financial-signals-watchlist';

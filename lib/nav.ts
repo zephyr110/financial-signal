@@ -77,8 +77,6 @@ export const TODAY_VIEWS = [
   { href: '/', label: '新闻线索', icon: Newspaper, key: 'news' },
 ] as const
 
-export type TodayView = (typeof TODAY_VIEWS)[number]['key']
-
 // 手机底栏固定五个入口。显式列出 href：新增侧栏项不会悄悄挤进 grid-cols-5。
 const MOBILE_HREFS = ['/today', '/paper', '/watchlist', '/portfolio', '/tasks']
 const ALL_NAV_ITEMS = SIDEBAR_GROUPS.flatMap((group) => group.items)

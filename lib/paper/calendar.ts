@@ -15,7 +15,6 @@ import {
  */
 
 export { addCalendarDays, weekdayOf }
-export { isCalendarDate as isDateString, isWeekendDate as isWeekend }
 
 export function nextWeekday(dateExclusive: string): string {
   let cursor = addCalendarDays(dateExclusive, 1)
@@ -111,16 +110,6 @@ export async function addPaperTradingDays(tradeDate: string, n: number): Promise
     cursor = forward ? await nextPaperTradingDate(cursor) : await previousPaperTradingDate(cursor)
   }
   return cursor
-}
-
-export async function openDatesBetween(startDate: string, endDate: string): Promise<string[]> {
-  const db = await getDb()
-  const r = await db.execute({
-    sql: `SELECT trade_date FROM trading_calendar
-          WHERE is_open = 1 AND trade_date BETWEEN ? AND ? ORDER BY trade_date ASC`,
-    args: [startDate, endDate],
-  })
-  return r.rows.map((row) => String(row.trade_date))
 }
 
 /** 当日行情是否真的落库：休市日即使被按工作日推断也会在这里被拦住。 */

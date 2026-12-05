@@ -1882,7 +1882,7 @@ async function baselineSchema(db) {
       created_at TEXT    NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_event_type    ON event_log(event_type);
-    -- 事件日志只按 id 倒序读取（getEventLog），created_at/entity_id 索引徒增写入开销（C11）
+    -- 事件日志只按 id 倒序读取，created_at/entity_id 索引徒增写入开销（C11）
     DROP INDEX IF EXISTS idx_event_created;
     DROP INDEX IF EXISTS idx_event_entity;
 
@@ -4174,32 +4174,6 @@ export async function logEvent(
 }
 
 /**
- * 查询事件日志（按时间倒序）。
- * @param eventType 可选，按类型过滤
- * @param limit 条数上限
- */
-export async function getEventLog(eventType?: string, limit = 100) {
-  const db = await getDb();
-  const safeLimit = Number.isFinite(limit) ? Math.min(limit, 1000) : 100;
-  const result = eventType
-    ? await db.execute({
-        sql: 'SELECT * FROM event_log WHERE event_type = ? ORDER BY id DESC LIMIT ?',
-        args: [eventType, safeLimit],
-      })
-    : await db.execute({
-        sql: 'SELECT * FROM event_log ORDER BY id DESC LIMIT ?',
-        args: [safeLimit],
-      });
-  return result.rows.map((r: Record<string, unknown>) => ({
-    id: rowId(r.id),
-    event_type: r.event_type,
-    entity_id: rowId(r.entity_id),
-    payload: parseJsonOrNull(r.payload as string), // 对象 payload 不被丢成 []
-    created_at: r.created_at,
-  }));
-}
-
-/**
  * 事件日志保留策略:清理超过 retentionDays 的埋点行。
  * append-only 表若无保留策略会无限膨胀;调用方(写路径 /api/events)
  * 每小时至多触发一次,不阻塞主流程。
@@ -4223,7 +4197,7 @@ export async function pruneEventLog(retentionDays = 90) {
 
 /**
  * P2.1 埋点按日聚合：每天每类事件计数 + 独立 session 数。
- * 供 /api/cron/stats 与 P2.5 验证报告使用（json_extract 依赖 SQLite JSON1，libsql 内置）。
+ * 供 P2.5 验证报告使用（json_extract 依赖 SQLite JSON1，libsql 内置）。
  */
 export async function getEventAnalytics(days = 7) {
   const db = await getDb();

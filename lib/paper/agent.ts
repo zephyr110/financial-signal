@@ -263,19 +263,6 @@ export interface AgentContextPayload {
   priorDecisions: AgentPriorDecision[]
 }
 
-export interface AgentRawDecision {
-  symbol: string
-  action: AgentAction
-  conviction: number
-  thesis: string
-  evidence: string[]
-  counterEvidence: string[]
-  invalidation: string
-  plannedPriceCents: number | null
-  stopPriceCents: number | null
-  reducePct: number | null
-}
-
 export interface AgentDecisionPlan {
   seq: number
   symbolCode: string

@@ -359,11 +359,3 @@ export function startLiveScheduler(): boolean {
   console.log('[live] 交易时段抓取已启动')
   return true
 }
-
-export function stopLiveScheduler(): void {
-  const holder = globalThis as Record<string, unknown>
-  const scheduler = holder[SINGLETON_KEY] as LiveScheduler | undefined
-  if (!scheduler) return
-  scheduler.stop()
-  delete holder[SINGLETON_KEY]
-}

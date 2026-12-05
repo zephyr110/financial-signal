@@ -66,10 +66,6 @@ export function findAdviceLanguage(text: string): string[] {
   return hits
 }
 
-export function assertNoAdvice(text: string): string[] {
-  return findAdviceLanguage(text)
-}
-
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0
   return Math.min(1, Math.max(0, value))

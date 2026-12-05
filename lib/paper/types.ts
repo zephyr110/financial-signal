@@ -5,14 +5,9 @@ export type PaperBoard =
   | 'fund_sh' | 'fund_sz'
 export type PaperSide = 'buy' | 'sell'
 export type PaperOrderType = 'open_market' | 'open_price_condition'
-export type PaperCardStatus =
-  | 'active' | 'triggered' | 'confirmed' | 'executed'
-  | 'not_triggered' | 'invalidated' | 'expired' | 'dismissed'
 export type PaperOrderStatus =
   | 'confirmed' | 'settlement_pending' | 'filled' | 'rejected'
   | 'expired' | 'trigger_not_met' | 'canceled'
-export type PaperStance = 'observe' | 'candidate' | 'caution' | 'avoid'
-export type PaperIntent = 'none' | 'buy' | 'add' | 'reduce' | 'exit'
 export type PaperHorizon = 'short' | 'swing' | 'medium'
 export type DataQuality = 'pass' | 'warn' | 'fail'
 

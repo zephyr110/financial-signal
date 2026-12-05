@@ -52,6 +52,3 @@ export interface AgentTurnResult {
   /** 最终回复的数据库 id（前端据此挂载重新生成/版本按钮） */
   assistantMessageId: number;
 }
-
-/** 工具协议常量：模型输出的工具调用 JSON 格式 */
-export const TOOL_CALL_JSON = `{"tool":"<工具名>","args":{...}}`;

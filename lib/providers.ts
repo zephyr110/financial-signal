@@ -32,10 +32,6 @@ export function registerNewsSource(provider: NewsSourceProvider) {
   newsSources.set(provider.id, provider);
 }
 
-export function getNewsSource(id: string): NewsSourceProvider | undefined {
-  return newsSources.get(id);
-}
-
 /**
  * 启用中的信源列表。
  *
@@ -58,9 +54,4 @@ export function getActiveNewsSources(): NewsSourceProvider[] {
     return all;
   }
   return all.filter((p) => whitelist.includes(p.id));
-}
-
-/** 已注册的全部信源（含禁用），用于统计/诊断。 */
-export function getAllNewsSources(): NewsSourceProvider[] {
-  return [...newsSources.values()];
 }

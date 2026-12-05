@@ -97,16 +97,6 @@ function alertFromRow(row: Row): AlertView {
   }
 }
 
-export async function listJudgmentDates(limit = 30): Promise<string[]> {
-  const db = await getDb()
-  const res = await db.execute({
-    sql: `SELECT DISTINCT trade_date FROM judgments WHERE status <> 'superseded'
-          ORDER BY trade_date DESC LIMIT ?`,
-    args: [Math.max(1, Math.min(100, limit))],
-  })
-  return (res.rows as unknown as Row[]).map((row) => str(row.trade_date))
-}
-
 async function loadEvidence(judgmentIds: string[]): Promise<Map<string, DeskEvidence[]>> {
   const map = new Map<string, DeskEvidence[]>()
   if (!judgmentIds.length) return map
@@ -432,10 +422,4 @@ export async function acknowledgeAllOpenAlerts(): Promise<number> {
     args: [new Date().toISOString()],
   })
   return Number(res.rowsAffected) || 0
-}
-
-export async function getAlert(id: string): Promise<AlertView | null> {
-  const db = await getDb()
-  const res = await db.execute({ sql: 'SELECT * FROM alerts WHERE id = ?', args: [id] })
-  return res.rows[0] ? alertFromRow(res.rows[0] as unknown as Row) : null
 }

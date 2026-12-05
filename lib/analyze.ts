@@ -1,11 +1,8 @@
 import { getUnanalyzedNews, getNeedsDeepAnalysis, getHighSignalNews, insertAnalysis, updateDeepAnalysis, saveEventThreads, logEvent, EVENT_TYPES, getPipelineCursor, setPipelineCursor, resetStuckCursor } from './db';
 import { describeProvider, getEffectiveLlmConfig } from './llm/config';
-import { chatCompletion, getUsageStats, getCostEstimate } from './llm/client';
+import { chatCompletion } from './llm/client';
 import { SCORE_TO_IMPACT } from './constants';
 import { stripToolProtocolFromAnswer } from './agent/format';
-
-// Re-export for backward compatibility (used by /api/cron/stats)
-export { getUsageStats, getCostEstimate };
 
 // --- System Prompt ---
 

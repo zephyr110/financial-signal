@@ -1,6 +1,5 @@
 /** 整数分/整数股的取整工具；所有除法显式指定舍入方向。 */
 
-export const YUAN_CENTS = 100
 export const PPM = 1_000_000
 
 /** a、b 均为非负整数。 */
