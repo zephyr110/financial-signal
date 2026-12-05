@@ -45,7 +45,7 @@ export function CockpitShell({
   return (
     <AppShell title={title} actions={actions}>
       {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
-      <div className={`w-full pb-10 sm:pb-14 ${CONTENT_GUTTER}`}>
+      <div className={`w-full pb-8 ${CONTENT_GUTTER}`}>
         <div className="min-w-0" id="ck-main">
           <header className="flex flex-wrap items-start justify-between gap-3 pb-5 pt-6">
             <div className="min-w-0">

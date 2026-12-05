@@ -25,7 +25,7 @@ export function DeskPanel({
 }) {
   return (
     <Card className={cn('flex min-h-[300px] flex-col gap-0 overflow-hidden py-0 xl:min-h-0', className)}>
-      <CardHeader className="relative flex shrink-0 flex-row items-center justify-between gap-2 px-4 py-2.5 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 after:content-['']">
+      <CardHeader className="relative flex shrink-0 flex-row items-center justify-between gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 after:content-['']">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>
           <h2 className="truncate text-[14px] font-semibold tracking-tight">{title}</h2>

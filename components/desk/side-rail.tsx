@@ -185,7 +185,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <Card className="flex min-h-[360px] flex-col gap-0 overflow-hidden py-0 xl:min-h-0">
-      <CardHeader className="relative flex shrink-0 flex-row items-center gap-2 px-4 py-2.5 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 after:content-['']">
+      <CardHeader className="relative flex shrink-0 flex-row items-center gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 after:content-['']">
         <ShieldCheck className="size-4 text-muted-foreground" />
         <h2 className="text-[14px] font-semibold tracking-tight">研究台</h2>
         <span className="truncate text-xs text-muted-foreground">动作 / 项目 / 记忆</span>
