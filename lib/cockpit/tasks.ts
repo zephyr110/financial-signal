@@ -490,7 +490,8 @@ function assertPaperDataReady(result: PaperJobResult): void {
 
 /** 模型/数据暂态失败也要走任务重试，不能静默留空。 */
 const AGENT_RETRYABLE = new Set([
-  'NO_MARKET_DATA', 'LLM_INVALID_OUTPUT', 'LLM_NOT_CONFIGURED', 'PLAN_PERSIST_FAILED',
+  'NO_MARKET_DATA', 'LLM_INVALID_OUTPUT', 'LLM_TIMEOUT', 'LLM_UNAVAILABLE',
+  'LLM_NOT_CONFIGURED', 'PLAN_PERSIST_FAILED',
 ])
 
 function assertAgentPlanGenerated(result: { skipped: boolean; reason?: string; barsDate: string }): void {

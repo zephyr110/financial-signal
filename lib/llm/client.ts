@@ -17,13 +17,25 @@ function pushUsage(entry) {
   if (usageLog.length > USAGE_LOG_MAX) usageLog.splice(0, usageLog.length - USAGE_LOG_MAX);
 }
 
+/** 超时/断网与服务端拒绝是传输层问题，用 code 与内容校验失败区分开，调用方才能如实记账。 */
+export class LlmRequestError extends Error {
+  code: 'LLM_TIMEOUT' | 'LLM_UNAVAILABLE';
+
+  constructor(message, code) {
+    super(message);
+    this.name = 'LlmRequestError';
+    this.code = code;
+  }
+}
+
 /**
  * OpenAI-compatible chat completion.
  *
  * @param stream  为 true 时使用 SSE 流式响应，逐段回调 onDelta(text)
  * @param onDelta 流式时每个内容片段回调（用于前端打字机式展示）
+ * @param timeoutMs 单次调用超时；长输出调用可覆盖默认值
  */
-export async function chatCompletion({ systemPrompt = undefined, userMessage = undefined, messages = undefined, extra = undefined, temperature = undefined, maxTokens = undefined, stream = false, onDelta = undefined }) {
+export async function chatCompletion({ systemPrompt = undefined, userMessage = undefined, messages = undefined, extra = undefined, temperature = undefined, maxTokens = undefined, stream = false, onDelta = undefined, timeoutMs = LLM_CONFIG.timeoutMs }) {
   // 运行时设置（设置弹窗）优先于环境变量：model/baseUrl/apiKey 每次调用读取（30s 缓存）
   const cfg = await getEffectiveLlmConfig();
   const url = (cfg.baseUrl || LLM_CONFIG.baseUrl).replace(/\/+$/, '');
@@ -34,7 +46,7 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
         ? `${url}/chat/completions`
         : `${url}/v1/chat/completions`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), LLM_CONFIG.timeoutMs);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const body = {
@@ -62,7 +74,7 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
 
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`LLM API ${res.status}: ${text.slice(0, 300)}`);
+      throw new LlmRequestError(`LLM API ${res.status}: ${text.slice(0, 300)}`, 'LLM_UNAVAILABLE');
     }
 
     if (!stream) {
@@ -118,6 +130,20 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
       usage,
     });
     return { content, usage, model: cfg.model };
+  } catch (err) {
+    if (err instanceof LlmRequestError) throw err;
+    if (err && err.name === 'AbortError') {
+      throw new LlmRequestError(
+        `模型请求超时（${Math.round(timeoutMs / 1000)} 秒）`,
+        'LLM_TIMEOUT',
+      );
+    }
+    // undici 的断网/解析失败都是 TypeError('fetch failed')，真正原因在 cause 里
+    if (err instanceof TypeError) {
+      const cause = err.cause instanceof Error && err.cause.message ? `（${err.cause.message}）` : '';
+      throw new LlmRequestError(`模型服务连接失败${cause}`, 'LLM_UNAVAILABLE');
+    }
+    throw err;
   } finally {
     clearTimeout(timeout);
   }

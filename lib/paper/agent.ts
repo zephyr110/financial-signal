@@ -40,6 +40,8 @@ import type { PaperBoard, PaperPolicy } from './types'
 
 const PROMPT_VERSION = 'paper-agent-v3'
 const MAX_ATTEMPTS = 2
+// 4000 token 的 JSON 计划在晚高峰常超过 60 秒；沿用普通调用的默认超时会把整晚切成失败窗口。
+const PLAN_LLM_TIMEOUT_MS = 120_000
 const MAX_DECISIONS = 8
 const MAX_NEWS = 40
 const MAX_TRUTHY_HISTORY = 30
@@ -1022,6 +1024,20 @@ export interface AgentPlanJobResult {
   detail: Record<string, unknown>
 }
 
+export type AgentPlanFailureCode = 'LLM_TIMEOUT' | 'LLM_UNAVAILABLE' | 'LLM_INVALID_OUTPUT'
+
+const PLAN_FAILURE_LABEL: Record<AgentPlanFailureCode, string> = {
+  LLM_TIMEOUT: '模型请求超时',
+  LLM_UNAVAILABLE: '模型服务不可用',
+  LLM_INVALID_OUTPUT: '模型输出未通过校验',
+}
+
+/** 只有传输层失败带 code；JSON 收口与归一化抛错都算模型输出问题。 */
+export function classifyAgentPlanFailure(err: unknown): AgentPlanFailureCode {
+  const code = (err as { code?: unknown } | null)?.code
+  return code === 'LLM_TIMEOUT' || code === 'LLM_UNAVAILABLE' ? code : 'LLM_INVALID_OUTPUT'
+}
+
 /** 17:35 收盘后：复盘上一期、读取本期数据、让模型给出次日计划并落库。 */
 export async function runPaperAgentPlan(input: {
   experimentId?: string | null
@@ -1095,8 +1111,11 @@ export async function runPaperAgentPlan(input: {
   let lastRaw = ''
   let usageJson: string | null = null
   let feedback = ''
+  let failureCode: AgentPlanFailureCode = 'LLM_INVALID_OUTPUT'
   for (let i = 0; i < MAX_ATTEMPTS; i += 1) {
     const attemptNo = run.attemptStart + i
+    let attemptRaw = ''
+    let attemptUsage: string | null = null
     try {
       const result = await chatCompletion({
         systemPrompt: systemPrompt(context),
@@ -1104,9 +1123,12 @@ export async function runPaperAgentPlan(input: {
         temperature: 0.2,
         maxTokens: 4000,
         extra: { response_format: { type: 'json_object' } },
+        timeoutMs: PLAN_LLM_TIMEOUT_MS,
       })
+      attemptRaw = result.content
+      attemptUsage = result.usage ? JSON.stringify(result.usage) : null
       lastRaw = result.content
-      usageJson = result.usage ? JSON.stringify(result.usage) : null
+      usageJson = attemptUsage
       plan = normalizeAgentPlan(extractAgentJson(result.content), {
         symbols,
         policy,
@@ -1123,15 +1145,20 @@ export async function runPaperAgentPlan(input: {
       break
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err)
-      feedback = lastError
+      failureCode = classifyAgentPlanFailure(err)
       const db = await getDb()
       await db.execute({
         sql: `INSERT OR IGNORE INTO paper_agent_attempts
           (run_id, attempt_no, raw_response, error_message, usage_json, created_at)
           VALUES (?, ?, ?, ?, ?, ?)`,
-        args: [runId, attemptNo, lastRaw || null, truncate(lastError, 500), usageJson, now],
+        args: [runId, attemptNo, attemptRaw || null, truncate(lastError, 500), attemptUsage, now],
       })
-      await insertAgentEvent(db, runId, null, 'attempt_failed', truncate(lastError, 200), { attemptNo }, now)
+      await insertAgentEvent(
+        db, runId, null, 'attempt_failed', truncate(lastError, 200), { attemptNo, code: failureCode }, now,
+      )
+      // 超时/断网时带着错误反馈再问一次，只会立刻撞同一堵墙，留给任务与调度器的退避重试。
+      if (failureCode !== 'LLM_INVALID_OUTPUT') break
+      feedback = lastError
     }
   }
 
@@ -1139,12 +1166,14 @@ export async function runPaperAgentPlan(input: {
   if (!plan) {
     await db.execute({
       sql: `UPDATE paper_agent_runs SET status = 'failed', raw_response = ?, usage_json = ?,
-            error_code = 'LLM_INVALID_OUTPUT', error_message = ?, completed_at = ? WHERE id = ?`,
-      args: [lastRaw || null, usageJson, truncate(lastError, 500), now, runId],
+            error_code = ?, error_message = ?, completed_at = ? WHERE id = ?`,
+      args: [lastRaw || null, usageJson, failureCode, truncate(lastError, 500), now, runId],
     })
-    await insertAgentEvent(db, runId, null, 'failed', '模型输出未通过校验', { error: lastError }, now)
+    await insertAgentEvent(
+      db, runId, null, 'failed', PLAN_FAILURE_LABEL[failureCode], { error: lastError, code: failureCode }, now,
+    )
     return {
-      skipped: true, reason: 'LLM_INVALID_OUTPUT', barsDate, planTradeDate, runId,
+      skipped: true, reason: failureCode, barsDate, planTradeDate, runId,
       detail: { error: truncate(lastError, 200) },
     }
   }
