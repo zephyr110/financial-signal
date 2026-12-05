@@ -12,12 +12,19 @@ import {
 } from '../../../lib/cockpit/api'
 import { normalizeCode } from '../../../lib/cockpit/codes'
 import { ensureCockpitDemoSeed } from '../../../lib/cockpit/demo'
+import { DEMO_THESIS_ID_PREFIX } from '../../../lib/cockpit/demo-markers'
 import { getTheses } from '../../../lib/cockpit/repo'
+import {
+  EVIDENCE_DIRECTIONS,
+  EVIDENCE_MAX_ITEMS,
+  EVIDENCE_OBSERVED_AT_MAX,
+  EVIDENCE_SOURCE_ID_MAX,
+  EVIDENCE_SUMMARY_MAX,
+} from '../../../lib/cockpit/thesis-evidence'
 import { validateThesis } from '../../../lib/cockpit/validators'
 
 const STATUSES = ['active', 'strengthened', 'weakened', 'broken', 'review_due']
 const CONFIDENCE = ['低', '中', '高']
-const DEMO_ID = 'thesis-demo-'
 
 function bodyObject(body: unknown): Record<string, unknown> {
   if (typeof body === 'string') {
@@ -42,13 +49,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === 'DELETE') {
       const id = queryString(req.query.id) || ''
       if (!id || id.length > 80) return sendError(req, res, 400, 'INVALID_ID', '论点 ID 无效')
-      if (id.startsWith(DEMO_ID)) {
+      if (id.startsWith(DEMO_THESIS_ID_PREFIX)) {
         return sendError(req, res, 409, 'DEMO_READONLY', '示例论点只读；请新建自己的论点')
       }
       await db.execute({ sql: 'DELETE FROM thesis_evidence WHERE thesis_id = ?', args: [id] })
       await db.execute({ sql: 'DELETE FROM theses WHERE id = ?', args: [id] })
-      noStore(res)
-      return res.status(200).json({ data: await getTheses(), meta: await buildMeta() })
+      return sendData(res, await getTheses(), await buildMeta())
     }
 
     const code = normalizeCode(body.code)
@@ -86,7 +92,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const requestedId = typeof body.id === 'string' ? body.id.trim() : ''
     if (requestedId.length > 80) return sendError(req, res, 400, 'INVALID_ID', '论点 ID 无效')
-    if (requestedId.startsWith(DEMO_ID)) {
+    if (requestedId.startsWith(DEMO_THESIS_ID_PREFIX)) {
       return sendError(req, res, 409, 'DEMO_READONLY', '示例论点只读；请新建自己的论点')
     }
     const now = new Date().toISOString()
@@ -94,26 +100,33 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const rawEvidence = body.evidence
     let evidence: Array<{ direction: string; summary: string; sourceDocumentId: string | null; observedAt: string }> | null = null
     if (rawEvidence !== undefined) {
-      if (!Array.isArray(rawEvidence) || rawEvidence.length > 12) {
-        return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据需为不超过 12 条的数组')
+      if (!Array.isArray(rawEvidence) || rawEvidence.length > EVIDENCE_MAX_ITEMS) {
+        return sendError(req, res, 400, 'INVALID_EVIDENCE', `证据需为不超过 ${EVIDENCE_MAX_ITEMS} 条的数组`)
       }
       evidence = []
       for (const item of rawEvidence) {
         const row = item && typeof item === 'object' ? item as Record<string, unknown> : {}
         const direction = typeof row.direction === 'string' ? row.direction : ''
-        if (!['support', 'oppose', 'neutral'].includes(direction)) {
+        if (!(EVIDENCE_DIRECTIONS as readonly string[]).includes(direction)) {
           return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据方向应为 support、oppose 或 neutral')
         }
         const summary = typeof row.summary === 'string' ? row.summary.trim() : ''
-        if (!summary || summary.length > 200) {
-          return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据描述需为 1–200 字')
+        if (!summary || summary.length > EVIDENCE_SUMMARY_MAX) {
+          return sendError(req, res, 400, 'INVALID_EVIDENCE', `证据描述需为 1–${EVIDENCE_SUMMARY_MAX} 字`)
         }
         const sourceDocumentId = typeof row.sourceDocumentId === 'string' ? row.sourceDocumentId.trim() : ''
-        if (sourceDocumentId.length > 200) {
+        if (sourceDocumentId.length > EVIDENCE_SOURCE_ID_MAX) {
           return sendError(req, res, 400, 'INVALID_EVIDENCE', '来源文档 ID 过长')
         }
         const observedAtRaw = typeof row.observedAt === 'string' ? row.observedAt.trim() : ''
-        const observedAt = observedAtRaw && observedAtRaw.length <= 40 ? observedAtRaw : now
+        let observedAt = now
+        if (observedAtRaw) {
+          // 无法解析的时间会让"最新证据"判断错乱，明确拒绝而不是静默回填保存时刻。
+          if (observedAtRaw.length > EVIDENCE_OBSERVED_AT_MAX || !Number.isFinite(Date.parse(observedAtRaw))) {
+            return sendError(req, res, 400, 'INVALID_EVIDENCE', '证据观察时间格式无效')
+          }
+          observedAt = observedAtRaw
+        }
         evidence.push({ direction, summary, sourceDocumentId: sourceDocumentId || null, observedAt })
       }
     }
@@ -144,12 +157,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       if (evidence) {
         await tx.execute({ sql: 'DELETE FROM thesis_evidence WHERE thesis_id = ?', args: [id] })
-        for (const item of evidence) {
+        if (evidence.length > 0) {
+          // 一次多行 INSERT，省去逐行往返；同样在事务内，保持整体替换的原子性。
+          const placeholders = evidence.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')
+          const args: Array<string | null> = []
+          for (const item of evidence) {
+            args.push(id, item.direction, item.summary, item.sourceDocumentId, item.observedAt, now)
+          }
           await tx.execute({
             sql: `INSERT INTO thesis_evidence
                   (thesis_id, direction, summary, source_document_id, observed_at, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?)`,
-            args: [id, item.direction, item.summary, item.sourceDocumentId, item.observedAt, now],
+                  VALUES ${placeholders}`,
+            args,
           })
         }
       }
@@ -158,8 +177,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       try { await tx.rollback() } catch { /* tx already closed */ }
       throw err
     }
+    if (requestedId) return sendData(res, await getTheses(), await buildMeta())
     noStore(res)
-    return res.status(requestedId ? 200 : 201).json({ data: await getTheses(), meta: await buildMeta() })
+    return res.status(201).json({ data: await getTheses(), meta: await buildMeta() })
   } catch (err) {
     console.error('[cockpit/theses]', err instanceof Error ? err.message : err)
     return sendError(req, res, 500, 'THESES_FAILED', '读写论点失败')

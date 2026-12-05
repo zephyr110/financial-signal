@@ -5,7 +5,12 @@ import { LIVE_INDEX_CODES } from '../cockpit/live-indices'
 import { researchCodes } from '../cockpit/universe'
 import type { IndustryDailyView, DeskEvidence, DeskRefreshResult, DeskSeverity } from './types'
 import { personalIndustrySet } from './personal'
-import { isOverseasQuoteFresh, refreshOverseasQuotes } from './overseas'
+import { refreshOverseasQuotes } from './overseas'
+import {
+  OVERSEAS_FETCH_MAX_MS,
+  OVERSEAS_TRADE_MAX_MS,
+  partitionOverseasQuotes,
+} from './overseas-freshness'
 import { refreshRealtimeFeed } from '../cockpit/sources/realtime'
 import { getOverseasQuotes } from './repo'
 
@@ -455,7 +460,7 @@ interface MarketInputs {
 
 async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
   const db = await getDb()
-  const [overviewRes, indexRes, overseas] = await Promise.all([
+  const [overviewRes, indexRes, overseas, latestTradeDate] = await Promise.all([
     db.execute({ sql: 'SELECT * FROM market_overview WHERE trade_date = ?', args: [tradeDate] }),
     db.execute({
       sql: `SELECT code, trade_date, close, source_id FROM market_bars
@@ -465,6 +470,7 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
       args: [...LIVE_INDEX_CODES, tradeDate, tradeDate],
     }),
     getOverseasQuotes(),
+    latestDeskTradeDate(),
   ])
 
   const row = overviewRes.rows[0] as unknown as Row | undefined
@@ -498,12 +504,13 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
     }
   }
 
+  // 历史回补只用当日行情：外盘表只有最新快照，把今天的隔夜涨跌写进过去日期会污染判断。
+  const historical = Boolean(latestTradeDate && tradeDate < latestTradeDate)
   // 陈旧外盘行情只提示、不打分：源停更时旧涨跌不能代表今天的隔夜方向。
-  const freshOverseas = overseas.filter((quote) => isOverseasQuoteFresh(quote))
-  const overseasStaleSourceIds = [...new Set(
-    overseas.filter((quote) => !isOverseasQuoteFresh(quote)).map((quote) => quote.sourceId).filter(Boolean),
-  )]
-  const overseasChanges = freshOverseas
+  const partitioned = historical
+    ? { fresh: [], stale: [], staleSourceIds: [] }
+    : partitionOverseasQuotes(overseas)
+  const overseasChanges = partitioned.fresh
     .map((quote) => quote.changePct)
     .filter((value): value is number => value != null)
 
@@ -514,9 +521,9 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
     indexSourceId,
     overviewSourceId: str(row?.source_id) || null,
     overseasChange: overseasChanges.length ? round2(mean(overseasChanges)) : null,
-    overseas: freshOverseas,
-    overseasStaleCount: overseas.length - freshOverseas.length,
-    overseasStaleSourceIds,
+    overseas: partitioned.fresh,
+    overseasStaleCount: partitioned.stale.length,
+    overseasStaleSourceIds: partitioned.staleSourceIds,
   }
 }
 
@@ -591,7 +598,7 @@ function marketJudgment(
       id: `mj:${tradeDate}:overseas-stale`,
       kind: 'overseas',
       label: '外盘行情陈旧，未计入判断',
-      value: `${inputs.overseasStaleCount} 条行情交易时间超 4 天或抓取超 48 小时`,
+      value: `${inputs.overseasStaleCount} 条行情交易时间超 ${OVERSEAS_TRADE_MAX_MS / 86_400_000} 天或抓取超 ${OVERSEAS_FETCH_MAX_MS / 3_600_000} 小时`,
       ...sourceEvidence(inputs.overseasStaleSourceIds[0] || inputs.overseas[0]?.sourceId || 'unknown', sourceMap, tradeDate, null),
     })
   }

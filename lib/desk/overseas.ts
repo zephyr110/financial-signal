@@ -99,16 +99,11 @@ export async function refreshOverseasQuotes(options: { fetchImpl?: typeof fetch 
   return { written, warnings }
 }
 
-/**
- * 外盘行情参与判断的新鲜度门槛：trade_time 超过 4 个日历日（覆盖美股周末/节假日），
- * 或本次抓取已超 48 小时，都视为源停更，不得再影响打分。
- */
-export function isOverseasQuoteFresh(
-  quote: { tradeTime: string; fetchedAt: string },
-  now = Date.now(),
-): boolean {
-  const traded = Date.parse(quote.tradeTime)
-  const fetched = Date.parse(quote.fetchedAt)
-  if (!Number.isFinite(traded) || !Number.isFinite(fetched)) return false
-  return now - traded <= 4 * 24 * 3600_000 && now - fetched <= 48 * 3600_000
-}
+// 新鲜度门槛放在纯逻辑模块里，客户端页面也要复用同一口径。
+export {
+  OVERSEAS_FETCH_MAX_MS,
+  OVERSEAS_FUTURE_SKEW_MS,
+  OVERSEAS_TRADE_MAX_MS,
+  isOverseasQuoteFresh,
+  partitionOverseasQuotes,
+} from './overseas-freshness'

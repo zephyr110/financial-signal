@@ -37,9 +37,8 @@ export function formatSignedPct(value: number, digits = 2): string {
 /** 模拟盘以基点记账，展示时统一换算成百分比。 */
 export function formatBpPct(bp: number | null | undefined, signed = true): string {
   if (bp == null || !Number.isFinite(bp)) return '—'
-  const value = bp / 100
-  const sign = signed && value > 0 ? '+' : ''
-  return `${sign}${value.toFixed(2)}%`
+  const formatted = formatSignedPct(bp / 100)
+  return signed ? formatted : formatted.replace(/^\+/, '')
 }
 
 export function formatYi(value: number): string {

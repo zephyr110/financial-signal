@@ -129,7 +129,14 @@ function documentFromRow(row: Row, sourceMap: Map<string, Row>): DocumentSummary
   }
 }
 
-function mapThesis(row: Row): ThesisView {
+function mapThesis(row: Row, evidence: ThesisEvidenceView[]): ThesisView {
+  // 计数与卡片展示同源：一次扫描统计，中性证据两边都不算。
+  let supportCount = 0
+  let opposeCount = 0
+  for (const item of evidence) {
+    if (item.direction === 'support') supportCount += 1
+    else if (item.direction === 'oppose') opposeCount += 1
+  }
   return {
     id: str(row.id),
     code: str(row.code),
@@ -140,10 +147,10 @@ function mapThesis(row: Row): ThesisView {
     status: str(row.status) as ThesisView['status'],
     confidence: str(row.confidence) as ThesisView['confidence'],
     invalidation: parseJson<string[]>(row.invalidation_json, []),
-    supportCount: num(row.support_count),
-    opposeCount: num(row.oppose_count),
+    supportCount,
+    opposeCount,
     lastReviewedAt: str(row.last_reviewed_at) || undefined,
-    evidence: [],
+    evidence,
   }
 }
 
@@ -548,13 +555,9 @@ export async function getTheses(): Promise<ThesisView[]> {
   const db = await getDb()
   const [res, evidenceRes] = await Promise.all([
     db.execute({
-      sql: `SELECT t.*, s.name,
-                   COALESCE(SUM(CASE WHEN e.direction = 'support' THEN 1 ELSE 0 END), 0) AS support_count,
-                   COALESCE(SUM(CASE WHEN e.direction = 'oppose' THEN 1 ELSE 0 END), 0) AS oppose_count
+      sql: `SELECT t.*, s.name
             FROM theses t
             LEFT JOIN symbols s ON s.code = t.code
-            LEFT JOIN thesis_evidence e ON e.thesis_id = t.id
-            GROUP BY t.id
             ORDER BY t.updated_at DESC`,
       args: [],
     }),
@@ -576,10 +579,9 @@ export async function getTheses(): Promise<ThesisView[]> {
     })
     evidenceByThesis.set(str(row.thesis_id), list)
   }
-  return (res.rows as unknown as Row[]).map((row) => ({
-    ...mapThesis(row),
-    evidence: evidenceByThesis.get(str(row.id)) || [],
-  }))
+  return (res.rows as unknown as Row[]).map((row) => (
+    mapThesis(row, evidenceByThesis.get(str(row.id)) || [])
+  ))
 }
 
 export async function getJournal(limit = 20): Promise<JournalEntry[]> {

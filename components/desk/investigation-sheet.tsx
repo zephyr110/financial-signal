@@ -129,11 +129,12 @@ export function InvestigationSheet({
     setStarting(true)
     setError('')
     try {
-      // 重试沿用原调查的问题，否则去重键不同会再建一条新调查。
-      const question = investigation?.question
-      const payload = target.kind === 'alert'
-        ? { alertId: target.alert.id, question }
-        : { judgmentId: target.judgment.id, question }
+      // 失败重试按 id 重排队：自动/手动去重键不同，沿用旧逻辑只会新建调查。
+      const payload = investigation?.status === 'failed'
+        ? { retryOf: investigation.id }
+        : target.kind === 'alert'
+          ? { alertId: target.alert.id, question: investigation?.question }
+          : { judgmentId: target.judgment.id, question: investigation?.question }
       const data = await deskApi<{ investigation: InvestigationView }>('/api/desk/investigations', {
         method: 'POST',
         body: JSON.stringify(payload),

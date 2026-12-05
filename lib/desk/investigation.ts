@@ -13,7 +13,7 @@ import { todayShanghai } from '../cockpit/format'
 import { sourceDisplayName } from '../constants'
 import { searchSourceDocuments } from '../search/fts'
 import { getOverseasQuotes } from './repo'
-import { isOverseasQuoteFresh } from './overseas'
+import { partitionOverseasQuotes } from './overseas-freshness'
 import type {
   DeskConfidence,
   InvestigationBudget,
@@ -186,7 +186,7 @@ export async function collectEvidence(input: {
   }
 
   if (refs.some((ref) => ref.kind === 'industry')) {
-    const freshOverseas = (await getOverseasQuotes()).filter((quote) => isOverseasQuoteFresh(quote))
+    const freshOverseas = partitionOverseasQuotes(await getOverseasQuotes()).fresh
     for (const quote of freshOverseas.slice(0, 4)) {
       const ref = `overseas:${quote.symbol}:${quote.tradeTime}`
       refs.push({
@@ -274,7 +274,7 @@ export async function collectCounterEvidence(input: {
 
   let overseasHit = 0
   if (input.industry) {
-    const freshOverseas = (await getOverseasQuotes()).filter((quote) => isOverseasQuoteFresh(quote))
+    const freshOverseas = partitionOverseasQuotes(await getOverseasQuotes()).fresh
     for (const quote of freshOverseas) {
       if ((quote.changePct ?? 0) >= 0) continue
       overseasHit++
@@ -329,7 +329,7 @@ async function industryMetrics(args: Record<string, unknown>): Promise<ToolResul
 }
 
 async function overseasQuotes(): Promise<ToolResult> {
-  const quotes = (await getOverseasQuotes()).filter((quote) => isOverseasQuoteFresh(quote))
+  const quotes = partitionOverseasQuotes(await getOverseasQuotes()).fresh
   if (!quotes.length) return { text: '没有外盘行情（可能未刷新或来源不可用）。', refs: [] }
   const refs: EvidenceRef[] = []
   const lines = quotes.map((quote) => {
@@ -687,6 +687,23 @@ export async function createInvestigation(input: {
     }
   }
   return { investigation: (await getInvestigation(existingId)) as InvestigationView, created: false }
+}
+
+/** 按 id 重试失败的调查：沿用原问题与预算，只在 failed 态重排队。 */
+export async function retryInvestigation(
+  id: string,
+): Promise<{ investigation: InvestigationView; created: boolean } | null> {
+  const db = await getDb()
+  // status 守卫防并发重试把已 queued/running 的行打回起点。
+  const requeued = await db.execute({
+    sql: `UPDATE desk_investigations SET status = 'queued', progress = 0, error_message = NULL,
+          started_at = NULL, finished_at = NULL, heartbeat_at = NULL, steps_used = 0
+        WHERE id = ? AND status = 'failed'`,
+    args: [id],
+  })
+  const investigation = await getInvestigation(id)
+  if (!investigation) return null
+  return { investigation, created: Number(requeued.rowsAffected) > 0 }
 }
 
 /** 自动深挖：给最高分的几条预警入队，同一交易日同一预警只做一次。 */

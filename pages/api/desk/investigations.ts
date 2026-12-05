@@ -6,6 +6,7 @@ import {
   createInvestigation,
   getInvestigation,
   listInvestigations,
+  retryInvestigation,
   setInvestigationFeedback,
 } from '../../../lib/desk/investigation'
 import type { InvestigationFeedback } from '../../../lib/desk/types'
@@ -59,6 +60,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return
     }
 
+    const retryOf = typeof body.retryOf === 'string' && body.retryOf ? body.retryOf : undefined
+    if (retryOf) {
+      const retried = await retryInvestigation(retryOf)
+      if (!retried) return sendError(req, res, 404, 'INVESTIGATION_NOT_FOUND', '调查不存在')
+      let retryTask = null
+      if (retried.created && retried.investigation.status === 'queued') {
+        retryTask = await enqueueTask({ type: 'desk_investigation', params: { investigationId: retried.investigation.id } })
+        scheduleTaskDrain()
+      }
+      sendData(res, { investigation: retried.investigation, created: retried.created, task: retryTask }, await buildMeta())
+      return
+    }
     const alertId = typeof body.alertId === 'string' && body.alertId ? body.alertId : undefined
     const judgmentId = typeof body.judgmentId === 'string' && body.judgmentId ? body.judgmentId : undefined
     if (!alertId && !judgmentId) {

@@ -1,5 +1,7 @@
 /** 驾驶舱领域类型。金额一律整数分；行情价格是元；日期 YYYY-MM-DD。 */
 
+import type { EvidenceDirection } from './thesis-evidence'
+
 export type SourceTier = 0 | 1 | 2 | 3
 export type EvidenceKind = 'fact' | 'inference' | 'counter' | 'conclusion'
 export type ConfidenceLabel = '低' | '中' | '高'
@@ -249,7 +251,7 @@ export interface PortfolioView {
 
 export interface ThesisEvidenceView {
   id: number
-  direction: 'support' | 'oppose' | 'neutral'
+  direction: EvidenceDirection
   summary: string
   sourceDocumentId?: string
   observedAt: string
