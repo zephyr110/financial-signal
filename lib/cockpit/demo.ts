@@ -1,5 +1,6 @@
 import { getDb } from '../db'
 import { buildAndStoreDailyReport } from './brief'
+import { DEMO_JOURNAL_PREFIX, DEMO_THESIS_ID_PREFIX } from './demo-markers'
 
 export const DEMO_TRADE_DATE = '2026-10-22'
 const SEED_KEY = 'cockpit_demo_seed_v1'
@@ -278,8 +279,8 @@ const REAL_DATA_SQL = `SELECT 1 FROM symbols WHERE source_id IS NOT NULL AND sou
   UNION ALL SELECT 1 FROM limit_pool WHERE is_demo = 0
   UNION ALL SELECT 1 FROM positions WHERE account_id <> 'demo-account'
   UNION ALL SELECT 1 FROM portfolio_accounts WHERE id <> 'demo-account'
-  UNION ALL SELECT 1 FROM theses WHERE id NOT LIKE 'thesis-demo-%'
-  UNION ALL SELECT 1 FROM journal_entries WHERE reason NOT LIKE '【示例】%'
+  UNION ALL SELECT 1 FROM theses WHERE id NOT LIKE '${DEMO_THESIS_ID_PREFIX}%'
+  UNION ALL SELECT 1 FROM journal_entries WHERE reason NOT LIKE '${DEMO_JOURNAL_PREFIX}%'
   UNION ALL SELECT 1 FROM tasks WHERE id NOT LIKE 'demo-task-%'
   LIMIT 1`
 
@@ -474,13 +475,13 @@ async function seedDemoBase(tx: any, now: string): Promise<void> {
   }
 
   await tx.execute({
-    sql: `DELETE FROM journal_entries WHERE reason LIKE '【示例】%'`,
+    sql: `DELETE FROM journal_entries WHERE reason LIKE '${DEMO_JOURNAL_PREFIX}%'`,
     args: [],
   })
   const journal = [
-    ['2026-10-21', '600519.SH', 'hold', '【示例】批价走弱但估值已反映部分压力，等待三季报后再复核。', '未行动'],
-    ['2026-10-20', '300750.SZ', 'watch', '【示例】储能订单是主要变量，先记录不追价。', '等待更多公告'],
-    ['2026-10-22', null, 'review', '【示例】收盘后检查广度与成交额，确认日报证据链。', null],
+    ['2026-10-21', '600519.SH', 'hold', `${DEMO_JOURNAL_PREFIX}批价走弱但估值已反映部分压力，等待三季报后再复核。`, '未行动'],
+    ['2026-10-20', '300750.SZ', 'watch', `${DEMO_JOURNAL_PREFIX}储能订单是主要变量，先记录不追价。`, '等待更多公告'],
+    ['2026-10-22', null, 'review', `${DEMO_JOURNAL_PREFIX}收盘后检查广度与成交额，确认日报证据链。`, null],
   ]
   for (const [entryDate, code, action, reason, outcome] of journal) {
     await tx.execute({

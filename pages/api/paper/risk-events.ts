@@ -9,7 +9,7 @@ import {
 } from '../../../lib/paper/api'
 import { getPaperRiskState } from '../../../lib/paper/repo'
 
-/** GET /api/paper/risk-events —— 最近风控事件 + 当前 kill switch 状态。 */
+/** GET /api/paper/risk-events —— 最近风控事件 + 当前 kill switch 状态。只读诊断接口，不承载交易写操作。 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!ensureMethod(req, res, ['GET'])) return
   try {

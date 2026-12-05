@@ -184,13 +184,14 @@ export async function getDeskSnapshot(tradeDate?: string): Promise<DeskSnapshot>
     return emptyDeskSnapshot({ overseas, realtime, dataQuality: sourceHealth })
   }
 
+  // expired 也要读：复核日过期不影响历史交易日的快照可查，只排除已替代的 superseded。
   const [marketRes, industryRes, alertRes, personal] = await Promise.all([
     db.execute({
-      sql: "SELECT * FROM judgments WHERE trade_date = ? AND kind = 'market' AND status = 'open' ORDER BY version DESC LIMIT 1",
+      sql: "SELECT * FROM judgments WHERE trade_date = ? AND kind = 'market' AND status IN ('open','expired') ORDER BY version DESC LIMIT 1",
       args: [date],
     }),
     db.execute({
-      sql: "SELECT * FROM judgments WHERE trade_date = ? AND kind = 'industry' AND status = 'open' ORDER BY ABS(score) DESC LIMIT 80",
+      sql: "SELECT * FROM judgments WHERE trade_date = ? AND kind = 'industry' AND status IN ('open','expired') ORDER BY ABS(score) DESC LIMIT 80",
       args: [date],
     }),
     db.execute({

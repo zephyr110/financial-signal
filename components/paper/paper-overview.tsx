@@ -3,7 +3,7 @@ import { ArrowRight, CircleDashed, Info } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { dateShanghai, formatCny, formatPrice, formatShortDate, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
+import { dateShanghai, formatBpPct, formatCny, formatPrice, formatShortDate, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
 import { riskBlocking } from '@/lib/paper/display'
 import type { PaperSummary } from '@/lib/paper/summary'
 import { cn } from '@/lib/utils'
@@ -18,7 +18,6 @@ import {
   ORDER_STATUS,
   RECON_STATUS,
   RISK_LABEL,
-  formatBpPct,
   formatNumber,
   gateDecisionLabel,
   positiveTone,

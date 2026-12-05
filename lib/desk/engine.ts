@@ -6,6 +6,11 @@ import { researchCodes } from '../cockpit/universe'
 import type { IndustryDailyView, DeskEvidence, DeskRefreshResult, DeskSeverity } from './types'
 import { personalIndustrySet } from './personal'
 import { refreshOverseasQuotes } from './overseas'
+import {
+  OVERSEAS_FETCH_MAX_MS,
+  OVERSEAS_TRADE_MAX_MS,
+  partitionOverseasQuotes,
+} from './overseas-freshness'
 import { refreshRealtimeFeed } from '../cockpit/sources/realtime'
 import { getOverseasQuotes } from './repo'
 
@@ -443,20 +448,29 @@ interface MarketInputs {
   indexChange: number | null
   overseasChange: number | null
   overseas: Array<{ symbol: string; price: number; previousClose?: number; changePct?: number; tradeTime: string; sourceId: string; delayMinutes?: number; fetchedAt: string }>
+  /** market_overview 行的实际信源（免费源或 Tushare），用于证据署名。 */
+  overviewSourceId: string | null
+  /** 指数日线行的实际信源。 */
+  indexSourceId: string | null
+  /** 因超过新鲜度门槛被排除的外盘行情条数。 */
+  overseasStaleCount: number
+  /** 被排除行情涉及的信源，用于陈旧证据署名。 */
+  overseasStaleSourceIds: string[]
 }
 
 async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
   const db = await getDb()
-  const [overviewRes, indexRes, overseas] = await Promise.all([
+  const [overviewRes, indexRes, overseas, latestTradeDate] = await Promise.all([
     db.execute({ sql: 'SELECT * FROM market_overview WHERE trade_date = ?', args: [tradeDate] }),
     db.execute({
-      sql: `SELECT code, trade_date, close FROM market_bars
+      sql: `SELECT code, trade_date, close, source_id FROM market_bars
             WHERE adjust_type = 'raw' AND code IN (${LIVE_INDEX_CODES.map(() => '?').join(',')})
               AND trade_date <= ? AND trade_date >= date(?, '-30 days')
             ORDER BY code, trade_date DESC`,
       args: [...LIVE_INDEX_CODES, tradeDate, tradeDate],
     }),
     getOverseasQuotes(),
+    latestDeskTradeDate(),
   ])
 
   const row = overviewRes.rows[0] as unknown as Row | undefined
@@ -479,19 +493,37 @@ async function loadMarketInputs(tradeDate: string): Promise<MarketInputs> {
     byCode.set(code, list)
   }
   const indexChanges: number[] = []
+  let indexSourceId: string | null = null
   for (const list of byCode.values()) {
     if (list.length < 2) continue
     const close = num(list[0].close)
     const prev = num(list[1].close)
-    if (prev > 0) indexChanges.push(((close - prev) / prev) * 100)
+    if (prev > 0) {
+      indexChanges.push(((close - prev) / prev) * 100)
+      if (!indexSourceId) indexSourceId = str(list[0].source_id) || null
+    }
   }
+
+  // 历史回补只用当日行情：外盘表只有最新快照，把今天的隔夜涨跌写进过去日期会污染判断。
+  const historical = Boolean(latestTradeDate && tradeDate < latestTradeDate)
+  // 陈旧外盘行情只提示、不打分：源停更时旧涨跌不能代表今天的隔夜方向。
+  const partitioned = historical
+    ? { fresh: [], stale: [], staleSourceIds: [] }
+    : partitionOverseasQuotes(overseas)
+  const overseasChanges = partitioned.fresh
+    .map((quote) => quote.changePct)
+    .filter((value): value is number => value != null)
 
   return {
     breadth,
     turnover: { value: num(turnoverRaw.value), changePct: turnoverRaw.changePct == null ? null : num(turnoverRaw.changePct) },
     indexChange: indexChanges.length ? round2(mean(indexChanges)) : null,
-    overseasChange: overseas.length ? round2(mean(overseas.filter((quote) => quote.changePct != null).map((quote) => quote.changePct as number))) : null,
-    overseas,
+    indexSourceId,
+    overviewSourceId: str(row?.source_id) || null,
+    overseasChange: overseasChanges.length ? round2(mean(overseasChanges)) : null,
+    overseas: partitioned.fresh,
+    overseasStaleCount: partitioned.stale.length,
+    overseasStaleSourceIds: partitioned.staleSourceIds,
   }
 }
 
@@ -510,6 +542,7 @@ function marketJudgment(
   drivers: string[]
   risks: string[]
   evidence: DeskEvidence[]
+  sourceId: string
 } {
   const total = inputs.breadth.up + inputs.breadth.down
   const breadthPct = total > 0 ? (inputs.breadth.up / total) * 100 : 50
@@ -522,21 +555,24 @@ function marketJudgment(
   const turnoverScore = inputs.turnover.changePct == null ? 0 : clamp(inputs.turnover.changePct * 0.2, -8, 8)
   const score = round2(clamp(breadthScore + limitScore + indexScore + overseasScore + turnoverScore, -100, 100))
   const stance = stanceOf(score)
-  const sourceId = str(inputs.overseas[0]?.sourceId, 'tushare')
+  // 证据必须署名真实信源：免费源刷新时 source_id 是 eastmoney/tencent 等，只有 Tushare 模式才是 tushare。
+  // 无实际来源时标 unknown，不能挪用 source_registry 的第一个信源。
+  const marketSourceId = inputs.overviewSourceId || inputs.indexSourceId || 'unknown'
+  const overseasSourceId = inputs.overseas[0]?.sourceId || 'cboe'
   const evidence: DeskEvidence[] = [
     {
       id: `mj:${tradeDate}:breadth`,
       kind: 'breadth',
       label: '全市场上涨/下跌',
       value: `${inputs.breadth.up} / ${inputs.breadth.down}（上涨占比 ${round2(breadthPct)}%）`,
-      ...sourceEvidence('tushare', sourceMap, tradeDate, null),
+      ...sourceEvidence(marketSourceId, sourceMap, tradeDate, null),
     },
     {
       id: `mj:${tradeDate}:turnover`,
       kind: 'turnover',
       label: '两市成交额',
       value: inputs.turnover.value > 0 ? `${round2(inputs.turnover.value / 100_000_000)} 亿元` : '未取到',
-      ...sourceEvidence('tushare', sourceMap, tradeDate, null),
+      ...sourceEvidence(marketSourceId, sourceMap, tradeDate, null),
     },
   ]
   if (inputs.indexChange != null) {
@@ -545,7 +581,7 @@ function marketJudgment(
       kind: 'index',
       label: '主要指数平均涨跌',
       value: `${inputs.indexChange > 0 ? '+' : ''}${inputs.indexChange}%`,
-      ...sourceEvidence('tushare', sourceMap, tradeDate, null),
+      ...sourceEvidence(inputs.indexSourceId || marketSourceId, sourceMap, tradeDate, null),
     })
   }
   if (inputs.overseasChange != null) {
@@ -554,7 +590,16 @@ function marketJudgment(
       kind: 'overseas',
       label: '外盘隔夜平均涨跌',
       value: `${inputs.overseasChange > 0 ? '+' : ''}${inputs.overseasChange}%（延迟行情）`,
-      ...sourceEvidence(sourceId, sourceMap, inputs.overseas[0]?.tradeTime || tradeDate, inputs.overseas[0]?.delayMinutes ? inputs.overseas[0].delayMinutes * 60 : null),
+      ...sourceEvidence(overseasSourceId, sourceMap, inputs.overseas[0]?.tradeTime || tradeDate, inputs.overseas[0]?.delayMinutes ? inputs.overseas[0].delayMinutes * 60 : null),
+    })
+  }
+  if (inputs.overseasStaleCount > 0) {
+    evidence.push({
+      id: `mj:${tradeDate}:overseas-stale`,
+      kind: 'overseas',
+      label: '外盘行情陈旧，未计入判断',
+      value: `${inputs.overseasStaleCount} 条行情交易时间超 ${OVERSEAS_TRADE_MAX_MS / 86_400_000} 天或抓取超 ${OVERSEAS_FETCH_MAX_MS / 3_600_000} 小时`,
+      ...sourceEvidence(inputs.overseasStaleSourceIds[0] || inputs.overseas[0]?.sourceId || 'unknown', sourceMap, tradeDate, null),
     })
   }
 
@@ -578,8 +623,10 @@ function marketJudgment(
       inputs.indexChange != null && inputs.indexChange > 0 && breadthPct < 50 ? '指数上涨但多数个股下跌，可能存在权重拉抬' : '',
       inputs.overseasChange != null && inputs.overseasChange < -1 ? '外盘偏弱，开盘情绪可能承压' : '',
       !inputs.breadth.available ? '涨跌停数据未取到，广度结论置信度下调' : '',
+      inputs.overseasChange == null && inputs.overseasStaleCount > 0 ? '外盘行情陈旧，判断未纳入外盘方向' : '',
     ].filter(Boolean),
     evidence,
+    sourceId: marketSourceId,
   }
 }
 
@@ -773,27 +820,18 @@ export async function refreshDesk(options: {
       })
     }
 
-    for (const event of industryData.events) {
-      await tx.execute({
-        sql: `INSERT OR IGNORE INTO industry_events
-          (id, trade_date, industry, event_type, source_id, source_ref, title, summary,
-           impact, severity, published_at, metadata_json, is_demo, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [
-          event.id, event.tradeDate, event.industry, event.eventType, event.sourceId,
-          event.sourceRef, event.title, event.summary, event.impact, event.severity,
-          event.publishedAt, JSON.stringify({ documentId: event.documentId }), event.isDemo ? 1 : 0,
-          new Date().toISOString(),
-        ],
-      })
-    }
-
     const activeScopeKeys = judgments.map((judgment) => judgment.scopeKey)
     await tx.execute({
       sql: `UPDATE judgments SET status = 'superseded'
             WHERE trade_date = ? AND kind = 'industry' AND status = 'open'
               AND scope_key NOT IN (${activeScopeKeys.map(() => '?').join(',') || "''"})`,
       args: [tradeDate, ...activeScopeKeys],
+    })
+    // 过了复核日期仍未被取代的判断标记为过期，避免历史列表把旧判断一直当"有效"。
+    await tx.execute({
+      sql: `UPDATE judgments SET status = 'expired'
+            WHERE status = 'open' AND review_at IS NOT NULL AND review_at < ?`,
+      args: [tradeDate],
     })
 
     const now = new Date().toISOString()
@@ -817,7 +855,7 @@ export async function refreshDesk(options: {
           judgment.id, tradeDate, industry ? 'industry' : 'market', judgment.scopeKey, industry,
           judgment.stance, judgment.confidence, judgment.score, judgment.headline, judgment.summary,
           JSON.stringify(judgment.drivers), JSON.stringify(judgment.risks),
-          addDays(tradeDate, 1), industry ? sourceByIndustry.get(industry) || null : 'tushare',
+          addDays(tradeDate, 1), industry ? sourceByIndustry.get(industry) || null : market.sourceId,
           now, isDemo ? 1 : 0,
         ],
       })
@@ -894,7 +932,7 @@ async function evaluateJudgments(tradeDate: string): Promise<number> {
   const indexByDate = new Map(dates.map((date, index) => [date, index]))
   // 只回看最近 90 个交易日：更早的判断早已评估完，全历史逐条查询会拖慢每次刷新。
   const cutoff = dates[Math.max(0, dates.length - 90)] || tradeDate
-  const [priorRes, doneRes] = await Promise.all([
+  const [priorRes, doneRes, benchRes] = await Promise.all([
     db.execute({
       sql: `SELECT * FROM judgments
             WHERE trade_date < ? AND trade_date >= ?
@@ -903,10 +941,20 @@ async function evaluateJudgments(tradeDate: string): Promise<number> {
       args: [tradeDate, cutoff],
     }),
     db.execute({
-      sql: 'SELECT judgment_id, horizon_days FROM judgment_evaluations',
+      // 基准缺失的行视为未完成：日后指数日线补齐时要在下一次刷新回填。
+      sql: 'SELECT judgment_id, horizon_days FROM judgment_evaluations WHERE benchmark_pct IS NOT NULL',
       args: [],
     }),
+    // 基准用上证指数收盘价：库内唯一有完整指数日线的代码，沪深300 未采集。
+    db.execute({
+      sql: `SELECT trade_date, close FROM market_bars
+            WHERE adjust_type = 'raw' AND code = '000001.SH' AND trade_date BETWEEN ? AND ?`,
+      args: [cutoff, tradeDate],
+    }),
   ])
+  const benchmarkCloses = new Map(
+    (benchRes.rows as unknown as Row[]).map((row) => [str(row.trade_date), num(row.close)]),
+  )
   const done = new Set(
     (doneRes.rows as unknown as Row[]).map((row) => `${str(row.judgment_id)}:${num(row.horizon_days)}`),
   )
@@ -932,12 +980,21 @@ async function evaluateJudgments(tradeDate: string): Promise<number> {
       if (values.size !== pathDates.length) continue
       const returnPct = round2(pathDates.reduce((sum, date) => sum + (values.get(date) || 0), 0))
       const hit = stance === 'bullish' ? returnPct > 0 : stance === 'bearish' ? returnPct < 0 : Math.abs(returnPct) <= 1.5
+      const startClose = benchmarkCloses.get(dates[startIndex])
+      const endClose = benchmarkCloses.get(dates[endIndex])
+      const benchmarkPct = startClose && endClose && startClose > 0
+        ? round2((endClose / startClose - 1) * 100)
+        : null
+      // 冲突时只补基准，不改已冻结的收益与命中结果。
       const result = await db.execute({
-        sql: `INSERT OR IGNORE INTO judgment_evaluations
+        sql: `INSERT INTO judgment_evaluations
           (judgment_id, eval_date, horizon_days, hit, return_pct, benchmark_pct, note, created_at)
-          VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(judgment_id, eval_date, horizon_days) DO UPDATE SET
+            benchmark_pct = excluded.benchmark_pct
+          WHERE judgment_evaluations.benchmark_pct IS NULL AND excluded.benchmark_pct IS NOT NULL`,
         args: [
-          judgmentId, dates[endIndex], horizon, hit ? 1 : 0, returnPct,
+          judgmentId, dates[endIndex], horizon, hit ? 1 : 0, returnPct, benchmarkPct,
           stance === 'neutral' ? '中性判断以 ±1.5% 内为命中' : null, new Date().toISOString(),
         ],
       })

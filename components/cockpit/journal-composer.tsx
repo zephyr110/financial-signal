@@ -77,7 +77,7 @@ export function JournalComposer({
       setCode('')
       setThesisId('')
       setSuccess('已写入研究日志。')
-      await router.replace(router.asPath)
+      await router.replace(router.asPath, undefined, { scroll: false })
     } catch (error) {
       setError(httpErrorMessage(error, '网络连接失败，记录未保存。'))
     } finally {

@@ -15,7 +15,7 @@ const ORDER_STATUSES: PaperOrderStatus[] = [
   'confirmed', 'settlement_pending', 'filled', 'rejected', 'expired', 'trigger_not_met', 'canceled',
 ]
 
-/** GET /api/paper/orders —— 账户委托列表；默认最近 100 条，可按交易日/状态过滤。 */
+/** GET /api/paper/orders —— 账户委托列表；默认最近 100 条，可按交易日/状态过滤。只读诊断接口，不承载交易写操作。 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!ensureMethod(req, res, ['GET'])) return
   try {

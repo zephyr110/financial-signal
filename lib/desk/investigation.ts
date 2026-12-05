@@ -13,6 +13,7 @@ import { todayShanghai } from '../cockpit/format'
 import { sourceDisplayName } from '../constants'
 import { searchSourceDocuments } from '../search/fts'
 import { getOverseasQuotes } from './repo'
+import { partitionOverseasQuotes } from './overseas-freshness'
 import type {
   DeskConfidence,
   InvestigationBudget,
@@ -185,7 +186,8 @@ export async function collectEvidence(input: {
   }
 
   if (refs.some((ref) => ref.kind === 'industry')) {
-    for (const quote of (await getOverseasQuotes()).slice(0, 4)) {
+    const freshOverseas = partitionOverseasQuotes(await getOverseasQuotes()).fresh
+    for (const quote of freshOverseas.slice(0, 4)) {
       const ref = `overseas:${quote.symbol}:${quote.tradeTime}`
       refs.push({
         ref,
@@ -272,7 +274,8 @@ export async function collectCounterEvidence(input: {
 
   let overseasHit = 0
   if (input.industry) {
-    for (const quote of await getOverseasQuotes()) {
+    const freshOverseas = partitionOverseasQuotes(await getOverseasQuotes()).fresh
+    for (const quote of freshOverseas) {
       if ((quote.changePct ?? 0) >= 0) continue
       overseasHit++
       const ref = `overseas:${quote.symbol}:${quote.tradeTime}`
@@ -326,7 +329,7 @@ async function industryMetrics(args: Record<string, unknown>): Promise<ToolResul
 }
 
 async function overseasQuotes(): Promise<ToolResult> {
-  const quotes = await getOverseasQuotes()
+  const quotes = partitionOverseasQuotes(await getOverseasQuotes()).fresh
   if (!quotes.length) return { text: '没有外盘行情（可能未刷新或来源不可用）。', refs: [] }
   const refs: EvidenceRef[] = []
   const lines = quotes.map((quote) => {
@@ -669,17 +672,38 @@ export async function createInvestigation(input: {
   const existingRow = existing.rows[0]
   if (!existingRow) throw new Error('调查入队失败')
   const existingId = str(existingRow.id)
-  // 手动深挖允许当天重试失败/取消的调查；自动深挖保持一天一次，避免失败循环。
-  if (input.manual !== false && (str(existingRow.status) === 'failed' || str(existingRow.status) === 'canceled')) {
-    await db.execute({
+  // 手动深挖允许当天重试失败的调查；自动深挖保持一天一次，避免失败循环。
+  if (input.manual !== false && str(existingRow.status) === 'failed') {
+    // status 守卫防并发重试把已 queued/running 的行打回队列。
+    const requeued = await db.execute({
       sql: `UPDATE desk_investigations SET status = 'queued', progress = 0, error_message = NULL,
             started_at = NULL, finished_at = NULL, heartbeat_at = NULL, steps_used = 0,
-            trigger_reason = ?, question = ? WHERE id = ?`,
+            trigger_reason = ?, question = ? WHERE id = ? AND status = 'failed'`,
       args: [triggerReason, question, existingId],
     })
-    return { investigation: (await getInvestigation(existingId)) as InvestigationView, created: true }
+    return {
+      investigation: (await getInvestigation(existingId)) as InvestigationView,
+      created: Number(requeued.rowsAffected) > 0,
+    }
   }
   return { investigation: (await getInvestigation(existingId)) as InvestigationView, created: false }
+}
+
+/** 按 id 重试失败的调查：沿用原问题与预算，只在 failed 态重排队。 */
+export async function retryInvestigation(
+  id: string,
+): Promise<{ investigation: InvestigationView; created: boolean } | null> {
+  const db = await getDb()
+  // status 守卫防并发重试把已 queued/running 的行打回起点。
+  const requeued = await db.execute({
+    sql: `UPDATE desk_investigations SET status = 'queued', progress = 0, error_message = NULL,
+          started_at = NULL, finished_at = NULL, heartbeat_at = NULL, steps_used = 0
+        WHERE id = ? AND status = 'failed'`,
+    args: [id],
+  })
+  const investigation = await getInvestigation(id)
+  if (!investigation) return null
+  return { investigation, created: Number(requeued.rowsAffected) > 0 }
 }
 
 /** 自动深挖：给最高分的几条预警入队，同一交易日同一预警只做一次。 */

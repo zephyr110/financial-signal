@@ -229,7 +229,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
           />
         </section>
 
-        <p className="ck-inline-meta" style={{ marginTop: 18 }}>
+        <p className="ck-inline-meta" style={{ marginTop: 16 }}>
           {/* 日线分支的 asOf 是交易日期，套时分格式会产生“00:00”的假时刻 */}
           {priceSource ? `盘中价更新于 ${formatTimeWithDate(detail.asOf)}` : `行情截至 ${detail.asOf ? formatShortDate(detail.asOf) : '—'}`}
           {source && <> · <span>{source.name}</span></>}

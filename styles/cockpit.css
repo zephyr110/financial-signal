@@ -1,6 +1,26 @@
 /* 财经信号 · 驾驶舱内容样式。外壳与旧工作台共用 AppShell，这里只负责内容层。 */
 
 /*
+ * 间距规范（全局统一，4px 基准，2px 只做微调）。
+ * 面板内所有 gap / padding / margin 只允许以下档位：
+ *   0    贴边
+ *   2    数值与单位、徽标内衬等微调
+ *   4    图标与文字、标签与控件
+ *   6    行内徽标、元信息
+ *   8    紧凑行距、卡片网格 gap
+ *   10   数据表单元格、密集列表行
+ *   12   面板头纵向、列表行、块内分组
+ *   16   窄屏面板内容边距、桌面主视觉纵向
+ *   20   宽屏面板内容边距
+ *   24   区块间距、宽屏主视觉边距
+ *   32   空状态与页面级留白
+ * Tailwind 工具类对齐同一节奏：0.5=2、1=4、1.5=6、2=8、2.5=10、3=12、4=16、5=20、6=24、8=32。
+ * 角色：面板内容边距 --ck-panel-pad（16/20）、主视觉边距 --ck-hero-pad（20/24）、
+ * 面板头纵向 --ck-panel-head-y（12）、区块之间 --ck-section-gap（24）。
+ * 例外：sr-only 的 -1px 剪裁；行内小标签可用固定行高 + 0 纵向内衬；边框与字号不属于间距。
+ */
+
+/*
  * 统一设计令牌：直接复用 globals.css 的中性色与蓝色主色，
  * 深色模式跟随 .dark，不再维护独立的雾灰绿主题。
  */
@@ -42,6 +62,8 @@
   /* 面板内边距：卡内统一 16/20，主视觉卡 20/24，与页面留白同一节奏 */
   --ck-panel-pad: 16px;
   --ck-hero-pad: 20px;
+  --ck-panel-head-y: 12px;
+  --ck-section-gap: 24px;
 }
 
 @media (min-width: 640px) {
@@ -130,8 +152,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 14px;
-  padding: 10px var(--ck-panel-pad);
+  margin-bottom: 12px;
+  padding: 12px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-copper) 32%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
   background: color-mix(in srgb, var(--ck-copper-soft) 72%, var(--ck-surface));
@@ -142,7 +164,7 @@
 
 .ck-demo-tag {
   flex: none;
-  padding: 1px 6px;
+  padding: 2px 6px;
   border: 1px solid color-mix(in srgb, var(--ck-copper) 60%, var(--ck-line));
   border-radius: 999px;
   color: var(--ck-copper);
@@ -161,7 +183,7 @@
 /* ---------- 区块与卡片 ---------- */
 
 .ck-section {
-  margin-top: 24px;
+  margin-top: var(--ck-section-gap);
 }
 
 .ck-section-head {
@@ -169,7 +191,7 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   row-gap: 8px;
   margin-bottom: 12px;
 }
@@ -188,7 +210,7 @@
 }
 
 .ck-section-count {
-  margin-left: 5px;
+  margin-left: 4px;
   color: var(--ck-faint);
   font-family: var(--ck-sans);
   font-size: 13px;
@@ -199,7 +221,7 @@
 
 .ck-section-detail {
   display: block;
-  margin-top: 3px !important;
+  margin-top: 4px !important;
   color: var(--ck-faint);
   font-size: 13px;
   /* 固定 20px 行高：1.5 会得到 19.5px，让下方卡片顶边落在半个像素上，虚线被抗锯齿吃掉 */
@@ -272,8 +294,8 @@
   display: inline-flex;
   max-width: 100%;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
+  gap: 4px;
+  padding: 2px 8px;
   border: 1px solid var(--ck-line);
   border-radius: 999px;
   background: var(--ck-surface-2);
@@ -522,7 +544,7 @@ a.ck-chip:hover {
   position: relative;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr);
-  gap: 9px;
+  gap: 8px;
   padding-bottom: 12px;
 }
 
@@ -549,7 +571,7 @@ a.ck-chip:hover {
   z-index: 1;
   display: flex;
   justify-content: center;
-  padding-top: 3px;
+  padding-top: 4px;
 }
 
 .ck-spine-node {
@@ -588,7 +610,7 @@ a.ck-chip:hover {
 }
 
 .ck-spine-kind {
-  margin-bottom: 1px !important;
+  margin-bottom: 2px !important;
   color: var(--ck-faint);
   font-family: var(--ck-mono);
   font-size: 11px;
@@ -628,14 +650,14 @@ a.ck-chip:hover {
 }
 
 .ck-spine-source {
-  margin-top: 5px;
+  margin-top: 4px;
 }
 
 /* ---------- 行情快照 ---------- */
 
 .ck-snapshot {
   margin: 12px var(--ck-hero-pad) 0;
-  padding-top: 11px;
+  padding-top: 12px;
   border-top: 1px solid var(--ck-line);
 }
 
@@ -736,7 +758,7 @@ a.ck-chip:hover {
 .ck-snapshot-breadth-nums {
   display: flex;
   align-items: baseline;
-  gap: 3px;
+  gap: 4px;
   font-family: var(--ck-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -816,7 +838,7 @@ a.ck-chip:hover {
   min-height: 48px;
   align-items: center;
   gap: 8px;
-  padding: 12px var(--ck-panel-pad);
+  padding: var(--ck-panel-head-y) var(--ck-panel-pad);
   color: var(--ck-ink);
   font-size: 15px;
   font-weight: 500;
@@ -917,7 +939,7 @@ a.ck-chip:hover {
 /* 数据源状态：默认收起，只留一行摘要。 */
 .ck-source-status .ck-disclosure-head {
   min-height: 40px;
-  padding: 10px var(--ck-panel-pad);
+  padding: var(--ck-panel-head-y) var(--ck-panel-pad);
   font-size: 13px;
 }
 
@@ -942,7 +964,7 @@ a.ck-chip:hover {
 
 .ck-hero-extra .ck-disclosure-head {
   min-height: 36px;
-  padding: 10px 16px;
+  padding: var(--ck-panel-head-y) 16px;
   color: var(--ck-muted);
   font-size: 12px;
   font-weight: 500;
@@ -986,7 +1008,7 @@ a.ck-chip:hover {
 
 .ck-confidence-item-track {
   height: 4px;
-  margin-top: 3px;
+  margin-top: 4px;
   overflow: hidden;
   border-radius: 2px;
   background: var(--ck-surface-3);
@@ -1026,7 +1048,7 @@ a.ck-chip:hover {
 }
 
 .ck-market-source {
-  margin-top: 9px;
+  margin-top: 8px;
 }
 
 /* ---------- 市场脉搏 ---------- */
@@ -1081,7 +1103,7 @@ a.ck-chip:hover {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  margin-top: 1px;
+  margin-top: 2px;
   font-size: 11px;
 }
 
@@ -1102,7 +1124,7 @@ a.ck-chip:hover {
 }
 
 .ck-pulse-card {
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-pulse-head {
@@ -1111,7 +1133,7 @@ a.ck-chip:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
-  margin-bottom: 9px;
+  margin-bottom: 8px;
 }
 
 .ck-pulse-title {
@@ -1155,7 +1177,7 @@ a.ck-chip:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 9px;
+  margin-top: 8px;
 }
 
 .ck-breadth-item {
@@ -1165,7 +1187,7 @@ a.ck-chip:hover {
 .ck-breadth-label {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--ck-faint);
   font-size: 11px;
   white-space: nowrap;
@@ -1180,7 +1202,7 @@ a.ck-chip:hover {
 
 .ck-breadth-value {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-ink);
   font-family: var(--ck-mono);
   font-size: 15px;
@@ -1190,7 +1212,7 @@ a.ck-chip:hover {
 
 .ck-breadth-sub {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-faint);
   font-size: 11px;
 }
@@ -1201,7 +1223,7 @@ a.ck-chip:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 11px;
+  margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--ck-line);
 }
@@ -1225,7 +1247,7 @@ a.ck-chip:hover {
 
 .ck-stat-value {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-ink);
   font-family: var(--ck-mono);
   font-size: 15px;
@@ -1235,7 +1257,7 @@ a.ck-chip:hover {
 
 .ck-stat-note {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-faint);
   font-size: 11px;
 }
@@ -1250,7 +1272,7 @@ a.ck-chip:hover {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   gap: 10px;
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -1286,7 +1308,7 @@ a.ck-chip:hover {
 }
 
 .ck-impact-detail {
-  margin-top: 3px !important;
+  margin-top: 4px !important;
   color: var(--ck-muted);
   font-size: 13px;
   line-height: 1.65;
@@ -1297,7 +1319,7 @@ a.ck-chip:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 7px;
+  margin-top: 8px;
 }
 
 /* 与同行的来源/论点标签保持同一字号，避免正文链接显得突兀 */
@@ -1314,7 +1336,7 @@ a.ck-chip:hover {
 
 .ck-doc {
   display: block;
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -1351,7 +1373,7 @@ a.ck-chip:hover {
 }
 
 .ck-doc-source {
-  margin-top: 7px;
+  margin-top: 8px;
 }
 
 /* ---------- 明日关注 ---------- */
@@ -1364,7 +1386,7 @@ a.ck-chip:hover {
 .ck-focus-item {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
-  gap: 9px;
+  gap: 8px;
   padding: 10px 0;
   border-top: 1px solid var(--ck-line);
 }
@@ -1419,7 +1441,7 @@ a.ck-chip:hover {
 .ck-status-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--ck-muted);
   font-size: 11px;
   white-space: nowrap;
@@ -1456,11 +1478,11 @@ a.ck-chip:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 
 .ck-error-banner {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   padding: 12px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-critical) 35%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
@@ -1477,7 +1499,7 @@ a.ck-chip:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
   padding: 12px var(--ck-panel-pad);
   border: 1px solid color-mix(in srgb, var(--ck-warning) 38%, var(--ck-line));
   border-radius: var(--ck-radius-sm);
@@ -1525,7 +1547,7 @@ a.ck-chip:hover {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 7px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--ck-line);
 }
 
@@ -1550,7 +1572,7 @@ a.ck-chip:hover {
 
 .ck-rail-row-meta {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-faint);
   font-size: 12px;
   line-height: 1.45;
@@ -1610,7 +1632,7 @@ a.ck-chip:hover {
 
 .ck-metric {
   min-width: 0;
-  padding: 14px 16px;
+  padding: 12px 16px;
   border-radius: var(--ck-radius);
   background: var(--ck-surface);
 }
@@ -1642,7 +1664,7 @@ a.ck-chip:hover {
 }
 
 .ck-metric-note {
-  margin-top: 3px !important;
+  margin-top: 4px !important;
   color: var(--ck-faint);
   font-size: 11px;
   line-height: 1.5;
@@ -1666,7 +1688,7 @@ a.ck-chip:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .ck-exposure-name {
@@ -1710,7 +1732,7 @@ a.ck-chip:hover {
 }
 
 .ck-table caption {
-  padding: 12px 13px 0;
+  padding: 12px 12px 0;
   color: var(--ck-faint);
   font-size: 11px;
   text-align: left;
@@ -1859,7 +1881,7 @@ a.ck-chip:hover {
 }
 
 .ck-position {
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-position-head {
@@ -1900,7 +1922,7 @@ a.ck-chip:hover {
 
 .ck-position-industry {
   display: inline-block;
-  margin-top: 3px;
+  margin-top: 4px;
   margin-left: 6px;
   color: var(--ck-faint);
   font-size: 11px;
@@ -1949,7 +1971,7 @@ a.ck-chip:hover {
 .ck-position-cell b {
   display: block;
   overflow: hidden;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-ink);
   font-family: var(--ck-mono);
   font-size: 12px;
@@ -1961,7 +1983,7 @@ a.ck-chip:hover {
 
 .ck-position-cell small {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   color: var(--ck-faint);
   font-family: var(--ck-mono);
   font-size: 11px;
@@ -1988,7 +2010,7 @@ a.ck-chip:hover {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 7px;
+  margin-top: 8px;
 }
 
 .ck-position-foot > .ck-chip {
@@ -2238,7 +2260,7 @@ a.ck-chip:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin-top: 2px;
   color: var(--ck-faint);
   font-size: 11px;
@@ -2415,7 +2437,7 @@ a.ck-chip:hover {
 }
 
 .ck-thesis-card {
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-thesis-top {
@@ -2433,7 +2455,7 @@ a.ck-chip:hover {
 }
 
 .ck-thesis-title {
-  margin-top: 7px;
+  margin-top: 8px;
   color: var(--ck-ink);
   font-family: var(--ck-sans);
   font-size: 15px;
@@ -2442,14 +2464,14 @@ a.ck-chip:hover {
 }
 
 .ck-thesis-claim {
-  margin-top: 5px !important;
+  margin-top: 4px !important;
   color: var(--ck-muted);
   font-size: 13px;
   line-height: 1.7;
 }
 
 .ck-thesis-invalidation {
-  margin-top: 9px;
+  margin-top: 8px;
   padding: 8px 10px;
   background: var(--ck-copper-soft);
   border-radius: 3px;
@@ -2465,7 +2487,7 @@ a.ck-chip:hover {
 
 .ck-thesis-invalidation ul {
   margin: 4px 0 0;
-  padding-left: 14px;
+  padding-left: 12px;
   color: var(--ck-muted);
   font-size: 12px;
   line-height: 1.65;
@@ -2478,7 +2500,7 @@ a.ck-chip:hover {
   justify-content: space-between;
   gap: 6px;
   margin-top: 10px;
-  padding-top: 9px;
+  padding-top: 10px;
   border-top: 1px solid var(--ck-line);
   color: var(--ck-faint);
   font-size: 11px;
@@ -2510,7 +2532,7 @@ a.ck-chip:hover {
 }
 
 .ck-form-hint {
-  margin-top: 3px !important;
+  margin-top: 4px !important;
   color: var(--ck-faint);
   font-size: 12px;
   line-height: 1.6;
@@ -2590,7 +2612,7 @@ a.ck-chip:hover {
 }
 
 .ck-journal-item {
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
   border-top: 1px solid var(--ck-line);
 }
 
@@ -2630,7 +2652,7 @@ a.ck-chip:hover {
 }
 
 .ck-journal-outcome {
-  margin-top: 5px !important;
+  margin-top: 4px !important;
   padding-left: 8px;
   border-left: 2px solid var(--ck-line-strong);
   color: var(--ck-faint);
@@ -2753,7 +2775,7 @@ a.ck-chip:hover {
 }
 
 .ck-task {
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-task-head {
@@ -2814,7 +2836,7 @@ a.ck-chip:hover {
 
 .ck-task-progress {
   height: 4px;
-  margin-top: 5px;
+  margin-top: 4px;
   overflow: hidden;
   border-radius: 2px;
   background: var(--ck-surface-2);
@@ -2832,7 +2854,7 @@ a.ck-chip:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 7px;
+  margin-top: 8px;
   color: var(--ck-faint);
   font-size: 11px;
 }
@@ -2843,7 +2865,7 @@ a.ck-chip:hover {
 }
 
 .ck-task-result {
-  margin-top: 9px;
+  margin-top: 8px;
   padding: 10px 12px;
   border-left: 2px solid var(--ck-line-strong);
   background: color-mix(in srgb, var(--ck-surface-2) 60%, transparent);
@@ -2956,7 +2978,7 @@ a.ck-chip:hover {
   }
 
   .ck-index-card {
-    padding: 14px;
+    padding: 12px;
   }
 
   .ck-index-name {
@@ -3017,7 +3039,7 @@ a.ck-chip:hover {
   }
 
   .ck-index-grid {
-    gap: 5px;
+    gap: 4px;
   }
 
   .ck-index-card {
@@ -3183,7 +3205,7 @@ a.ck-chip:hover {
   align-items: flex-start;
   gap: 8px;
   width: 100%;
-  padding: 9px 4px;
+  padding: 8px 4px;
   border: 0;
   border-bottom: 1px solid var(--ck-line);
   background: transparent;
@@ -3267,15 +3289,15 @@ a.ck-chip:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 18px;
+  gap: 10px 16px;
   margin-bottom: 12px;
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-live-index-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -3305,7 +3327,7 @@ a.ck-chip:hover {
 }
 
 .ck-live-index-state {
-  padding: 1px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--ck-line);
   border-radius: 999px;
   color: var(--ck-muted);
@@ -3387,7 +3409,7 @@ a.ck-chip:hover {
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding: 9px 11px;
+  padding: 8px 12px;
   border: 1px solid var(--ck-line);
   border-radius: 10px;
   background: var(--ck-surface-2);
@@ -3396,7 +3418,7 @@ a.ck-chip:hover {
 .ck-live-index-tile-head {
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   color: var(--ck-muted);
   font-size: 12px;
@@ -3491,7 +3513,7 @@ a.ck-chip:hover {
 }
 
 .ck-chart-range {
-  padding: 1px 8px;
+  padding: 2px 8px;
   border: 1px solid transparent;
   border-radius: 999px;
   color: var(--ck-faint);
@@ -3525,14 +3547,14 @@ a.ck-chip:hover {
 
 .ck-leverage {
   margin-bottom: 12px;
-  padding: 14px var(--ck-panel-pad);
+  padding: 12px var(--ck-panel-pad);
 }
 
 .ck-leverage-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .ck-leverage-icon {
@@ -3558,7 +3580,7 @@ a.ck-chip:hover {
 }
 
 .ck-leverage-stale {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border: 1px solid color-mix(in srgb, var(--ck-warning) 52%, var(--ck-line));
   border-radius: 999px;
   color: var(--ck-warning);
@@ -3574,7 +3596,7 @@ a.ck-chip:hover {
 .ck-leverage-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.8fr);
-  gap: 10px 18px;
+  gap: 10px 16px;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px dashed var(--ck-line);
@@ -3688,7 +3710,7 @@ a.ck-chip:hover {
 }
 
 .ck-leverage-detail-grid dd {
-  margin: 1px 0 0;
+  margin: 2px 0 0;
   color: var(--ck-ink);
   font-family: var(--ck-mono);
   font-size: 13px;

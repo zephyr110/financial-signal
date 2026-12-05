@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from 'recharts'
-import { formatCny, formatShortDate } from '@/lib/cockpit/format'
+import { formatBpPct, formatCny, formatShortDate } from '@/lib/cockpit/format'
 import { niceTicks } from '@/lib/chart-utils'
 import type { PaperSummary } from '@/lib/paper/summary'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
 import { cn } from '@/lib/utils'
-import { formatBpPct, positiveTone } from './labels'
+import { positiveTone } from './labels'
 
 /**
  * 净值走势：投资经理净值（元）与上证指数按初始资金折算的资金曲线，同一纵轴直接可比。
@@ -22,13 +22,6 @@ const RANGES = [
 ] as const
 
 type RangeKey = (typeof RANGES)[number]['key']
-
-/** 纵轴刻度按万元/元展示，避免出现 50052663 这种裸分数值。 */
-function tickLabel(cents: number): string {
-  const yuan = cents / 100
-  if (Math.abs(yuan) >= 10_000) return `¥${(yuan / 10_000).toFixed(2)}万`
-  return `¥${Math.round(yuan).toLocaleString('zh-CN')}`
-}
 
 function indexLabel(cents: number): string {
   return (cents / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -166,7 +159,7 @@ export function NavChart({
           <YAxis
             width={64}
             tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
-            tickFormatter={tickLabel}
+            tickFormatter={(value: number) => formatCny(value, true)}
             ticks={yTicks}
             domain={[lo, hi]}
             axisLine={false}

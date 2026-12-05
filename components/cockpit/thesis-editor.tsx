@@ -3,12 +3,21 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import type { ThesisStatus, ThesisView } from '@/lib/cockpit/types'
 import { thesisStatusLabel } from '@/lib/cockpit/format'
+import { DEMO_THESIS_ID_PREFIX } from '@/lib/cockpit/demo-markers'
+import {
+  EVIDENCE_DIRECTION_ITEMS,
+  EVIDENCE_MAX_ITEMS,
+  EVIDENCE_SOURCE_ID_MAX,
+  EVIDENCE_SUMMARY_MAX,
+  type EvidenceDirection,
+} from '@/lib/cockpit/thesis-evidence'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { http, httpErrorMessage } from '@/lib/http/client'
 import { closeDisclosure } from './bits'
+import { ConfirmDelete } from './confirm-delete'
 
 const STATUS_OPTIONS: ThesisStatus[] = ['active', 'strengthened', 'weakened', 'broken', 'review_due']
 const STATUS_ITEMS = STATUS_OPTIONS.map((status) => ({ value: status, label: thesisStatusLabel(status) }))
@@ -17,6 +26,14 @@ const CONFIDENCE_ITEMS = [
   { value: '中', label: '中' },
   { value: '高', label: '高' },
 ]
+
+type EvidenceDraft = {
+  key: string
+  direction: EvidenceDirection
+  summary: string
+  sourceDocumentId: string
+  observedAt: string
+}
 
 export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   const router = useRouter()
@@ -29,8 +46,36 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   const [status, setStatus] = useState<ThesisStatus>(initial?.status || 'active')
   const [confidence, setConfidence] = useState(initial?.confidence || '中')
   const [invalidation, setInvalidation] = useState((initial?.invalidation || []).join('\n'))
+  const draftKey = useRef(0)
+  const [evidenceRows, setEvidenceRows] = useState<EvidenceDraft[]>(
+    (initial?.evidence || []).map((item) => ({
+      key: `evidence-${item.id}`,
+      direction: item.direction,
+      summary: item.summary,
+      sourceDocumentId: item.sourceDocumentId || '',
+      observedAt: item.observedAt || '',
+    })),
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  function updateEvidence(index: number, patch: Partial<EvidenceDraft>) {
+    setEvidenceRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  }
+
+  function removeEvidence(index: number) {
+    setEvidenceRows((rows) => rows.filter((_, i) => i !== index))
+  }
+
+  function addEvidence() {
+    // 稳定 key：删除中间行时不能按位置复用节点，否则输入框内容会错位。
+    const key = `draft-${draftKey.current++}`
+    setEvidenceRows((rows) => (
+      rows.length >= EVIDENCE_MAX_ITEMS
+        ? rows
+        : [...rows, { key, direction: 'support', summary: '', sourceDocumentId: '', observedAt: '' }]
+    ))
+  }
 
   function resetForm() {
     setCode('')
@@ -40,6 +85,7 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
     setStatus('active')
     setConfidence('中')
     setInvalidation('')
+    setEvidenceRows([])
     setError(null)
   }
 
@@ -50,6 +96,11 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
     const lines = invalidation.split('\n').map((line) => line.trim()).filter(Boolean)
     if (lines.length === 0) {
       setError('至少写一条失效条件。')
+      return
+    }
+    // 已保存的证据清空摘要后会被提交过滤掉，等于悄悄删除；明确拦下请用户点「移除」。
+    if (evidenceRows.some((row) => row.key.startsWith('evidence-') && !row.summary.trim())) {
+      setError('已保存的证据不能清空摘要；不需要请点「移除」。')
       return
     }
     setBusy(true)
@@ -63,11 +114,20 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
         status,
         confidence,
         invalidation: lines,
+        evidence: evidenceRows
+          .map((row) => ({
+            direction: row.direction,
+            summary: row.summary.trim(),
+            sourceDocumentId: row.sourceDocumentId.trim() || undefined,
+            // 原样带回观察时间；缺省会被服务端回填为保存时刻。
+            observedAt: row.observedAt.trim() || undefined,
+          }))
+          .filter((row) => row.summary),
       }, { fallbackMessage: '保存论点失败。' })
       // 表单收在 Disclosure 里；保存后收起并清空草稿，避免误重复提交。
       if (!editing) resetForm()
       closeDisclosure(form)
-      await router.replace('/research')
+      await router.replace('/research', undefined, { scroll: false })
     } catch (error) {
       setError(httpErrorMessage(error, '网络连接失败，未保存论点。'))
     } finally {
@@ -178,6 +238,58 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
             onChange={(event) => setInvalidation(event.target.value)}
           />
         </div>
+        <div className="ck-field ck-field-full">
+          <span className="ck-label">支撑 / 反方证据（条数会显示在论点卡片上）</span>
+          {evidenceRows.length === 0 && (
+            <p className="ck-form-hint">还没有证据条目；支撑与反方事实都记在这里，复盘时对照。</p>
+          )}
+          {evidenceRows.map((item, index) => (
+            <div key={item.key} className="flex flex-col gap-2 md:flex-row md:items-center">
+              <Select
+                items={EVIDENCE_DIRECTION_ITEMS}
+                value={item.direction}
+                onValueChange={(value) => updateEvidence(index, { direction: value as EvidenceDraft['direction'] })}
+              >
+                <SelectTrigger className="w-full md:w-24" aria-label={`证据 ${index + 1} 方向`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EVIDENCE_DIRECTION_ITEMS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                className="flex-1 text-base md:text-sm"
+                value={item.summary}
+                maxLength={EVIDENCE_SUMMARY_MAX}
+                placeholder="证据摘要，如：Q3 批价环比回升 5%"
+                aria-label={`证据 ${index + 1} 摘要`}
+                onChange={(event) => updateEvidence(index, { summary: event.target.value })}
+              />
+              <Input
+                className="w-full text-base md:w-44 md:text-sm"
+                value={item.sourceDocumentId}
+                maxLength={EVIDENCE_SOURCE_ID_MAX}
+                placeholder="来源文档 ID（可选）"
+                aria-label={`证据 ${index + 1} 来源文档`}
+                onChange={(event) => updateEvidence(index, { sourceDocumentId: event.target.value })}
+              />
+              <Button type="button" variant="ghost" size="sm" onClick={() => removeEvidence(index)}>
+                移除
+              </Button>
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={addEvidence}
+            disabled={evidenceRows.length >= EVIDENCE_MAX_ITEMS}
+          >
+            添加证据
+          </Button>
+        </div>
       </div>
       <div className="ck-form-actions">
         <Button type="submit" disabled={busy}>
@@ -203,30 +315,33 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
   )
 }
 
-const DEMO_THESIS = 'thesis-demo-'
-
 export function ThesisActions({ thesis }: { thesis: ThesisView }) {
   const router = useRouter()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (thesis.id.startsWith(DEMO_THESIS)) {
+  if (thesis.id.startsWith(DEMO_THESIS_ID_PREFIX)) {
     return <span className="ck-inline-meta">示例论点只读</span>
   }
 
   async function remove() {
     setBusy(true)
     setError(null)
+    let removed = false
     try {
       await http.delete('/api/cockpit/theses', {
         query: { id: thesis.id },
         fallbackMessage: '删除论点失败。',
       })
-      await router.replace('/research')
+      removed = true
+      setConfirming(false)
+      await router.replace('/research', undefined, { scroll: false })
     } catch (error) {
-      // 保持确认态，否则错误提示会随按钮一起被卸载。
-      setError(httpErrorMessage(error, '网络连接失败，未删除。'))
+      // 写入成功后的刷新失败必须与写入失败分开报，否则会误说「未删除」。
+      setError(removed
+        ? '论点已删除，但页面刷新失败；手动刷新页面即可。'
+        : httpErrorMessage(error, '网络连接失败，未删除。'))
     } finally {
       setBusy(false)
     }
@@ -244,30 +359,19 @@ export function ThesisActions({ thesis }: { thesis: ThesisView }) {
         <Button variant="ghost" size="sm" type="button" onClick={() => setConfirming(true)}>
           删除
         </Button>
+        {error && <span className="ck-form-error" role="alert">{error}</span>}
       </span>
     )
   }
   return (
-    <span className="ck-inline-actions">
-      <Button
-        variant="destructive"
-        size="sm"
-        type="button"
-        disabled={busy}
-        onClick={() => void remove()}
-      >
-        {busy ? '删除中…' : '确认删除'}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        type="button"
-        disabled={busy}
-        onClick={() => setConfirming(false)}
-      >
-        取消
-      </Button>
-      {error && <span className="ck-form-error" role="alert">{error}</span>}
-    </span>
+    <ConfirmDelete
+      busy={busy}
+      error={error}
+      onConfirm={() => void remove()}
+      onCancel={() => {
+        setConfirming(false)
+        setError(null)
+      }}
+    />
   )
 }

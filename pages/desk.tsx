@@ -16,6 +16,7 @@ import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { formatPrice, formatQuoteAge, formatSignedPct, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
 import { serializable } from '@/lib/cockpit/page-data'
 import { quoteAgeSeconds, quoteFetchedRecently } from '@/lib/cockpit/quote-age'
+import { isOverseasQuoteFresh } from '@/lib/desk/overseas-freshness'
 import { emptyDeskSnapshot, getDeskSnapshot, getDeskStatus } from '@/lib/desk/repo'
 import type { DeskSnapshot, DeskStatus, JudgmentView, OverseasQuoteView, RealtimeQuoteView } from '@/lib/desk/types'
 import { CONTENT_GUTTER } from '@/lib/layout-classes'
@@ -64,9 +65,6 @@ const OVERSEAS_NAME: Record<string, string> = {
   _NDX: '纳斯达克100',
   _DJI: '道琼斯',
 }
-
-// 外盘周末/长假不动；96 小时覆盖普通周末，避免周一盘前误报“旧行情”。
-const OVERSEAS_STALE_SECONDS = 96 * 3600
 
 function freshness(iso?: string | null) {
   if (!iso) return '尚未更新'
@@ -121,7 +119,8 @@ function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
 
 function OverseasRow({ quote, mounted }: { quote: OverseasQuoteView; mounted: boolean }) {
   const ageSeconds = quoteAgeSeconds(quote.tradeTime)
-  const stale = ageSeconds != null && ageSeconds > OVERSEAS_STALE_SECONDS
+  // 与评分同一口径：交易时间或抓取时间任一超窗都算旧行情。
+  const stale = !isOverseasQuoteFresh(quote)
   // 服务端与首次客户端渲染都不出标签，挂载后再揭示，避免阈值跨过时的结构 hydration 不一致。
   const showStale = mounted && stale
   return (

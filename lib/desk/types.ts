@@ -139,7 +139,7 @@ export interface DeskStatus {
   isDemo: boolean
 }
 
-export type InvestigationStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+export type InvestigationStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 export type InvestigationFeedback = 'useful' | 'wrong' | 'incomplete'
 
 export interface InvestigationStepView {

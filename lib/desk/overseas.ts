@@ -98,3 +98,12 @@ export async function refreshOverseasQuotes(options: { fetchImpl?: typeof fetch 
   }
   return { written, warnings }
 }
+
+// 新鲜度门槛放在纯逻辑模块里，客户端页面也要复用同一口径。
+export {
+  OVERSEAS_FETCH_MAX_MS,
+  OVERSEAS_FUTURE_SKEW_MS,
+  OVERSEAS_TRADE_MAX_MS,
+  isOverseasQuoteFresh,
+  partitionOverseasQuotes,
+} from './overseas-freshness'

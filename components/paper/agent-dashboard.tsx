@@ -5,7 +5,7 @@ import { Bot, RefreshCw, Sparkles } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader, Sparkline } from '@/components/cockpit/bits'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Hint } from '@/components/ui/hint'
-import { formatCny, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { formatBpPct, formatCny, formatShortDate, formatTime } from '@/lib/cockpit/format'
 import type {
   AgentDashboard,
   AgentDecisionView,
@@ -13,7 +13,7 @@ import type {
   AgentRunDetail,
 } from '@/lib/paper/agent-stats'
 import { cn } from '@/lib/utils'
-import { formatBpPct, positiveTone } from './labels'
+import { positiveTone } from './labels'
 import { Tag, runStatusTone } from './ui'
 
 type Horizon = 1 | 5 | 20

@@ -15,7 +15,7 @@ import {
   loadPaperRiskSnapshot,
 } from '../../../lib/paper/repo'
 
-/** GET /api/paper/positions —— 当前持仓与风控状态（派生态，不读物化表）。 */
+/** GET /api/paper/positions —— 当前持仓与风控状态（派生态，不读物化表）。只读诊断接口，不承载交易写操作。 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!ensureMethod(req, res, ['GET'])) return
   try {

@@ -10,7 +10,7 @@ import {
   sendPaperError,
 } from '../../../lib/paper/api'
 
-/** GET /api/paper/decisions —— 某一交易日的决策卡；缺省取最新一批。 */
+/** GET /api/paper/decisions —— 某一交易日的决策卡；缺省取最新一批。只读诊断接口，不承载交易写操作。 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!ensureMethod(req, res, ['GET'])) return
   try {
