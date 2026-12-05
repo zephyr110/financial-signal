@@ -1,4 +1,4 @@
-import { toDate } from '../format'
+import { formatClock, toDate } from '../format'
 import type { ConfidenceLabel, DataQualityItem, SourceHealth, SourceTier } from './types'
 
 const yuan = new Intl.NumberFormat('zh-CN', {
@@ -8,12 +8,6 @@ const yuan = new Intl.NumberFormat('zh-CN', {
 
 // Intl 构造器开销不小，且列表/时钟会高频调用；按格式复用实例
 const dateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' })
-const timeFmt = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
 const weekdayFmt = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   weekday: 'long',
@@ -38,6 +32,14 @@ export function formatSignedPct(value: number, digits = 2): string {
   if (!Number.isFinite(value)) return '—'
   const sign = value > 0 ? '+' : ''
   return `${sign}${value.toFixed(digits)}%`
+}
+
+/** 模拟盘以基点记账，展示时统一换算成百分比。 */
+export function formatBpPct(bp: number | null | undefined, signed = true): string {
+  if (bp == null || !Number.isFinite(bp)) return '—'
+  const value = bp / 100
+  const sign = signed && value > 0 ? '+' : ''
+  return `${sign}${value.toFixed(2)}%`
 }
 
 export function formatYi(value: number): string {
@@ -87,8 +89,7 @@ export function formatShortDate(date: string): string {
 }
 
 export function formatTime(iso?: string): string {
-  const d = toDate(iso)
-  return d ? timeFmt.format(d) : '—'
+  return formatClock(iso, '—')
 }
 
 /** 当天的时刻只显示时分；跨日的快照补上日期，免得昨日盘中价被当成今日。 */
@@ -96,7 +97,7 @@ export function formatTimeWithDate(iso?: string): string {
   const d = toDate(iso)
   if (!d) return '—'
   const date = dateFmt.format(d)
-  const time = timeFmt.format(d)
+  const time = formatClock(d)
   return date === dateFmt.format(new Date()) ? time : `${formatShortDate(date)} ${time}`
 }
 

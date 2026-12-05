@@ -32,13 +32,25 @@ export function parseItemTime(item) {
   return toDate(item.published_at) ?? toDate(item.create_time);
 }
 
+// 复盘/日志里高频调用，复用格式化器；cockpit 与旧新闻组件共用这一份 HH:mm 口径。
+const clockFmt = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: TZ,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/** 只取 HH:mm（上海时区）；空值展示由调用方决定（旧组件用 --:--，cockpit 用 —）。 */
+export function formatClock(date: Date | string | null | undefined, fallback = '--:--'): string {
+  const d = toDate(date);
+  return d ? clockFmt.format(d) : fallback;
+}
+
 /**
  * Format a datetime (Date | ISO | SQLite string) to HH:mm in Asia/Shanghai.
  */
 export function formatTime(date: Date | string | null | undefined) {
-  const d = toDate(date);
-  if (!d) return '--:--';
-  return d.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  return formatClock(date);
 }
 
 /**

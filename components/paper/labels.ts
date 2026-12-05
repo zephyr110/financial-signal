@@ -88,13 +88,6 @@ export const RECON_STATUS: Record<string, string> = {
   missing_price: '缺价挂起',
 }
 
-export function formatBpPct(bp: number | null | undefined, signed = true): string {
-  if (bp == null || !Number.isFinite(bp)) return '—'
-  const value = bp / 100
-  const sign = signed && value > 0 ? '+' : ''
-  return `${sign}${value.toFixed(2)}%`
-}
-
 export function formatNumber(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
   return value.toLocaleString('zh-CN')

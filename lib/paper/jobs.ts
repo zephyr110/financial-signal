@@ -596,7 +596,10 @@ export async function runPaperPreopen(input: {
   }
 }
 
-/** 影子账户：候选买入卡全部按同规则下单；不推进卡状态，用户仍可自行确认。 */
+/**
+ * 影子账户：候选买入卡全部按同规则下单；不推进卡状态，用户仍可自行确认。
+ * 影子总资产长期停在初始资金是正常态——规则引擎没给出候选卡时不会成交，不是故障。
+ */
 export async function runPaperShadowExecution(input: {
   experimentId?: string | null
   tradeDate?: string
