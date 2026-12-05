@@ -85,11 +85,6 @@ export function policyHash(policy: PaperPolicy): string {
   return crypto.createHash('sha256').update(stableStringify(policy)).digest('hex')
 }
 
-/** 规则版本漂移检查：执行/结算前必须与委托携带的哈希一致。 */
-export function policyMatches(policy: PaperPolicy, expectedHash: string): boolean {
-  return policyHash(policy) === expectedHash
-}
-
 export function validatePaperPolicy(policy: PaperPolicy): void {
   const nonNegative = (value: number, name: string) => {
     if (!Number.isSafeInteger(value) || value < 0) throw new Error(`政策 ${name} 必须是非负整数: ${value}`)

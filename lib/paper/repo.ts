@@ -180,17 +180,6 @@ function mapExperiment(row: Row): PaperExperimentRow {
   }
 }
 
-export async function ensurePaperPolicyVersion(
-  policy: PaperPolicy,
-  opts: { activate?: boolean; now?: string } = {},
-): Promise<{ version: string; hash: string; inserted: boolean }> {
-  validatePaperPolicy(policy)
-  const db = await getDb()
-  const createdAt = nowIso(opts.now)
-  const hash = await insertPolicyVersion(db, policy, createdAt, opts.activate !== false)
-  return { version: policy.version, hash: hash.hash, inserted: hash.inserted }
-}
-
 async function insertPolicyVersion(
   conn: Conn,
   policy: PaperPolicy,
@@ -1151,26 +1140,6 @@ export async function rebuildPaperAccount(input: {
   } catch (err) {
     await tx.rollback().catch(() => {})
     throw err
-  }
-}
-
-/** 对账记录（只读展示用；完整 identities 见 identities_json）。 */
-export async function getPaperReconciliationRecord(
-  accountId: string,
-  tradeDate: string,
-): Promise<{ id: string; status: LedgerReconciliation['status']; mismatchCents: number; checks: unknown[] } | null> {
-  const db = await getDb()
-  const r = await db.execute({
-    sql: 'SELECT * FROM paper_reconciliations WHERE account_id = ? AND trade_date = ?',
-    args: [accountId, tradeDate],
-  })
-  if (!r.rows.length) return null
-  const row = r.rows[0]
-  return {
-    id: str(row.id),
-    status: str(row.status) as LedgerReconciliation['status'],
-    mismatchCents: num(row.mismatch_cents),
-    checks: parseJson<unknown[]>(row.identities_json, []),
   }
 }
 

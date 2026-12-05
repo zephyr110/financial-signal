@@ -58,8 +58,3 @@ export async function getAuthDb(): Promise<Client> {
   return authClient;
 }
 
-/** 测试/热重载:重置认证库单例(不影响主库 client)。 */
-export function resetAuthDbForTests(): void {
-  authClient = undefined;
-  authSchemaReady = undefined;
-}
