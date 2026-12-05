@@ -159,6 +159,33 @@ describe('desk investigation', () => {
     expect(found[0].alertId).toBe(alertId)
   })
 
+  it('自动深挖同日失败不重试，手动深挖可重试失败的调查', async () => {
+    const db = await dbModule.getDb()
+    const auto = await inv.createInvestigation({ alertId, manual: false, dedupeDate: '2026-02-02' })
+    expect(auto.created).toBe(true)
+    await db.execute({
+      sql: "UPDATE desk_investigations SET status = 'failed', error_message = '模拟失败' WHERE id = ?",
+      args: [auto.investigation.id],
+    })
+    const autoAgain = await inv.createInvestigation({ alertId, manual: false, dedupeDate: '2026-02-02' })
+    expect(autoAgain.created).toBe(false)
+    expect(autoAgain.investigation.status).toBe('failed')
+
+    const question = '重试同一个样本问题'
+    const manual = await inv.createInvestigation({ alertId, manual: true, dedupeDate: '2026-02-02', question })
+    expect(manual.created).toBe(true)
+    await db.execute({
+      sql: "UPDATE desk_investigations SET status = 'failed', error_message = '模拟失败' WHERE id = ?",
+      args: [manual.investigation.id],
+    })
+    const retried = await inv.createInvestigation({ alertId, manual: true, dedupeDate: '2026-02-02', question })
+    expect(retried.created).toBe(true)
+    expect(retried.investigation.id).toBe(manual.investigation.id)
+    expect(retried.investigation.status).toBe('queued')
+    expect(retried.investigation.errorMessage).toBeUndefined()
+    expect(retried.investigation.progress).toBe(0)
+  })
+
   it('有 LLM 时按预算调用只读工具，工具引用进入结论', async () => {
     mock.state.apiKey = 'test-key'
     mock.state.replies = [

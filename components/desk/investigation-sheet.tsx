@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { BadgeCheck, ChevronDown, Loader2, Search, ShieldQuestion, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Loader2, RefreshCw, Search, ShieldQuestion, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,7 +26,6 @@ const STATUS_LABEL: Record<string, string> = {
   running: '深挖中',
   succeeded: '已完成',
   failed: '失败',
-  canceled: '已取消',
 }
 
 const STRENGTH_LABEL: Record<string, string> = {
@@ -237,9 +236,15 @@ export function InvestigationSheet({
               )}
 
               {investigation.status === 'failed' && (
-                <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">
-                  {investigation.errorMessage ? sanitizeErrorMessage(investigation.errorMessage) : '调查失败'}
-                </p>
+                <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                  <p className="text-[13px] text-destructive">
+                    {investigation.errorMessage ? sanitizeErrorMessage(investigation.errorMessage) : '调查失败'}
+                  </p>
+                  <Button size="sm" variant="outline" onClick={start} disabled={starting || !target}>
+                    {starting ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+                    重试
+                  </Button>
+                </div>
               )}
 
               {investigation.conclusion && (

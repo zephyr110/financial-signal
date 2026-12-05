@@ -728,7 +728,7 @@ async function migrationDeskInvestigationSchema(db) {
       judgment_id TEXT,
       session_id TEXT,
       lane TEXT NOT NULL DEFAULT 'interactive' CHECK (lane IN ('core','interactive')),
-      status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','succeeded','failed','canceled')),
+      status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','succeeded','failed')),
       trigger_reason TEXT NOT NULL,
       question TEXT NOT NULL,
       budget_json TEXT NOT NULL,

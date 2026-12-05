@@ -669,8 +669,8 @@ export async function createInvestigation(input: {
   const existingRow = existing.rows[0]
   if (!existingRow) throw new Error('调查入队失败')
   const existingId = str(existingRow.id)
-  // 手动深挖允许当天重试失败/取消的调查；自动深挖保持一天一次，避免失败循环。
-  if (input.manual !== false && (str(existingRow.status) === 'failed' || str(existingRow.status) === 'canceled')) {
+  // 手动深挖允许当天重试失败的调查；自动深挖保持一天一次，避免失败循环。
+  if (input.manual !== false && str(existingRow.status) === 'failed') {
     await db.execute({
       sql: `UPDATE desk_investigations SET status = 'queued', progress = 0, error_message = NULL,
             started_at = NULL, finished_at = NULL, heartbeat_at = NULL, steps_used = 0,
