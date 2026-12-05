@@ -41,7 +41,7 @@ describe('研究日志条目操作', () => {
     fireEvent.change(screen.getByLabelText('复盘备注'), { target: { value: '事后看，等待广度确认是对的' } })
     fireEvent.click(screen.getByRole('button', { name: '保存复盘' }))
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/research?edit=thesis-1'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/research?edit=thesis-1', undefined, { scroll: false }))
   })
 
   it('示例日志只读，不渲染补记与删除操作', () => {

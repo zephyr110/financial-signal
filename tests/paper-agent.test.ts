@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AgentOutputError,
   agentBias,
+  classifyAgentPlanFailure,
   computeAgentOutcomeMetrics,
   deriveAgentRunStatus,
   extractAgentJson,
@@ -85,6 +86,17 @@ describe('deriveAgentRunStatus', () => {
     expect(deriveAgentRunStatus(3, 2, 1)).toBe('partial')
     expect(deriveAgentRunStatus(3, 2, 0)).toBe('partial')
     expect(deriveAgentRunStatus(3, 3, 0)).toBe('executed')
+  })
+})
+
+describe('classifyAgentPlanFailure', () => {
+  it('传输层失败保留原错误码，其余都算输出问题', () => {
+    expect(classifyAgentPlanFailure(Object.assign(new Error('模型请求超时'), { code: 'LLM_TIMEOUT' })))
+      .toBe('LLM_TIMEOUT')
+    expect(classifyAgentPlanFailure(Object.assign(new Error('LLM API 503'), { code: 'LLM_UNAVAILABLE' })))
+      .toBe('LLM_UNAVAILABLE')
+    expect(classifyAgentPlanFailure(new AgentOutputError('缺少 marketView'))).toBe('LLM_INVALID_OUTPUT')
+    expect(classifyAgentPlanFailure('boom')).toBe('LLM_INVALID_OUTPUT')
   })
 })
 
