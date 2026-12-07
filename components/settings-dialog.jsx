@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { useTheme } from "next-themes";
-import { CheckCircle2, Clock, Cpu, Database, Globe, Loader2, Monitor, Moon, Palette, RotateCcw, Save, Sun, UserRound, XIcon } from "lucide-react";
+import { CheckCircle2, Clock, Cpu, Database, Globe, Loader2, Monitor, Moon, Palette, RefreshCw, RotateCcw, Save, Sun, UserRound, Wallet, XIcon } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Badge } from "./ui/badge";
@@ -41,6 +41,8 @@ const PANELS = [
   { id: "turso", label: "数据与存储", group: "服务配置", icon: Database },
   { id: "cron", label: "自动刷新", group: "服务配置", icon: Clock },
 ];
+
+const currencyPrefix = (currency) => (currency === "CNY" ? "¥" : currency === "USD" ? "$" : currency ? `${currency} ` : "");
 
 /** 界面刷新与内置调度共用一张设置卡；两处只差文案、选项与保存动作。 */
 function RefreshSettingsCard({
@@ -151,6 +153,11 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
   const [webSearchKey, setWebSearchKey] = useState("");
   const [webSearchKeySet, setWebSearchKeySet] = useState(false);
 
+  // 账户余额：按当前生效的服务商查询（DeepSeek / Moonshot），未知服务商如实提示不支持
+  const [balance, setBalance] = useState(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceError, setBalanceError] = useState(null);
+
   // 账号表单
   const [accUsername, setAccUsername] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -158,6 +165,25 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
   const [confirmPassword, setConfirmPassword] = useState("");
   const { theme, setTheme } = useTheme();
   const router = useRouter();
+
+  // 余额查询独立编号：关闭/重开后迟到的响应不能覆盖新状态
+  const balanceRun = useRef(0);
+  const loadBalance = async () => {
+    const run = ++balanceRun.current;
+    setBalanceLoading(true);
+    setBalanceError(null);
+    try {
+      const d = await http.get("/api/settings/llm-balance");
+      if (run !== balanceRun.current) return;
+      setBalance(d ?? null);
+    } catch (error) {
+      if (run !== balanceRun.current) return;
+      setBalance(null);
+      setBalanceError(httpErrorMessage(error, "查询余额失败，请稍后重试"));
+    } finally {
+      if (run === balanceRun.current) setBalanceLoading(false);
+    }
+  };
 
   // 打开时拉取当前配置（仅在打开/关闭转换时重置；账号改名回调更新 username prop 时保持 okMsg 可见）
   const prevOpen = useRef(false);
@@ -167,6 +193,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
     if (prevOpen.current === open) return;
     prevOpen.current = open;
     const run = ++openRun.current;
+    balanceRun.current++;
     if (!open) return;
     setPanel(PANELS[0].id);
     setLoaded(false);
@@ -188,6 +215,10 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
     setConfirmPassword("");
     setScheduler(null);
     setUiRefresh(null);
+    setBalance(null);
+    setBalanceError(null);
+    setBalanceLoading(false);
+    loadBalance();
     const desktopBridge = typeof window !== "undefined" ? window.desktop : null;
     setIsDesktop(Boolean(desktopBridge?.getScheduler));
     http.get("/api/settings")
@@ -306,6 +337,8 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
       setTursoUrl("");
       setClearTursoToken(false);
       setOkMsg("已保存");
+      // 模型/接口/Key 可能刚变，按新的生效配置重查余额
+      loadBalance();
     } catch (error) {
       setError(httpErrorMessage(error, "网络错误，请稍后重试"));
     } finally {
@@ -658,6 +691,55 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                         />
                         {apiKeySet && clearButton("llmApiKey", "清除已保存的 Key")}
                       </div>
+                    </div>
+                    <div className="space-y-2 rounded-md border border-border bg-background p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-sm font-medium">
+                          <Wallet className="size-4 text-muted-foreground" />
+                          账户余额
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="gap-1.5 text-muted-foreground"
+                          onClick={loadBalance}
+                          disabled={balanceLoading || !loaded}
+                          title="重新查询余额"
+                        >
+                          {balanceLoading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                          刷新
+                        </Button>
+                      </div>
+                      {balanceLoading && !balance ? (
+                        <p className="text-xs text-muted-foreground">正在查询余额…</p>
+                      ) : balanceError ? (
+                        <p className="text-xs text-destructive">{balanceError}</p>
+                      ) : balance && !balance.configured ? (
+                        <p className="text-xs text-muted-foreground">{balance.message}</p>
+                      ) : balance && !balance.supported ? (
+                        <p className="text-xs text-muted-foreground">{balance.message}</p>
+                      ) : balance && balance.balances?.length ? (
+                        <div className="space-y-1">
+                          {balance.balances.map((entry, index) => (
+                            <p key={`${entry.currency}-${index}`} className="text-sm">
+                              <span className="font-medium tabular-nums">{currencyPrefix(entry.currency)}{entry.total}</span>
+                              <span className="ml-2 text-xs text-muted-foreground">
+                                {balance.providerLabel}
+                                {entry.toppedUp != null && ` · 充值 ${currencyPrefix(entry.currency)}${entry.toppedUp}`}
+                                {entry.granted != null && ` · 赠金 ${currencyPrefix(entry.currency)}${entry.granted}`}
+                              </span>
+                            </p>
+                          ))}
+                          {balance.isAvailable === false && (
+                            <p className="text-xs text-destructive">账户余额不足，API 调用可能失败。</p>
+                          )}
+                        </div>
+                      ) : balance ? (
+                        <p className="text-xs text-muted-foreground">{balance.message || "服务商未返回余额明细。"}</p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">打开设置后自动查询。</p>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground">模型/接口/Key 保存在应用内（app_settings 表），保存后约 30 秒内热生效，无需重启。</p>
                     {saveButton(saveSettings, settingsUnavailable)}
