@@ -16,8 +16,8 @@ function resolvePublic(name) {
 
 function createTray({ onOpen, onFetchNow, onOpenDataDir, onCheckUpdate, onQuit }) {
   // 菜单栏图标必须是 template 图(纯黑 + alpha),macOS 才能自动适配深浅色;
-  // 直接塞彩色大图会以异常尺寸渲染。画布用 18pt/36px(@2x):菜单栏可用高度 22pt,
-  // 而 logo 字形偏窄,16pt 画布实测比系统 Wi-Fi 等状态图标视觉偏小。
+  // 直接塞彩色大图会以异常尺寸渲染。画布 14pt/28px(@2x),墨迹高度即 14pt;
+  // logo 字形偏窄,等比缩放下墨迹宽约 12pt(压成 14x14 会变形)。
   // createFromPath 自动配对同名 @2x;文件名带 Template 后缀 + 显式 setTemplateImage 双保险。
   const icon = nativeImage.createFromPath(resolvePublic('trayTemplate.png'));
   icon.setTemplateImage(true);
