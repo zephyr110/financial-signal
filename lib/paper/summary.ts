@@ -4,6 +4,7 @@ import { liveQuoteWins } from '../cockpit/live-price'
 import { shanghaiClock } from '../cockpit/market-hours'
 import { loadPaperSymbolNames, parseJsonColumn } from './api'
 import { isPaperTradingDay } from './calendar'
+import { localizeAgentCopy } from './copy'
 import { clockMinutesToTime, futureCardWhen, riskBlocking } from './display'
 import { listPaperExperimentHistory, paperProtocolHash } from './experiment'
 import {
@@ -741,7 +742,7 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
           barsDate: str(run.bars_date),
           planTradeDate: str(run.plan_trade_date),
           status: str(run.status),
-          marketView: nullableStr(run.market_view),
+          marketView: localizeAgentCopy(nullableStr(run.market_view)),
           createdAt: str(run.created_at),
         }
       : null,
@@ -755,7 +756,7 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
       plannedQty: nullableNum(row.planned_qty),
       status: str(row.status),
       statusReason: nullableStr(row.status_reason),
-      thesis: str(row.thesis),
+      thesis: localizeAgentCopy(str(row.thesis)),
       fill: fillsByOrder.get(nullableStr(row.order_id) ?? '') ?? null,
     })),
   }
