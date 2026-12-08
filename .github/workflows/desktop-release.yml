@@ -36,7 +36,8 @@ jobs:
       - run: node scripts/ci-seed-db.mjs
         env:
           NEWS_DB_PATH: ${{ github.workspace }}/seed/news_archive.db
-      - run: pnpm build
+      # Turbopack 的 standalone 会漏 next 服务端运行时,桌面端必须 webpack 构建
+      - run: pnpm build --webpack
         env:
           NEWS_DB_PATH: ${{ github.workspace }}/seed/news_archive.db
       - run: node scripts/copy-standalone.mjs
