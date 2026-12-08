@@ -57,8 +57,8 @@ export default function PaperPage({ summary, sourceHealth, livePricing = false, 
     ? `投资经理实验：${principal} 虚拟本金全权交给 agent 自主决策，对照上证指数验证稳健增值能力`
     : '投资经理实验：用你设定的虚拟本金全权交给 agent 自主决策，对照上证指数验证稳健增值能力'
   const subtitle = principal
-    ? `${principal} 虚拟本金全权交给投资经理 agent 自主决策与成交，你不需要操作。这里只回答一件事：它能否稳健增值。`
-    : '用你设定的虚拟本金，全权交给投资经理 agent 自主决策与成交，你不需要操作。这里只回答一件事：它能否稳健增值。'
+    ? `${principal} 虚拟本金全权交给投资经理 agent 自主交易，你只看它能否稳健增值。`
+    : '用你设定的虚拟本金，全权交给投资经理 agent 自主交易，你只看它能否稳健增值。'
 
   return (
     <>
