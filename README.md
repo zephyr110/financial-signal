@@ -182,7 +182,7 @@ Fully self-contained: built-in fetch and analysis pipelines, local SQLite by def
 
 - **Develop**: `pnpm dev:desktop` (Next dev server + Electron window)
 - **Package locally (mac)**: `NEWS_DB_PATH=./seed/news_archive.db pnpm dist:dir`
-- **Release**: push a `v*` tag; CI builds all three platforms and uploads to GitHub Releases. macOS builds are currently unsigned, so Gatekeeper blocks the first launch: right-click → Open, or `xattr -cr "/Applications/Financial Signal.app"`. Unsigned macOS builds cannot auto-update; download the new version manually.
+- **Release**: push a `v*` tag; CI builds all three platforms and uploads to GitHub Releases. macOS builds are ad-hoc signed (no Developer ID), so Gatekeeper blocks the first launch of a downloaded copy: `xattr -cr "/Applications/Financial Signal.app"` then open, or allow it under System Settings → Privacy & Security. Ad-hoc signed macOS builds cannot auto-update; download new versions manually.
 - **Data directory**: macOS `~/Library/Application Support/financial-signal/`, Windows `%APPDATA%/financial-signal`, Linux `~/.config/financial-signal`. It holds `news_archive.db` and, after switching storage, `db-config.json`.
 - **First run**: import an existing `news_archive.db` or start fresh, then set the LLM key in Settings.
 - **Scheduling**: the built-in scheduler runs every 30 minutes; enable, pause or change the interval in Settings → 自动刷新. It works with both local and Turso storage.

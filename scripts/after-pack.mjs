@@ -67,22 +67,30 @@ async function copyTree(src, dest) {
 }
 
 /**
- * mac 双架构构建补全 @libsql 原生绑定。
+ * 补全 @libsql 原生绑定(electron-builder 目标平台/架构)。
  *
  * 背景:libsql@0.5.x 的 index.js 用模板字符串 require(`@libsql/${target}`)(无回退),
- * 动态 require 不在构建器追踪范围:webpack 的 standalone 不带任何绑定,
- * turbopack 只带宿主绑定;pnpm install 同样只装宿主架构。
+ * 动态 require 不在构建器追踪范围:webpack 的 standalone 一个绑定都不带,
+ * turbopack 只带宿主绑定;pnpm install 同样只装宿主架构。所以 win/linux 产物
+ * 不会自然命中,和 mac 一样必须显式补。
  * CI(macos-latest = arm64 runner)一次 install + 一次 build 产出 x64+arm64 两个
  * 产物,arm64 runner 上装的 @libsql/darwin-arm64 会被照抄进 x64 产物 → Intel Mac
  * 上 child server require('@libsql/darwin-x64') → MODULE_NOT_FOUND → 崩溃重启
- * 5 次 → onGiveUp 静默退出。
+ * 5 次 → onGiveUp 静默退出;win/linux 缺绑定时同理。
  *
- * 这里按 electron-builder 目标架构补全绑定(宿主架构取本地 node_modules,
- * 跨架构从 registry 拉取),并按 pnpm 布局落位:
- * 真实目录 .pnpm/@libsql+darwin-<arch>@<ver>/node_modules/@libsql/darwin-<arch>
- * + libsql 依赖目录下相对 symlink(require 从 libsql 的真实路径解析,只放顶层
- * node_modules 是找不到的)。仅 darwin 需要:win/linux 产物与 runner 同架构,自然命中。
+ * 落位按 pnpm 布局:真实目录 .pnpm/@libsql+<binding>@<ver>/node_modules/@libsql/<binding>
+ * + 建在 libsql 依赖目录下的引用(require 从 libsql 的真实路径解析,只放顶层
+ * node_modules 是找不到的)。宿主架构取本地 node_modules,跨架构从 registry 拉取。
  */
+
+// libsql index.js 的 requireNative 目标名;linux 发行目标是 glibc,win32 固定 msvc
+// 后缀,32 位 arm 的包名是 arm-gnueabihf(不是 armv7l-gnu)。
+export function libsqlBindingName(platform, arch) {
+  if (platform === 'darwin') return `darwin-${arch}`;
+  if (platform === 'win32') return `win32-${arch}-msvc`;
+  if (platform === 'linux') return arch === 'armv7l' ? 'linux-arm-gnueabihf' : `linux-${arch}-gnu`;
+  return null;
+}
 // 绑定版本与 libsql 本体一致;用本体 package.json 推导,宿主/跨架构都不必先有绑定目录。
 function libsqlVersionFrom(pnpmDir) {
   if (!existsSync(pnpmDir)) return null;
@@ -99,34 +107,36 @@ function libsqlVersionFrom(pnpmDir) {
   return null;
 }
 
-async function ensureLibsqlBindingForArch(dest, targetArch) {
+export async function ensureLibsqlBindingForArch(dest, targetArch, {
+  platform = process.platform,
+  hostArch = process.arch,
+} = {}) {
   // electron-builder 26.x 的 context.arch 是 Arch 枚举数字(0=ia32,1=x64,2=armv7l,3=arm64,4=universal),
   // 不是字符串;直接 String() 会得到 "1" → 拼出 @libsql/darwin-1 → npm 404。
   const ARCH_NAMES = { 0: 'ia32', 1: 'x64', 2: 'armv7l', 3: 'arm64', 4: 'universal' };
   const target = ARCH_NAMES[targetArch] ?? String(targetArch);
-  if (process.platform !== 'darwin') {
-    if (target !== process.arch) {
-      console.warn(`[after-pack] 非 darwin 跨架构产物(${process.arch}→${target})未补 @libsql 绑定`);
-    }
-    return;
-  }
   if (target === 'universal') {
     console.warn('[after-pack] universal 产物未补 @libsql 绑定(当前构建不使用 universal)');
     return;
   }
+  const targetBinding = libsqlBindingName(platform, target);
+  if (!targetBinding) {
+    throw new Error(`[after-pack] 不支持的平台 ${platform},无法补全 @libsql 绑定`);
+  }
   const pnpmDir = path.join(dest, '.pnpm');
-  if (!existsSync(pnpmDir)) return;
+  if (!existsSync(pnpmDir)) {
+    throw new Error(`[after-pack] standalone 缺少 .pnpm 目录(${pnpmDir}),无法补全 @libsql 绑定`);
+  }
   const version = libsqlVersionFrom(pnpmDir) ?? libsqlVersionFrom(path.join(ROOT, 'node_modules', '.pnpm'));
   if (!version) {
     console.warn('[after-pack] 未找到 libsql 版本,跳过 @libsql 绑定补全');
     return;
   }
-  const targetBinding = `darwin-${target}`;
   const targetDir = `@libsql+${targetBinding}@${version}`;
   const realDir = path.join(pnpmDir, targetDir, 'node_modules', '@libsql', targetBinding);
   if (!existsSync(realDir)) {
     const local = path.join(ROOT, 'node_modules', '.pnpm', targetDir, 'node_modules', '@libsql', targetBinding);
-    if (target === process.arch && existsSync(local)) {
+    if (target === hostArch && existsSync(local)) {
       // webpack 的 standalone 追踪不到动态 require 的原生绑定;宿主架构直接取本地那份。
       await copyTree(local, realDir);
       console.log(`[after-pack] 已从本地 node_modules 补全 @libsql/${targetBinding}@${version}`);
@@ -137,7 +147,8 @@ async function ensureLibsqlBindingForArch(dest, targetArch) {
       // 该包是固定的纯绑定包,force 跳过平台校验无副作用。
       const tmp = await mkdtemp(path.join(tmpdir(), 'libsql-binding-'));
       try {
-        execFileSync('npm', [
+        // win32 的 npm 是 npm.cmd;execFileSync 不经 shell,必须显式给全名。
+        execFileSync(platform === 'win32' ? 'npm.cmd' : 'npm', [
           'install', '--prefix', tmp, '--no-save', '--ignore-scripts', '--no-audit', '--no-fund',
           '--force',
           `@libsql/${targetBinding}@${version}`,
@@ -154,17 +165,29 @@ async function ensureLibsqlBindingForArch(dest, targetArch) {
       console.log(`[after-pack] 已为 ${target} 产物补全 @libsql/${targetBinding}@${version}`);
     }
   }
-  // libsql 依赖目录下补 symlink(require 从 libsql 真实路径解析);
+  // libsql 依赖目录下补引用(require 从 libsql 真实路径解析);
   // 目录已存在时也要补,重复打包或复制中断都可能缺这一条。
-  for (const dir of readdirSync(pnpmDir).filter((n) => /^libsql@/.test(n))) {
+  const libsqlDirs = readdirSync(pnpmDir).filter((n) => /^libsql@/.test(n));
+  for (const dir of libsqlDirs) {
     // webpack 的 standalone 里 libsql 自己的 node_modules 只有依赖包、没有 @libsql
-    // 作用域目录;必须先建出来,否则 require('@libsql/darwin-<arch>') 解析不到。
+    // 作用域目录;必须先建出来,否则 require(`@libsql/${target}`) 解析不到。
     const libsqlScope = path.join(pnpmDir, dir, 'node_modules', '@libsql');
     await mkdir(libsqlScope, { recursive: true });
     const link = path.join(libsqlScope, targetBinding);
     if (!existsSync(link)) {
-      await symlink(`../../../${targetDir}/node_modules/@libsql/${targetBinding}`, link);
+      if (platform === 'win32') {
+        // win32 无特权建不了 symlink,整包物化复制一份;绑定包约 8MB,可接受。
+        await copyTree(realDir, link);
+      } else {
+        await symlink(`../../../${targetDir}/node_modules/@libsql/${targetBinding}`, link);
+      }
     }
+  }
+  // 兜底自检:任何一步没把绑定落到位都直接失败,绝不产出装了就崩的安装包。
+  const linked = libsqlDirs.some((dir) =>
+    existsSync(path.join(pnpmDir, dir, 'node_modules', '@libsql', targetBinding, 'package.json')));
+  if (!linked) {
+    throw new Error(`[after-pack] @libsql/${targetBinding} 未落到 libsql 作用域(${pnpmDir}),中止构建`);
   }
 }
 

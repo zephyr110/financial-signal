@@ -34,6 +34,13 @@ mac:
     - target: zip
       arch: [x64, arm64]
   category: public.app-category.finance
+  # 没有 Developer ID 证书时 electron-builder 会整个跳过签名,electron 自带的
+  # linker 签名与重打包后的 bundle 不一致 → 浏览器下载(带 quarantine)后 Gatekeeper
+  # 直接报“已损坏”。ad-hoc 签名让 bundle 密封有效,Gatekeeper 回到标准的
+  # “无法验证开发者”流程(System Settings → Open Anyway / xattr 均可放行)。
+  # 默认 entitlements 已含 disable-library-validation,Helper dlopen standalone
+  # 里的原生 .node 不受 hardened runtime 影响。将来有正式证书时删掉这行。
+  identity: "-"
 win:
   target:
     - target: nsis
