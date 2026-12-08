@@ -61,6 +61,8 @@ export const AGENT_DECISION_STATUS: Record<string, string> = {
   noted: '仅记录',
   skipped: '未执行',
   pending: '待执行',
+  planned: '待执行',
+  rejected: '被拒绝',
 }
 
 export const AGENT_RUN_STATUS: Record<string, string> = {
@@ -69,6 +71,8 @@ export const AGENT_RUN_STATUS: Record<string, string> = {
   noted: '仅记录',
   failed: '失败',
   planning: '生成中',
+  planned: '已计划',
+  partial: '部分执行',
 }
 
 export const BENCHMARK_LABEL: Record<string, string> = {
