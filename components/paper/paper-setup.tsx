@@ -3,6 +3,12 @@ import { CalendarCheck, Check, LockKeyhole, Scale, ShieldCheck } from 'lucide-re
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatCny } from '@/lib/cockpit/format'
+import {
+  DEFAULT_PAPER_CASH_CENTS,
+  centsToYuanInput,
+  paperCashError,
+  yuanToCents,
+} from '@/lib/paper/cash'
 import { cn } from '@/lib/utils'
 
 const CASH_TIERS = [
@@ -15,7 +21,7 @@ const TERMS = [
   {
     icon: LockKeyhole,
     title: '开始即锁协议',
-    text: '规则、费用、基准与阈值写进实验；之后改参数只能另建实验，不能借重置偷偷改。',
+    text: '规则、费用、基准与阈值写进实验；之后改这些参数只能另建实验，本金可在重置时调整。',
   },
   {
     icon: Scale,
@@ -36,13 +42,19 @@ const TERMS = [
 
 export function PaperSetup({ onChanged }: { onChanged: () => Promise<void> | void }) {
   const [name, setName] = useState('L1 前向纸面')
-  const [cash, setCash] = useState<number>(20_000_000)
+  const [cashInput, setCashInput] = useState(centsToYuanInput(DEFAULT_PAPER_CASH_CENTS))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const cash = yuanToCents(cashInput)
+  const cashError = paperCashError(cash)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
+    if (cash === null || cashError) {
+      setError(cashError ?? '请输入有效的初始资金')
+      return
+    }
     setBusy(true)
     try {
       const res = await fetch('/api/paper/experiments', {
@@ -88,7 +100,7 @@ export function PaperSetup({ onChanged }: { onChanged: () => Promise<void> | voi
           </div>
 
           <fieldset className="mt-4">
-            <legend className="ck-label">虚拟初始资金</legend>
+            <legend className="ck-label">虚拟初始资金（元）</legend>
             <div className="mt-1 grid gap-2 sm:grid-cols-3">
               {CASH_TIERS.map((tier) => {
                 const selected = cash === tier.cents
@@ -97,7 +109,7 @@ export function PaperSetup({ onChanged }: { onChanged: () => Promise<void> | voi
                     key={tier.cents}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setCash(tier.cents)}
+                    onClick={() => setCashInput(centsToYuanInput(tier.cents))}
                     className={cn(
                       'rounded-lg border px-3 py-3 text-left transition-colors',
                       selected
@@ -114,17 +126,40 @@ export function PaperSetup({ onChanged }: { onChanged: () => Promise<void> | voi
                 )
               })}
             </div>
+            <div className="mt-3">
+              <label className="ck-label" htmlFor="paper-cash">自定义金额（元）</label>
+              <Input
+                id="paper-cash"
+                className="mt-1 text-base md:text-sm tabular-nums"
+                inputMode="decimal"
+                autoComplete="off"
+                maxLength={20}
+                value={cashInput}
+                aria-invalid={Boolean(cashError)}
+                aria-describedby="paper-cash-hint"
+                onChange={(event) => setCashInput(event.target.value)}
+              />
+              <p
+                id="paper-cash-hint"
+                className={cn(
+                  'mt-1 text-[11px] leading-5',
+                  cashError ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {cashError ?? '范围 ¥10,000–¥10,000,000，最多两位小数；也可直接点上方档位。'}
+              </p>
+            </div>
             <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
               基准固定为沪深 300 全收益（H00300），现金、沪深 500 与等权自选作为对照。
             </p>
           </fieldset>
 
           <div className="mt-4 rounded-lg border border-dashed px-3 py-2.5 text-[12px] leading-5 text-muted-foreground">
-            当前选择：{formatCny(cash, true)} 虚拟资金 · 计划 250 个交易日 · 冻结协议版本 v1
+            当前选择：{cash !== null && !cashError ? formatCny(cash) : '—'} 虚拟资金 · 计划 250 个交易日 · 冻结协议版本 v1
           </div>
 
           <div className="ck-form-actions">
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || cash === null || cashError !== null}>
               {busy ? '创建中…' : '锁定协议并开始'}
             </Button>
             <span className="ck-inline-meta">创建后如无未结束委托，可暂停或重置。</span>

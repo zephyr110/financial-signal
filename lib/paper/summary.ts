@@ -985,7 +985,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
         todos: [{
           kind: 'action',
           label: '先建一个实验',
-          detail: '锁定协议、初始资金与基准后开始；之后不能偷偷改参数。',
+          detail: '锁定协议、初始资金与基准后开始；之后调整本金需重置开新实验。',
         }],
       },
       experiment: null,

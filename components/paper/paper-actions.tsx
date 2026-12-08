@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { formatCny } from '@/lib/cockpit/format'
+import { centsToYuanInput, paperCashError, yuanToCents } from '@/lib/paper/cash'
+import { cn } from '@/lib/utils'
 
 async function postAction(url: string, body: Record<string, unknown> = {}): Promise<void> {
   const res = await fetch(url, {
@@ -13,27 +17,36 @@ async function postAction(url: string, body: Record<string, unknown> = {}): Prom
   if (!res.ok) throw new Error(json?.error?.message || '操作失败，请稍后重试。')
 }
 
-/** 实验生命周期按钮：暂停需原因，重置先二次确认，恢复沿用原计时。 */
+/** 实验生命周期按钮：暂停需原因，重置先二次确认并可改本金，恢复沿用原计时。 */
 export function PaperActions({
   experimentId,
   status,
+  initialCashCents,
   onChanged,
 }: {
   experimentId: string
   status: string
+  initialCashCents: number
   onChanged: () => Promise<void> | void
 }) {
   const [mode, setMode] = useState<'idle' | 'pause' | 'reset'>('idle')
   const [reason, setReason] = useState('')
+  const [resetCashInput, setResetCashInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const resetCash = yuanToCents(resetCashInput)
+  const resetCashError = paperCashError(resetCash)
 
   async function run(action: 'start' | 'pause' | 'reset') {
     setBusy(true)
     setError(null)
     try {
       await postAction(`/api/paper/experiments/${encodeURIComponent(experimentId)}/${action}`,
-        action === 'pause' ? { reason: reason.trim() } : {})
+        action === 'pause'
+          ? { reason: reason.trim() }
+          : action === 'reset'
+            ? { initialCashCents: resetCash ?? initialCashCents }
+            : {})
       setMode('idle')
       setReason('')
       await onChanged()
@@ -60,7 +73,15 @@ export function PaperActions({
           </Button>
         )}
         {(status === 'active' || status === 'paused') && mode !== 'reset' && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setMode('reset')}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setResetCashInput(centsToYuanInput(initialCashCents))
+              setMode('reset')
+            }}
+          >
             <RotateCcw aria-hidden="true" />
             重置
           </Button>
@@ -91,11 +112,39 @@ export function PaperActions({
         <div className="w-full max-w-sm rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-left">
           <p className="text-[13px] font-semibold">重置会关闭当前实验</p>
           <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
-            旧账户与账本保留只读，新实验从今天重新计时，协议与资金档不变。仍有未结束委托时会被拒绝。
+            旧账户与账本保留只读，新实验从今天重新计时；规则、费用与基准不变，初始资金可调整。仍有未结束委托时会被拒绝。
           </p>
+          <div className="mt-2">
+            <label className="ck-label" htmlFor="paper-reset-cash">新的初始资金（元）</label>
+            <Input
+              id="paper-reset-cash"
+              className="mt-1 text-base md:text-sm tabular-nums"
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={20}
+              value={resetCashInput}
+              aria-invalid={Boolean(resetCashError)}
+              aria-describedby="paper-reset-cash-hint"
+              onChange={(event) => setResetCashInput(event.target.value)}
+            />
+            <p
+              id="paper-reset-cash-hint"
+              className={cn(
+                'mt-1 text-[11px] leading-5',
+                resetCashError ? 'text-destructive' : 'text-muted-foreground',
+              )}
+            >
+              {resetCashError ?? `当前 ${formatCny(initialCashCents)}；范围 ¥10,000–¥10,000,000`}
+            </p>
+          </div>
           <div className="mt-2 flex justify-end gap-2">
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setMode('idle')}>取消</Button>
-            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void run('reset')}>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={busy || resetCash === null || resetCashError !== null}
+              onClick={() => void run('reset')}
+            >
               {busy ? '重置中…' : '确认重置并开新实验'}
             </Button>
           </div>
