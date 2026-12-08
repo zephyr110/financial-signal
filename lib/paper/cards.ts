@@ -299,7 +299,7 @@ export function buildDecisionCard(input: BuildCardInput): BuildCardResult {
   }
 
   if (marketGate.riskOff) {
-    blocks.push(...marketGate.reasons.map((r) => `市场闸门：${r}`))
+    blocks.push(...marketGate.reasons.map((r) => `买入条件：${r}`))
   }
   if (features.dataQuality === 'fail') blocks.push('标的或市场数据质量不通过')
   if (!features.meta) blocks.push('缺少标的元数据')
