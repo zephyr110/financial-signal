@@ -1,6 +1,6 @@
 {
   "name": "financial-signal",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "个人收盘投研驾驶舱：简报、证据、持仓、论点与任务",
   "private": true,
   "main": "electron/main.js",
