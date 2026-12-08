@@ -68,7 +68,7 @@ describe('模拟盘总览', () => {
       .rejects.toMatchObject({ code: 'INVALID_STATE' })
   })
 
-  it('资金档与基准代码做边界校验', async () => {
+  it('初始资金与基准代码做边界校验', async () => {
     await expect(lifecycle.createDefaultPaperExperiment({ initialCashCents: 999 }))
       .rejects.toMatchObject({ code: 'INVALID_INPUT' })
     await expect(lifecycle.createDefaultPaperExperiment({ initialCashCents: 20_000_000.5 }))

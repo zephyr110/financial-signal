@@ -171,4 +171,79 @@ describe('实验生命周期', () => {
     expect(history[1].id).toBe(latest)
     expect(history[1].resetOf).toBe(experimentId)
   })
+
+  it('非法本金拒绝重置，实验保持可操作', async () => {
+    const activeId = String((await db.execute({
+      sql: "SELECT id FROM paper_experiments WHERE status = 'active' LIMIT 1",
+      args: [],
+    })).rows[0].id)
+
+    await expect(lifecycle.resetPaperExperiment({ experimentId: activeId, initialCashCents: 999_999 }))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    await expect(lifecycle.resetPaperExperiment({ experimentId: activeId, initialCashCents: 20_000_001.5 }))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' })
+
+    const still = await repo.getPaperExperiment(activeId)
+    expect(still?.status).toBe('active')
+    expect(still?.initialCashCents).toBe(20_000_000)
+  })
+
+  it('重置可调整本金：新实验按新金额建账，旧实验协议与基线不变', async () => {
+    const activeId = String((await db.execute({
+      sql: "SELECT id FROM paper_experiments WHERE status = 'active' LIMIT 1",
+      args: [],
+    })).rows[0].id)
+    const before = await repo.getPaperExperiment(activeId)
+    const resetAt = '2026-06-10T00:00:00.000Z'
+
+    const result = await lifecycle.resetPaperExperiment({
+      experimentId: activeId,
+      initialCashCents: 30_000_000,
+      now: resetAt,
+    })
+    const next = result.created.experiment
+    expect(next.initialCashCents).toBe(30_000_000)
+    expect(next.status).toBe('active')
+    expect(next.name).toBe('生命周期测试-v3')
+
+    const protocol = JSON.parse(next.protocolJson)
+    expect(protocol.initialCashCents).toBe(30_000_000)
+    expect(protocol.lockedAt).toBe(resetAt)
+    expect(protocol.rules).toBe('v1')
+    expect(protocol.note).toBe('冻结协议')
+
+    const baseline = JSON.parse(next.baselineJson)
+    expect(baseline.initialCashCents).toBe(30_000_000)
+    expect(baseline.cashCents).toBe(30_000_000)
+    expect(baseline.capturedAt).toBe(resetAt)
+
+    expect(result.created.accounts).toHaveLength(2)
+    expect(result.created.accounts.every((a) =>
+      a.initialCashCents === 30_000_000 && a.cashCents === 30_000_000)).toBe(true)
+    const initialEntries = await db.execute({
+      sql: `SELECT e.amount_cents, e.balance_after_cents FROM paper_cash_entries e
+            JOIN paper_accounts a ON a.id = e.account_id
+            WHERE a.experiment_id = ? AND e.kind = 'initial'`,
+      args: [next.id],
+    })
+    expect(initialEntries.rows).toHaveLength(2)
+    expect(initialEntries.rows.every((r: any) =>
+      Number(r.amount_cents) === 30_000_000
+      && Number(r.balance_after_cents) === 30_000_000)).toBe(true)
+
+    const old = await repo.getPaperExperiment(activeId)
+    expect(old?.initialCashCents).toBe(20_000_000)
+    expect(old?.protocolJson).toBe(before!.protocolJson)
+    expect(old?.baselineJson).toBe(before!.baselineJson)
+
+    const auditRows = await db.execute({
+      sql: "SELECT action, payload_json FROM paper_audit_log WHERE action LIKE 'experiment.reset%' ORDER BY id DESC LIMIT 2",
+      args: [],
+    })
+    const resetPayload = auditRows.rows
+      .map((r: any) => JSON.parse(r.payload_json))
+      .find((p: any) => p.initialCashCentsFrom !== undefined)
+    expect(resetPayload?.initialCashCentsFrom).toBe(20_000_000)
+    expect(resetPayload?.initialCashCentsTo).toBe(30_000_000)
+  })
 })

@@ -14,6 +14,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const result = await resetPaperExperiment({
       experimentId: id,
       name: typeof body.name === 'string' ? body.name : undefined,
+      initialCashCents: body.initialCashCents == null ? undefined : Number(body.initialCashCents),
     })
     return sendPaperData(res, 200, result)
   } catch (err) {

@@ -15,10 +15,11 @@ import {
 import { DEFAULT_PAPER_POLICY, policyHash } from './policy'
 import { dateShanghai } from '../cockpit/format'
 import { addPaperTradingDays } from './calendar'
+import { DEFAULT_PAPER_CASH_CENTS, paperCashError } from './cash'
 
 /**
  * 实验生命周期：暂停必须写原因，恢复沿用原计时，重置新建 -v2 实验。
- * 旧实验只读且保留全部账本；协议与政策版本随重置复制，不在原实验上改参数。
+ * 旧实验只读且保留全部账本；规则、费用、基准与政策随重置复制，只有本金可在重置时调整。
  */
 
 type Row = Record<string, unknown>
@@ -170,12 +171,8 @@ export interface CreateDefaultPaperExperimentInput {
   now?: string
 }
 
-const MIN_CASH_CENTS = 1_000_000      // ¥10,000
-const MAX_CASH_CENTS = 1_000_000_000  // ¥10,000,000
-const DEFAULT_CASH_CENTS = 20_000_000 // ¥200,000
-
 /**
- * 新实验只锁服务端协议；客户端只能选资金档与基准，不能自带一份“更宽松”的协议。
+ * 新实验只锁服务端协议；客户端只能选本金与基准，不能自带一份“更宽松”的协议。
  * 同一时间保留一个未结束实验，避免两个 active 抢“当前”上下文。
  */
 export async function createDefaultPaperExperiment(
@@ -184,10 +181,9 @@ export async function createDefaultPaperExperiment(
   const name = (input.name?.trim() || 'L1 前向纸面').trim()
   if (name.length > 80) throw new PaperRepoError('INVALID_INPUT', '实验名称最多 80 字')
 
-  const cash = input.initialCashCents ?? DEFAULT_CASH_CENTS
-  if (!Number.isSafeInteger(cash) || cash < MIN_CASH_CENTS || cash > MAX_CASH_CENTS) {
-    throw new PaperRepoError('INVALID_INPUT', '初始资金须在 ¥10,000 至 ¥10,000,000 之间（整数分）')
-  }
+  const cash = input.initialCashCents ?? DEFAULT_PAPER_CASH_CENTS
+  const cashError = paperCashError(cash)
+  if (cashError) throw new PaperRepoError('INVALID_INPUT', cashError)
 
   const benchmarkCode = (input.benchmarkCode?.trim() || 'H00300').toUpperCase()
   if (!/^[A-Z0-9][A-Z0-9._-]{1,23}$/.test(benchmarkCode)) {
@@ -310,17 +306,23 @@ export interface ResetPaperExperimentResult {
   openCardsExpired: number
 }
 
-/** 重置 = 旧实验 closed 只读 + 新实验 reset_of 指回旧实验 + 计时重开。 */
+/** 重置 = 旧实验 closed 只读 + 新实验 reset_of 指回旧实验 + 计时重开；本金可换，规则与基准不变。 */
 export async function resetPaperExperiment(input: {
   experimentId: string
   now?: string
   name?: string
+  initialCashCents?: number
 }): Promise<ResetPaperExperimentResult> {
   const old = await getPaperExperiment(input.experimentId)
   if (!old) throw new PaperRepoError('NOT_FOUND', '实验不存在')
   if (old.status !== 'active' && old.status !== 'paused') {
     throw new PaperRepoError('INVALID_STATE', '只有进行中或已暂停的实验可以重置')
   }
+
+  const nextCash = input.initialCashCents ?? old.initialCashCents
+  const cashError = paperCashError(nextCash)
+  if (cashError) throw new PaperRepoError('INVALID_INPUT', cashError)
+  const cashChanged = nextCash !== old.initialCashCents
 
   const now = nowIso(input.now)
   const db = await getDb()
@@ -340,7 +342,14 @@ export async function resetPaperExperiment(input: {
   const protocol = JSON.parse(old.protocolJson || '{}') as Record<string, unknown>
   const baseline = JSON.parse(old.baselineJson || '{}') as Record<string, unknown>
   const config = JSON.parse(old.configJson || '{}') as Record<string, unknown>
-  // 规则、费用、基准随重置原样复制；换参数必须另建实验，不能借重置悄悄改。
+  // 规则、费用、基准与政策随重置原样复制；只有本金变化会写入新实验的协议与基线。
+  if (cashChanged) {
+    protocol.initialCashCents = nextCash
+    protocol.lockedAt = now
+    baseline.initialCashCents = nextCash
+    baseline.cashCents = nextCash
+    baseline.capturedAt = now
+  }
   const { policy } = await getPaperExperimentPolicy(old.id)
 
   let openCardsExpired = 0
@@ -365,7 +374,7 @@ export async function resetPaperExperiment(input: {
       name,
       protocolVersion: old.protocolVersion,
       benchmarkCode: old.benchmarkCode,
-      initialCashCents: old.initialCashCents,
+      initialCashCents: nextCash,
       policy,
       startedAt: now,
       plannedEndAt: plannedEndAfterReset(old, now),
@@ -391,11 +400,14 @@ export async function resetPaperExperiment(input: {
       generation,
       openCardsExpired,
       protocolHash: paperProtocolHash(old.protocolJson),
+      initialCashCentsFrom: old.initialCashCents,
+      initialCashCentsTo: nextCash,
     }, now)
     await audit(tx, 'experiment.reset.created', old.id, {
       newExperimentId,
       generation,
       name,
+      initialCashCents: nextCash,
     }, now)
     await tx.commit()
   } catch (err) {

@@ -436,7 +436,7 @@ function BaselineSection({ summary }: { summary: PaperSummary }) {
       <SectionHeader
         id="paper-baseline-title"
         title="对照 · 规则基线"
-        detail="影子账户只自动执行规则引擎给出的候选卡，与投资经理同一行情、同一资金档。"
+        detail="影子账户只自动执行规则引擎给出的候选卡，与投资经理同一行情、同一初始资金。"
       />
       <div className="ck-card ck-card-pad">
         <div className="ck-stat-line ck-stat-line--flush">
@@ -805,14 +805,19 @@ function ExperimentLedger({
             <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
               旧实验只读保留，不能借重置改规则。
               <ArrowRight className="size-3" aria-hidden="true" />
-              新实验沿用协议与资金档。
+              新实验沿用协议与基准，本金可在重置时调整。
             </p>
           </Disclosure>
 
           {experiment.status === 'active' && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
               <p className="text-[11px] leading-5 text-muted-foreground">暂停只会停止生成新决策，已有持仓与净值保留。</p>
-              <PaperActions experimentId={experiment.id} status={experiment.status} onChanged={onChanged} />
+              <PaperActions
+                experimentId={experiment.id}
+                status={experiment.status}
+                initialCashCents={experiment.initialCashCents}
+                onChanged={onChanged}
+              />
             </div>
           )}
         </div>
@@ -860,7 +865,12 @@ export function PaperOverview({
               {experiment.pauseReason || '恢复实验后才会继续生成并执行决策。'}
             </p>
           </div>
-          <PaperActions experimentId={experiment.id} status={experiment.status} onChanged={onChanged} />
+          <PaperActions
+            experimentId={experiment.id}
+            status={experiment.status}
+            initialCashCents={experiment.initialCashCents}
+            onChanged={onChanged}
+          />
         </div>
       )}
 
