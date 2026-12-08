@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { localizeAgentCopy } from '../lib/paper/copy'
 
-/** LLM 自由文本里的英文闸门术语在展示前统一成中文。 */
+/** LLM 自由文本里的英文风控术语在展示前统一成中文，且不出现「闸门」这种比喻。 */
 describe('localizeAgentCopy', () => {
   it('把 riskOff / risk-on 等写法换成中文术语', () => {
     expect(localizeAgentCopy('riskOff刚转正不追高波动主题。'))
@@ -10,6 +10,35 @@ describe('localizeAgentCopy', () => {
       .toBe('风险规避 环境下减仓')
     expect(localizeAgentCopy('risk_off 与 risk on 都要谨慎'))
       .toBe('风险规避 与 风险偏好 都要谨慎')
+  })
+
+  it('把「闸门riskOff=false」这类机器写法换成「买入条件」', () => {
+    expect(localizeAgentCopy('闸门riskOff=false可用现金小幅加仓'))
+      .toBe('买入条件已满足可用现金小幅加仓')
+    expect(localizeAgentCopy('市场闸门 RiskOff = False，保持轻仓'))
+      .toBe('市场买入条件已满足，保持轻仓')
+    expect(localizeAgentCopy('闸门风险规避=false'))
+      .toBe('买入条件已满足')
+    expect(localizeAgentCopy('闸门riskOff=true，禁止买入'))
+      .toBe('买入条件不足，禁止买入')
+    expect(localizeAgentCopy('riskOff=false 时可小仓位'))
+      .toBe('买入条件已满足 时可小仓位')
+  })
+
+  it('把存量文案里的「闸门」也换成通顺说法', () => {
+    expect(localizeAgentCopy('等待闸门转正再评估'))
+      .toBe('等待买入条件恢复再评估')
+    expect(localizeAgentCopy('但闸门riskOff（缺少趋势数据），禁止买入；等待闸门转正再评估。'))
+      .toBe('但买入条件不足（缺少趋势数据），禁止买入；等待买入条件恢复再评估。')
+    expect(localizeAgentCopy('市场闸门：上涨家数占比 32% 低于 45%'))
+      .toBe('买入条件：上涨家数占比 32% 低于 45%')
+  })
+
+  it('回归：12/08 计划里泄露的原始句子', () => {
+    const raw = '指数站上MA20但仍在MA60下方，单日breadth达93.5%属强修复、中期趋势未确认；闸门riskOff=false可用现金小幅加一只多头排列的半导体龙头，其余保持轻仓防守，不急追高波动主题。'
+    expect(localizeAgentCopy(raw)).toContain('买入条件已满足可用现金小幅加一只多头排列的半导体龙头')
+    expect(localizeAgentCopy(raw)).not.toContain('riskOff')
+    expect(localizeAgentCopy(raw)).not.toContain('闸门')
   })
 
   it('不碰中文原文与内部状态码', () => {
