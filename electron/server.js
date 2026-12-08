@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const { findFreePort, waitForHealthy, buildServerEnv } = require('./server-utils');
 const { resolveStandaloneDir } = require('./libsql-client');
@@ -13,6 +14,22 @@ const STANDALONE_DIR = resolveStandaloneDir();
 /** dev 模式返回固定 URL(next dev 由 dev:desktop 脚本管理)。 */
 function devUrl() {
   return 'http://127.0.0.1:3010';
+}
+
+/**
+ * macOS 上 child_process 仍用主二进制时,Next 设置 process.title 会让该进程被
+ * LaunchServices 登记为 Foreground 应用,Dock 多出一个 "exec" 占位图标。Helper
+ * 的 Info.plist 带 LSUIElement(注册为 UIElement),不占 Dock。Helper 名与主二进制
+ * 同名(productName),dev 下为 "Electron Helper"。
+ */
+function resolveNodeExecutable(execPath = process.execPath, platform = process.platform) {
+  if (platform !== 'darwin') return execPath;
+  const name = path.basename(execPath);
+  const helper = path.join(
+    path.dirname(path.dirname(execPath)),
+    'Frameworks', `${name} Helper.app`, 'Contents', 'MacOS', `${name} Helper`,
+  );
+  return fs.existsSync(helper) ? helper : execPath;
 }
 
 /**
@@ -33,6 +50,7 @@ function createServerManager({
   waitForHealthy: waitForHealthyImpl = waitForHealthy,
   setTimeout: setTimeoutImpl = setTimeout,
   clearTimeout: clearTimeoutImpl = clearTimeout,
+  resolveNodeExecutable: resolveNodeExecutableImpl = resolveNodeExecutable,
 } = {}) {
   let child = null;
   let restarts = 0;
@@ -88,10 +106,10 @@ function createServerManager({
     let exitBeforeHealthyResolve;
     const exitBeforeHealthy = new Promise((resolve) => { exitBeforeHealthyResolve = resolve; });
 
-    // 不依赖系统 node:用当前进程的可执行文件(dev 为 Electron.app 二进制,打包后为
-    // "Financial Signal.app/Contents/MacOS/Financial Signal")以 ELECTRON_RUN_AS_NODE
-    // 模式当 node 跑 standalone server → dev/prod 统一,分发机器无需安装 node。
-    const spawned = spawn(process.execPath, [serverJs], {
+    // 不依赖系统 node:用 Electron 二进制以 ELECTRON_RUN_AS_NODE 模式当 node 跑
+    // standalone server → dev/prod 统一,分发机器无需安装 node。macOS 必须用 Helper
+    // 变体,否则 Dock 出现 "exec" 图标(见 resolveNodeExecutable)。
+    const spawned = spawn(resolveNodeExecutableImpl(), [serverJs], {
       cwd: STANDALONE_DIR,
       env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -164,4 +182,4 @@ function createServerManager({
   return { start, stop, getUrl };
 }
 
-module.exports = { createServerManager, devUrl };
+module.exports = { createServerManager, devUrl, resolveNodeExecutable };

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createServerManager } from '../../electron/server'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createServerManager, resolveNodeExecutable } from '../../electron/server'
 
 /**
  * server 生命周期回归测试(防回归 e40dc59 修的 4 个缺陷 + 本轮必改项):
@@ -33,7 +36,7 @@ function makeFakeChild() {
 }
 
 /** 组装一个全部依赖可注入的 manager,返回句柄供断言。spawn 可注入自定义实现(如异步补发 exit 的 fake child)。 */
-function setup({ waitForHealthy, onCrash, onGiveUp, spawn: spawnImpl } = {}) {
+function setup({ waitForHealthy, onCrash, onGiveUp, spawn: spawnImpl, nodeExecutable } = {}) {
   const children = []
   const spawn = spawnImpl || vi.fn(() => {
     const c = makeFakeChild()
@@ -54,9 +57,28 @@ function setup({ waitForHealthy, onCrash, onGiveUp, spawn: spawnImpl } = {}) {
     onGiveUp: giveUpSpy,
     log,
     errorLog,
+    resolveNodeExecutable: () => nodeExecutable ?? resolveNodeExecutable(),
   })
   return { manager, spawn, children, onCrash: crashSpy, onGiveUp: giveUpSpy, log, errorLog }
 }
+
+describe('resolveNodeExecutable', () => {
+  it('uses the macOS Helper bundle and falls back when it is missing', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-node-exec-'))
+    try {
+      const appDir = path.join(root, 'Fake App.app')
+      const execPath = path.join(appDir, 'Contents', 'MacOS', 'Fake App')
+      const helper = path.join(appDir, 'Contents', 'Frameworks', 'Fake App Helper.app', 'Contents', 'MacOS', 'Fake App Helper')
+      fs.mkdirSync(path.dirname(helper), { recursive: true })
+      fs.writeFileSync(helper, '')
+      expect(resolveNodeExecutable(execPath, 'darwin')).toBe(helper)
+      expect(resolveNodeExecutable(path.join(root, 'bare', 'node'), 'darwin')).toBe(path.join(root, 'bare', 'node'))
+      expect(resolveNodeExecutable(execPath, 'linux')).toBe(execPath)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('createServerManager', () => {
   beforeEach(() => { vi.useFakeTimers() })
@@ -74,6 +96,15 @@ describe('createServerManager', () => {
     }))
     expect(children[0].stdout.on).toHaveBeenCalledWith('data', expect.any(Function))
     expect(manager.getUrl()).toBe(url)
+  })
+
+  it('spawns the server via the resolved node executable (macOS Helper)', async () => {
+    const helper = '/Applications/X.app/Contents/Frameworks/X Helper.app/Contents/MacOS/X Helper'
+    const { manager, spawn } = setup({ nodeExecutable: helper })
+    await manager.start()
+    expect(spawn).toHaveBeenCalledWith(helper, expect.any(Array), expect.objectContaining({
+      env: expect.objectContaining({ ELECTRON_RUN_AS_NODE: '1' }),
+    }))
   })
 
   it('restarts with backoff after a crash and notifies onCrash with the new URL', async () => {
