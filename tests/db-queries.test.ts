@@ -58,6 +58,17 @@ describe('查询层(配额防护)', () => {
       expect(await mod.getNewsByDate('2026-09-30')).toEqual([]);
     });
 
+    it('默认加载当日全部条目(无 200 条上限),显式传 limit 才分页', async () => {
+      const stmts = Array.from({ length: 201 }, (_, i) => ({
+        sql: 'INSERT INTO news_archive (source, source_id, title, content, published_at) VALUES (?, ?, ?, ?, ?)',
+        args: ['test', `bulk-${i}`, 't', 'c', new Date(Date.UTC(2026, 9, 5, 0, 0, i)).toISOString()],
+      }));
+      await db.batch(stmts);
+
+      expect(await mod.getNewsByDate('2026-10-05')).toHaveLength(201);
+      expect(await mod.getNewsByDate('2026-10-05', 50)).toHaveLength(50);
+    });
+
     it('非法/非规范化日期返回空(与原 DATE() 比较语义一致)', async () => {
       await insertNews('2026-10-02T10:00:00.000Z', 'x');
       expect(await mod.getNewsByDate('2026-10-2')).toEqual([]);

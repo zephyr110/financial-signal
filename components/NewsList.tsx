@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import NewsCard from "./NewsCard";
 import { cn } from "@/lib/utils";
 import { dateKeyFromItem, formatDayLabel } from "@/lib/format";
 import { http, HttpError } from "@/lib/http/client";
+import { CATEGORY_LABELS } from "@/lib/constants";
 
 function groupByDate(items: any[]) {
   const map = new Map<string, any[]>();
@@ -15,18 +16,46 @@ function groupByDate(items: any[]) {
   return Array.from(map.entries()).map(([date, dayItems]) => ({ date, items: dayItems }));
 }
 
+const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS);
+
+function categoryLabel(key: string) {
+  return (CATEGORY_LABELS as Record<string, string>)[key] || key;
+}
+
+function FilterChip({
+  active, onClick, children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-8 items-center gap-1 rounded-full border-2 px-2.5 text-xs font-medium transition-all",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "border-primary bg-primary/10 text-foreground shadow-sm"
+          : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 interface Props {
   todayItems: any[];
   pastDates: string[];
-  /** 当日快讯总数；大于已加载条数时提示列表被截断。 */
-  todayTotal?: number;
-  /** 当日日期；实时补数据可能把多天条目混进 todayItems，计数只给当天分组用。 */
-  today?: string | null;
 }
 
-export default function NewsList({ todayItems, pastDates, todayTotal, today }: Props) {
+export default function NewsList({ todayItems, pastDates }: Props) {
   // Past date states: { [date]: { loading: bool, items: any[], total?: number } }
   const [todayCollapsed, setTodayCollapsed] = useState(false);
+  const [category, setCategory] = useState<string | null>(null);
 
   const [pastState, setPastState] = useState<Record<string, { loading: boolean; items: any[]; total?: number }>>({});
 
@@ -37,7 +66,39 @@ export default function NewsList({ todayItems, pastDates, todayTotal, today }: P
     return init;
   });
 
-  const todayGroups = groupByDate(todayItems || []);
+  // 只列今日实际出现过的分类；顺序沿用常量表，未知分类排最后。
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of todayItems || []) {
+      const c = item?.analysis?.category;
+      if (typeof c === "string" && c) counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    return counts;
+  }, [todayItems]);
+
+  const filterCategories = useMemo(
+    () =>
+      Array.from(categoryCounts.keys()).sort((a, b) => {
+        const ia = CATEGORY_ORDER.indexOf(a);
+        const ib = CATEGORY_ORDER.indexOf(b);
+        return (ia < 0 ? CATEGORY_ORDER.length : ia) - (ib < 0 ? CATEGORY_ORDER.length : ib);
+      }),
+    [categoryCounts]
+  );
+
+  // 实时刷新后所选分类可能消失，此时回落到「全部」。
+  const activeCategory = category && categoryCounts.has(category) ? category : null;
+
+  const todayGroups = useMemo(() => {
+    return groupByDate(todayItems || [])
+      .map((group) => ({
+        ...group,
+        items: activeCategory
+          ? group.items.filter((item) => item?.analysis?.category === activeCategory)
+          : group.items,
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [todayItems, activeCategory]);
 
   const toggleDate = async (date: string) => {
     const isCollapsed = collapsed[date];
@@ -66,7 +127,7 @@ export default function NewsList({ todayItems, pastDates, todayTotal, today }: P
   if (todayItems.length === 0 && pastDates.length === 0) return null;
 
   return (
-    <div className="relative">
+    <div>
       <style jsx global>{`
         .news-card {
           opacity: 0;
@@ -81,145 +142,156 @@ export default function NewsList({ todayItems, pastDates, todayTotal, today }: P
         }
       `}</style>
 
-      <div className="absolute left-[7px] top-2 bottom-2 w-px bg-border" aria-hidden />
+      {filterCategories.length > 0 && (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="按分类筛选今日快讯"
+        >
+          <span className="shrink-0 text-xs text-muted-foreground">按分类：</span>
+          <FilterChip active={!activeCategory} onClick={() => setCategory(null)}>
+            全部
+            <span className="tabular-nums text-muted-foreground">{todayItems.length}</span>
+          </FilterChip>
+          {filterCategories.map((key) => {
+            const active = activeCategory === key;
+            return (
+              <FilterChip
+                key={key}
+                active={active}
+                onClick={() => setCategory(active ? null : key)}
+              >
+                {categoryLabel(key)}
+                <span className="tabular-nums text-muted-foreground">{categoryCounts.get(key)}</span>
+              </FilterChip>
+            );
+          })}
+        </div>
+      )}
 
-      <div className="space-y-6">
-        {/* Today — toggleable, default expanded */}
-        {todayGroups.map((group) => {
-          const isToday = !today || group.date === today;
-          const groupTotal = isToday
-            ? Math.max(group.items.length, todayTotal ?? 0)
-            : group.items.length;
-          const groupTruncated = isToday && groupTotal > group.items.length;
-          return (
-          <section key={group.date} className="relative pl-6">
-            <button
-              type="button"
-              onClick={() => setTodayCollapsed(!todayCollapsed)}
-              className="flex w-full items-center gap-2 mb-3 text-left group"
-              aria-expanded={!todayCollapsed}
-            >
-              <span
-                className={cn(
-                  "absolute left-0 top-1.5 h-3.5 w-3.5 rounded-full border-2 bg-background",
-                  "border-primary"
-                )}
-                aria-hidden
-              />
-              <span className="text-sm font-medium text-foreground">
-                {formatDayLabel(group.date)}
-              </span>
-              <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
-                {groupTotal} 条
-              </span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 text-muted-foreground transition-transform ml-auto",
-                  todayCollapsed ? "-rotate-90" : "rotate-0"
-                )}
-              />
-            </button>
-            {groupTruncated && !todayCollapsed && (
-              <p className="mb-3 text-xs text-muted-foreground">
-                列表只加载最新 {group.items.length} 条，当日更早的快讯未展示。
-              </p>
-            )}
-            {/* grid-rows 0fr→1fr：任意内容高度都能完整展开（max-h 固定值会裁剪长列表） */}
-            <div
-              inert={todayCollapsed || undefined}
-              className={cn(
-                "grid transition-all duration-300 ease-in-out",
-                todayCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
-              )}
-            >
-              {/* p-px：卡片 ring-1 画在盒子外 1px，容器 overflow-hidden 会裁掉边缘，留出呼吸位（用户反馈） */}
-              <div className="overflow-hidden min-h-0 p-px">
-                <ul className="space-y-4 list-none">
-                  {group.items.map((item, i) => (
-                    <li key={item.id ?? `${group.date}-${i}`}>
-                      <NewsCard item={item} index={i} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </section>
-          );
-        })}
+      <div className="relative">
+        <div className="absolute left-[7px] top-2 bottom-2 w-px bg-border" aria-hidden />
 
-        {/* Past dates — collapsed, lazy load on expand */}
-        {pastDates.map((date) => {
-          const isCollapsed = collapsed[date];
-          const state = pastState[date];
-          const groups = state?.items ? groupByDate(state.items) : [];
-
-          return (
-            <section key={date} className="relative pl-6">
+        <div className="space-y-6">
+          {/* Today — toggleable, default expanded */}
+          {todayGroups.map((group) => (
+            <section key={group.date} className="relative pl-6">
               <button
                 type="button"
-                onClick={() => toggleDate(date)}
+                onClick={() => setTodayCollapsed(!todayCollapsed)}
                 className="flex w-full items-center gap-2 mb-3 text-left group"
-                aria-expanded={!isCollapsed}
+                aria-expanded={!todayCollapsed}
               >
                 <span
                   className={cn(
                     "absolute left-0 top-1.5 h-3.5 w-3.5 rounded-full border-2 bg-background",
-                    "border-muted-foreground/40"
+                    "border-primary"
                   )}
                   aria-hidden
                 />
                 <span className="text-sm font-medium text-foreground">
-                  {formatDayLabel(date)}
+                  {formatDayLabel(group.date)}
                 </span>
-                {state?.loading ? (
-                  <Loader2 className="h-3 w-3 text-muted-foreground animate-spin" />
-                ) : state?.items ? (
-                  <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
-                    {Math.max(state.items.length, state.total ?? 0)} 条
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    点击展开
-                  </span>
-                )}
+                <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
+                  {group.items.length} 条
+                </span>
                 <ChevronDown
                   className={cn(
                     "h-4 w-4 text-muted-foreground transition-transform ml-auto",
-                    isCollapsed ? "-rotate-90" : "rotate-0"
+                    todayCollapsed ? "-rotate-90" : "rotate-0"
                   )}
                 />
               </button>
-
-              {!isCollapsed && state && !state.loading && (state.total ?? 0) > state.items.length && (
-                <p className="mb-3 text-xs text-muted-foreground">
-                  列表只加载最新 {state.items.length} 条，当日共 {state.total} 条。
-                </p>
-              )}
-
+              {/* grid-rows 0fr→1fr：任意内容高度都能完整展开（max-h 固定值会裁剪长列表） */}
               <div
-                inert={(!isCollapsed && state && !state.loading && groups.length > 0) ? undefined : true}
+                inert={todayCollapsed || undefined}
                 className={cn(
                   "grid transition-all duration-300 ease-in-out",
-                  !isCollapsed && state && !state.loading && groups.length > 0
-                    ? "grid-rows-[1fr] opacity-100"
-                    : "grid-rows-[0fr] opacity-0"
+                  todayCollapsed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
                 )}
               >
+                {/* p-px：卡片 ring-1 画在盒子外 1px，容器 overflow-hidden 会裁掉边缘，留出呼吸位（用户反馈） */}
                 <div className="overflow-hidden min-h-0 p-px">
-                  {state && !state.loading && groups.length > 0 && (
-                    <ul className="space-y-4 list-none">
-                      {groups.flatMap(g => g.items).map((item, i) => (
-                        <li key={item.id ?? `${date}-${i}`}>
-                          <NewsCard item={item} index={i} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <ul className="space-y-4 list-none">
+                    {group.items.map((item, i) => (
+                      <li key={item.id ?? `${group.date}-${i}`}>
+                        <NewsCard item={item} index={i} />
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             </section>
-          );
-        })}
+          ))}
+
+          {/* Past dates — collapsed, lazy load on expand */}
+          {pastDates.map((date) => {
+            const isCollapsed = collapsed[date];
+            const state = pastState[date];
+            const groups = state?.items ? groupByDate(state.items) : [];
+
+            return (
+              <section key={date} className="relative pl-6">
+                <button
+                  type="button"
+                  onClick={() => toggleDate(date)}
+                  className="flex w-full items-center gap-2 mb-3 text-left group"
+                  aria-expanded={!isCollapsed}
+                >
+                  <span
+                    className={cn(
+                      "absolute left-0 top-1.5 h-3.5 w-3.5 rounded-full border-2 bg-background",
+                      "border-muted-foreground/40"
+                    )}
+                    aria-hidden
+                  />
+                  <span className="text-sm font-medium text-foreground">
+                    {formatDayLabel(date)}
+                  </span>
+                  {state?.loading ? (
+                    <Loader2 className="h-3 w-3 text-muted-foreground animate-spin" />
+                  ) : state?.items ? (
+                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
+                      {Math.max(state.items.length, state.total ?? 0)} 条
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      点击展开
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-muted-foreground transition-transform ml-auto",
+                      isCollapsed ? "-rotate-90" : "rotate-0"
+                    )}
+                  />
+                </button>
+
+                <div
+                  inert={(!isCollapsed && state && !state.loading && groups.length > 0) ? undefined : true}
+                  className={cn(
+                    "grid transition-all duration-300 ease-in-out",
+                    !isCollapsed && state && !state.loading && groups.length > 0
+                      ? "grid-rows-[1fr] opacity-100"
+                      : "grid-rows-[0fr] opacity-0"
+                  )}
+                >
+                  <div className="overflow-hidden min-h-0 p-px">
+                    {state && !state.loading && groups.length > 0 && (
+                      <ul className="space-y-4 list-none">
+                        {groups.flatMap(g => g.items).map((item, i) => (
+                          <li key={item.id ?? `${date}-${i}`}>
+                            <NewsCard item={item} index={i} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

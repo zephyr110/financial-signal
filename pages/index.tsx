@@ -9,7 +9,7 @@ import TodaySignalSummary from "../components/TodaySignalSummary";
 import WelcomeScreen from "../components/WelcomeScreen";
 import { RefreshCw } from "lucide-react";
 import { TodayTabs } from "../components/TodayTabs";
-import { getNewsByDate, getNewsCountByDate, getAvailableDates, getDb } from "../lib/db";
+import { getNewsByDate, getAvailableDates, getDb } from "../lib/db";
 import { todayKey } from "../lib/format";
 import { formatDateCn, formatTime } from "../lib/cockpit/format";
 import { CONTENT_GUTTER } from "@/lib/layout-classes";
@@ -290,7 +290,7 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
           <TodaySignalSummary items={todayItems} totalNews={todayTotal} />
 
           {todayItems.length > 0 ? (
-            <NewsList todayItems={todayItems} pastDates={pastDates} todayTotal={todayTotal} today={today} />
+            <NewsList todayItems={todayItems} pastDates={pastDates} />
           ) : (
             !error && <EmptyState onRefresh={doRefresh} refreshing={fetching} />
           )}
@@ -306,9 +306,9 @@ export async function getStaticProps() {
     // 直连 DB 组装首页数据(与 /api/news 同构,但不在构建/ISR 时自回环 HTTP,
     // 避免未配 NEXT_PUBLIC_BASE_URL 时构建期必失败;客户端刷新按钮仍走 /api/news 拿实时补数据)
     const today = todayKey();
-    const todayRows = await getNewsByDate(today, 200);
-    // 未触顶时行数就是总数，省一次 COUNT；仅可能被截断时才查全量。
-    const todayTotal = todayRows.length >= 200 ? await getNewsCountByDate(today) : todayRows.length;
+    // 当日本地库全量加载（桌面端要求），不再按 200 条截断。
+    const todayRows = await getNewsByDate(today);
+    const todayTotal = todayRows.length;
     const todayItems = todayRows.map((row: any) => ({
       id: row.id,
       rich_text: row.content,
