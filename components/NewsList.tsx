@@ -35,11 +35,11 @@ function FilterChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 items-center gap-1 rounded-full border-2 px-2.5 text-xs font-medium transition-all",
+        "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
-          ? "border-primary bg-primary/10 text-foreground shadow-sm"
-          : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-accent hover:text-foreground"
+          ? "border-primary/30 bg-primary/10 text-primary"
+          : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-accent hover:text-foreground"
       )}
     >
       {children}
@@ -152,7 +152,7 @@ export default function NewsList({ todayItems, pastDates }: Props) {
           <span className="shrink-0 text-xs text-muted-foreground">按分类：</span>
           <FilterChip active={!activeCategory} onClick={() => setCategory(null)}>
             全部
-            <span className="tabular-nums text-muted-foreground">{todayItems.length}</span>
+            <span className="tabular-nums opacity-70">{todayItems.length}</span>
           </FilterChip>
           {filterCategories.map((key) => {
             const active = activeCategory === key;
@@ -163,7 +163,7 @@ export default function NewsList({ todayItems, pastDates }: Props) {
                 onClick={() => setCategory(active ? null : key)}
               >
                 {categoryLabel(key)}
-                <span className="tabular-nums text-muted-foreground">{categoryCounts.get(key)}</span>
+                <span className="tabular-nums opacity-70">{categoryCounts.get(key)}</span>
               </FilterChip>
             );
           })}
