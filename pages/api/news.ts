@@ -1,4 +1,4 @@
-import { getAvailableDates, getNewsByDate, getNewsCountByDate, getDb } from '../../lib/db';
+import { getAvailableDates, getNewsByDate, getDb } from '../../lib/db';
 import { fetchLiveNews } from "../../lib/archive";
 
 function todayKey() {
@@ -64,12 +64,9 @@ export default async function handler(req, res) {
     const reqDate = req.query.date as string | undefined;
     const includeSignals = req.query.includeSignals === '1' || req.query.includeSignals === 'true';
 
-    // Specific date requested — return that date's items
+    // Specific date requested — return that date's items in full
     if (reqDate && /^\d{4}-\d{2}-\d{2}$/.test(reqDate)) {
-      const [rows, dbTotal] = await Promise.all([
-        getNewsByDate(reqDate, 200),
-        getNewsCountByDate(reqDate),
-      ]);
+      const rows = await getNewsByDate(reqDate);
       const items = rows.map((row: any) => ({
         id: row.id,
         rich_text: row.content,
@@ -81,22 +78,17 @@ export default async function handler(req, res) {
         await attachSignalData(items);
       }
       res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=300');
-      res.status(200).json({ items, total: Math.max(dbTotal, items.length), date: reqDate });
+      res.status(200).json({ items, total: items.length, date: reqDate });
       return;
     }
 
     // No date — return today's data + date list
     const today = todayKey();
 
-    // Get today's archived items
+    // Get today's archived items (full day, no 200-row cap)
     let todayItems: any[] = [];
-    let dbTotal = 0;
     try {
-      const [todayRows, count] = await Promise.all([
-        getNewsByDate(today, 200),
-        getNewsCountByDate(today),
-      ]);
-      dbTotal = count;
+      const todayRows = await getNewsByDate(today);
       todayItems = todayRows.map((row: any) => ({
         id: row.id,
         rich_text: row.content,
@@ -130,8 +122,8 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=60');
     res.status(200).json({
       todayItems,
-      // 实时补入的条目可能还没归档，计数不能小于已加载条数。
-      todayTotal: Math.max(dbTotal, todayItems.length),
+      // 全量加载后行数就是总数（含实时补入的未归档条目）。
+      todayTotal: todayItems.length,
       pastDates,
       today,
     });

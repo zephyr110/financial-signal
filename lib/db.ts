@@ -2252,45 +2252,30 @@ function parseUtcDay(date: string): { start: string; next: string } | null {
 }
 
 /** Get news for a specific date(UTC, YYYY-MM-DD)。
- * 范围条件走 idx_news_published——原 DATE(published_at)=? 使索引失效,首页 ISR
- * 每 5 分钟再生成都全表扫描,行读随数据量线性增长(Turso 免费额度下 reads 最先吃紧)。
- * 日期串是任意同日时间串的严格前缀,对 ISO-T/空格两种存储格式均与 DATE() 等价。 */
-export async function getNewsByDate(date: string, limit = 200) {
+ * 默认不设 LIMIT：本地库是当日快讯的唯一来源，列表要展示全天内容（桌面端用户要求）。
+ * 需要分页时显式传 limit。范围条件走 idx_news_published——原 DATE(published_at)=?
+ * 使索引失效,首页 ISR 每 5 分钟再生成都全表扫描,行读随数据量线性增长(Turso 免费额度下
+ * reads 最先吃紧)。日期串是任意同日时间串的严格前缀,对 ISO-T/空格两种存储格式均与
+ * DATE() 等价。 */
+export async function getNewsByDate(date: string, limit?: number) {
   const day = parseUtcDay(date);
   if (!day) return [];
-  return cachedRead(readCacheKey(['newsByDate', date, limit]), READ_CACHE_TTL.newsList, async () => {
+  return cachedRead(readCacheKey(['newsByDate', date, limit ?? 'all']), READ_CACHE_TTL.newsList, async () => {
     const db = await getDb();
     const result = await db.execute({
       sql: `SELECT id, source, source_id, title, content, published_at
             FROM news_archive
             WHERE published_at >= ? AND published_at < ?
-            ORDER BY published_at DESC
-            LIMIT ?`,
-      args: [day.start, day.next, limit],
+            ORDER BY published_at DESC${limit == null ? '' : ' LIMIT ?'}`,
+      args: limit == null ? [day.start, day.next] : [day.start, day.next, limit],
     });
     return result.rows;
-  });
-}
-
-/** 当日新闻条数：首页摘要的分母，与列表用同一时间范围。 */
-export async function getNewsCountByDate(date: string): Promise<number> {
-  const day = parseUtcDay(date);
-  if (!day) return 0;
-  return cachedRead(readCacheKey(['newsCountByDate', date]), READ_CACHE_TTL.newsList, async () => {
-    const db = await getDb();
-    const result = await db.execute({
-      sql: `SELECT COUNT(*) AS n FROM news_archive
-            WHERE published_at >= ? AND published_at < ?`,
-      args: [day.start, day.next],
-    });
-    return Number(result.rows[0]?.n || 0);
   });
 }
 
 /** 新闻写入后失效列表缓存(仅前缀清,不影响分析聚合等其他缓存)。 */
 function clearNewsListCache(): void {
   clearReadCache('newsByDate|');
-  clearReadCache('newsCountByDate|');
   clearReadCache('availDates|');
 }
 

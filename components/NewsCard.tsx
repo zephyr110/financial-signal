@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, CardContent } from "./ui/card";
 import { cn } from "@/lib/utils";
 import { parseItemTime, formatTime } from "@/lib/format";
+import { CATEGORY_LABELS } from "@/lib/constants";
 import SignalBadge from "./SignalBadge";
 
 interface NewsCardProps {
@@ -59,7 +60,7 @@ export default function NewsCard({ item, index }: NewsCardProps) {
               )}
               {analysis && (
                 <span className="text-xs text-muted-foreground">
-                  {analysis.category || ""}
+                  {CATEGORY_LABELS[analysis.category as keyof typeof CATEGORY_LABELS] || analysis.category || ""}
                 </span>
               )}
             </div>
