@@ -6,10 +6,12 @@ import {
   isLlmConfigured,
 } from '../../electron/scheduler-core'
 
-describe('PIPELINE_JOBS 与 lib/pipeline.ts 保持一致', () => {
-  it('electron 侧与 web 侧的任务序列不漂移', async () => {
-    const web = await import('../../lib/pipeline')
-    expect(PIPELINE_JOBS).toEqual([...web.PIPELINE_JOBS])
+describe('PIPELINE_JOBS', () => {
+  it('只调用统一任务入口和行情,不再逐阶段直连 cron', () => {
+    expect(PIPELINE_JOBS).toEqual(['news-pipeline', 'fetch-market'])
+    for (const job of ['fetch', 'analyze', 'deep-analyze', 'event-threads']) {
+      expect(PIPELINE_JOBS).not.toContain(job)
+    }
   })
 })
 
@@ -18,8 +20,8 @@ describe('buildJobSequence', () => {
     expect(buildJobSequence({ llmConfigured: true })).toEqual(PIPELINE_JOBS)
   })
 
-  it('runs fetch-only when LLM not configured', () => {
-    expect(buildJobSequence({ llmConfigured: false })).toEqual(['fetch'])
+  it('still fetches news when LLM not configured', () => {
+    expect(buildJobSequence({ llmConfigured: false })).toEqual(['news-pipeline'])
   })
 
   it('收盘链路独立于 LLM 序列，由调度器每轮追加', () => {
