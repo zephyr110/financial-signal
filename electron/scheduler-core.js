@@ -1,8 +1,8 @@
 'use strict';
 
-// 注意:与 lib/pipeline.ts 的 PIPELINE_JOBS 保持一致(改动需两边同步;
-// tests/electron/scheduler-core.test.js 有相等性断言防止漂移)。
-const PIPELINE_JOBS = ['fetch', 'analyze', 'deep-analyze', 'event-threads', 'fetch-market'];
+// news-pipeline 在服务端串行执行 fetch→analyze→deep-analyze→event-threads,
+// 与 dev 内置调度器是同一个任务(见 lib/cockpit/news-pipeline.ts),不再逐阶段发 HTTP。
+const PIPELINE_JOBS = ['news-pipeline', 'fetch-market'];
 
 /** 财经信号每日链路。路由自身按交易日、报告是否已发布和任务幂等键节流。 */
 const COCKPIT_DAILY_JOB = 'cockpit-daily';
@@ -11,9 +11,9 @@ const COCKPIT_DAILY_JOB = 'cockpit-daily';
 const DEFAULT_INTERVAL_MS = 30 * 60 * 1000;
 const MIN_INTERVAL_MS = 5 * 60 * 1000;
 
-/** 未配 LLM key 时只抓取不分析。 */
+/** 未配 LLM key 时也抓新闻;news_pipeline 任务自己会在分析阶段短路。 */
 function buildJobSequence({ llmConfigured }) {
-  return llmConfigured ? [...PIPELINE_JOBS] : ['fetch'];
+  return llmConfigured ? [...PIPELINE_JOBS] : ['news-pipeline'];
 }
 
 /** 是否已配置 LLM:app_settings 的 llm_api_key 非空,或环境变量(与 lib/llm/config.ts 一致)。 */

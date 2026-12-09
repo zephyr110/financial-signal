@@ -13,12 +13,13 @@ import {
 import { ingestMarginIfPublished } from './sources/margin'
 import { refreshLiveQuotes } from './sources/live-quotes'
 import { enqueueTask, scheduleTaskDrain } from './tasks'
+import { enqueueNewsPipeline } from './news-pipeline'
 
 /**
  * 进程内调度器：随 Next 服务启动，30 秒一次 tick。
  * 白天抓 A 股快照，美股时段刷新外盘；08:40 起抓前一交易日两融；
  * 15:35 排队收盘、简报、板块行情与驾驶舱分析；本地 SQLite 下每 30 分钟跑新闻抓取/分析。
- * 桌面端由 Electron 调度器负责新闻，避免重复。
+ * 桌面端由 Electron 调度器调同一入队端点，避免重复又保持同一套逻辑。
  */
 
 const TICK_MS = 30_000
@@ -29,7 +30,6 @@ const MARGIN_START_MINUTES = 8 * 60 + 40
 const MARGIN_END_MINUTES = 9 * 60 + 30
 const MARGIN_RETRY_MS = 5 * 60_000
 const NEWS_INTERVAL_MS = 30 * 60_000
-const NEWS_BUCKET_MS = 30 * 60_000
 const SINGLETON_KEY = '__cockpitLiveScheduler'
 
 export { liveSchedulerEnabled }
@@ -58,17 +58,6 @@ async function queueDailyCloseAnalysis(tradeDate: string): Promise<void> {
   if ([close, market, desk].some((task) => task.status === 'queued' || task.status === 'running')) {
     scheduleTaskDrain()
   }
-}
-
-/** 每 30 分钟一个幂等桶：多个 Next 进程同时 tick 也只会排一个新闻任务。 */
-async function queueNewsPipeline(at: Date): Promise<void> {
-  const bucket = new Date(Math.floor(at.getTime() / NEWS_BUCKET_MS) * NEWS_BUCKET_MS).toISOString()
-  const task = await enqueueTask({
-    type: 'news_pipeline',
-    params: {},
-    idempotencyKey: `live-news:${bucket}`,
-  })
-  if (task.status === 'queued' || task.status === 'running') scheduleTaskDrain()
 }
 
 /** 入队成功不等于抓取成功；收盘任务后来失败时当天还要再排一次（enqueueTask 会把 failed 重置为 queued）。 */
@@ -161,7 +150,7 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
   const queueClose = overrides.queueClose || queueDailyCloseAnalysis
   const closeFailed = overrides.closeTasksFailed || closeTasksFailed
   const queuePaper = overrides.queuePaper || queuePaperRhythm
-  const queueNews = overrides.queueNews || queueNewsPipeline
+  const queueNews = overrides.queueNews || ((at: Date) => enqueueNewsPipeline(at))
   const tradingDayAt = overrides.isTradingDay
     || ((date: string) => isChinaMarketOpen(date, { allowNetwork: true }))
   const log = overrides.log || ((message: string) => console.log(`[live] ${message}`))

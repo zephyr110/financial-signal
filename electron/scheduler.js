@@ -11,6 +11,13 @@ const { getSettings: getAppSettings } = require('./app-settings');
 // 对同一批未分析新闻重复发起 LLM 调用。托盘"立即抓取"不受此延迟影响。
 const FIRST_RUN_DELAY_MS = 15 * 1000;
 
+// news-pipeline 只做入队,长任务在服务端任务队列里跑;fetch-market 含全量回测,
+// 60s 不够。超时只中断等待,不会重复入队。
+const JOB_TIMEOUTS_MS = {
+  'news-pipeline': 30 * 1000,
+  'fetch-market': 5 * 60 * 1000,
+};
+
 /** 非数值/0/负数间隔回退默认值,否则 Math.max 会得到 NaN,setInterval 按 ~1ms 连轴跑。 */
 function normalizeIntervalMs(raw, minIntervalMs = MIN_INTERVAL_MS) {
   const n = Number(raw);
@@ -53,10 +60,10 @@ function getJson(url, { timeoutMs = 5000 } = {}) {
   });
 }
 
-function callCron(baseUrl, job, { timeoutMs = 60000 } = {}) {
+function callCron(baseUrl, job, { timeoutMs = 60000, query = '' } = {}) {
   return new Promise((resolve, reject) => {
     const req = http.get(
-      `${baseUrl}/api/cron/${job}`,
+      `${baseUrl}/api/cron/${job}${query ? `?${query}` : ''}`,
       {
         // 桌面端 cronAuth 要求本机 Origin:无 Origin 的子资源请求(恶意网页的
         // <img>/<link>/表单)一律 403,调度器自身必须显式带 Origin 才能通过。
@@ -96,7 +103,8 @@ function createScheduler({
   // 墙钟上的上一轮起点:睡眠会跳过 setInterval,唤醒后据此判断是否该补跑。
   let lastAttemptAt = null;
 
-  async function runOnce() {
+  /** forceNews: 手动抓取跳过当前 30 分钟桶幂等,立即补跑一轮新闻管线。 */
+  async function runOnce({ forceNews = false } = {}) {
     if (running) return 'running'; // 上一轮仍在跑:跳过并如实上报(不再静默当成功)
     if (stopped) return 'stopped';
     // 全新安装、用户尚未选择导入/全新开始:不发起任何请求,防止 /api/cron/*
@@ -131,7 +139,10 @@ function createScheduler({
       for (const job of sequence) {
         if (stopped) break; // stop()(重启/退出)后不再发新请求
         try {
-          const ok = await callCron(baseUrl, job);
+          const ok = await callCron(baseUrl, job, {
+            timeoutMs: JOB_TIMEOUTS_MS[job] || 60000,
+            query: forceNews && job === 'news-pipeline' ? 'force=1' : '',
+          });
           if (!ok) console.log(`[scheduler] ${job} skipped/failed`);
         } catch (err) {
           // 单个 job 失败(超时等)不中断本轮:后续 job 照常,onRunEnd 照常

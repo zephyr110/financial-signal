@@ -262,7 +262,7 @@ function maybeStartScheduler() {
 
 /** 手动抓取:prod 走调度器 runOnce;dev 无调度器轮询,也建实例按需跑一轮。 */
 async function runFetchNow() {
-  const r = await ensureScheduler().runOnce();
+  const r = await ensureScheduler().runOnce({ forceNews: true });
   if (r === 'running') console.log('[main] fetch now skipped: 上一轮仍在运行');
 }
 

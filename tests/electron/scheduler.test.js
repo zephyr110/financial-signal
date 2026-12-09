@@ -177,7 +177,7 @@ describe('createScheduler', () => {
     expect(paths).toHaveLength(0) // 绝不请求 /api/cron/*(防抢先建库)
   })
 
-  it('LLM 未配置时只跑 fetch;已配置时跑完整管线', async () => {
+  it('LLM 未配置时也跑 news-pipeline;已配置时跑完整管线', async () => {
     // 宿主 shell 可能导出 LLM/DEEPSEEK key,isLlmConfigured 会走 env 回退 → 必须隔离
     const saved = { llm: process.env.LLM_API_KEY, deep: process.env.DEEPSEEK_API_KEY }
     delete process.env.LLM_API_KEY
@@ -187,7 +187,7 @@ describe('createScheduler', () => {
       const { port } = await startServer((req, res) => { paths.push(req.url); res.end('{}') })
       const fetchOnly = makeScheduler({ port })
       await fetchOnly.runOnce()
-      expect(paths).toEqual(['/api/cron/fetch', '/api/cron/cockpit-daily'])
+      expect(paths).toEqual(['/api/cron/news-pipeline', '/api/cron/cockpit-daily'])
 
       paths.length = 0
       const full = makeScheduler({ port, getSettings: async () => ({ llm_api_key: 'sk-xxx' }) })
@@ -204,23 +204,35 @@ describe('createScheduler', () => {
     }
   })
 
+  it('手动抓取只给 news-pipeline 追加 force=1', async () => {
+    const paths = []
+    const { port } = await startServer((req, res) => { paths.push(req.url); res.end('{}') })
+    const scheduler = makeScheduler({ port, getSettings: async () => ({ llm_api_key: 'sk-xxx' }) })
+    await scheduler.runOnce({ forceNews: true })
+    expect(paths).toEqual([
+      '/api/cron/news-pipeline?force=1',
+      '/api/cron/fetch-market',
+      '/api/cron/cockpit-daily',
+    ])
+  })
+
   it('runIfOverdue 按墙钟补跑:未到间隔跳过,到点才跑(睡眠后补跑依赖它)', async () => {
     const paths = []
     const { port } = await startServer((req, res) => { paths.push(req.url); res.end('{}') })
     let clock = 1_000_000
     const scheduler = makeScheduler({ port, intervalMs: 60_000, now: () => clock })
 
-    const fetchRuns = () => paths.filter((p) => p === '/api/cron/fetch').length
+    const newsRuns = () => paths.filter((p) => p === '/api/cron/news-pipeline').length
     await scheduler.runIfOverdue({ graceMs: 1_000 }) // 从未跑过 → 立即跑一轮
-    expect(fetchRuns()).toBe(1)
+    expect(newsRuns()).toBe(1)
 
     clock += 30_000
     expect(await scheduler.runIfOverdue({ graceMs: 1_000 })).toBe('not-due')
-    expect(fetchRuns()).toBe(1) // 未到点不重复请求
+    expect(newsRuns()).toBe(1) // 未到点不重复请求
 
     clock += 29_500 // 距上一轮 59.5s ≥ interval - grace
     await scheduler.runIfOverdue({ graceMs: 1_000 })
-    expect(fetchRuns()).toBe(2)
+    expect(newsRuns()).toBe(2)
   })
 
   it('stop() 后 runIfOverdue 不再发起请求', async () => {
@@ -242,7 +254,7 @@ describe('createScheduler', () => {
     const scheduler = makeScheduler({ port, intervalMs: 50 })
     scheduler.start()
     await waitUntil(() => paths.length >= 1) // 首轮在 firstRunDelayMs(20ms)后执行
-    expect(paths.filter((p) => p === '/api/cron/fetch')).toHaveLength(1)
+    expect(paths.filter((p) => p === '/api/cron/news-pipeline')).toHaveLength(1)
 
     await waitUntil(() => paths.length >= 3) // 两个间隔轮
     scheduler.stop()
@@ -276,7 +288,7 @@ describe('createScheduler', () => {
     const paths = []
     const { port } = await startServer((req, res) => {
       paths.push(req.url)
-      res.statusCode = req.url.includes('fetch') ? 500 : 200
+      res.statusCode = req.url.includes('news-pipeline') ? 500 : 200
       res.end('{}')
     })
     const onRunEnd = vi.fn()
@@ -304,7 +316,7 @@ describe('createScheduler', () => {
       getLlmConfigured: async () => false,
     })
     await scheduler.runOnce()
-    expect(paths).toEqual(['/api/cron/fetch', '/api/cron/cockpit-daily'])
+    expect(paths).toEqual(['/api/cron/news-pipeline', '/api/cron/cockpit-daily'])
   })
 
   it('getLlmConfigured 决定管线；探测失败降级为只抓取', async () => {
@@ -319,7 +331,7 @@ describe('createScheduler', () => {
       paths.length = 0
       const degraded = makeScheduler({ port, getLlmConfigured: async () => { throw new Error('probe down') } })
       await degraded.runOnce()
-      expect(paths).toEqual(['/api/cron/fetch', '/api/cron/cockpit-daily'])
+      expect(paths).toEqual(['/api/cron/news-pipeline', '/api/cron/cockpit-daily'])
     } finally {
       errorSpy.mockRestore()
     }
