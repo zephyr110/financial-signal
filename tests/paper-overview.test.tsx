@@ -272,7 +272,7 @@ describe('PaperOverview', () => {
     expect(screen.getByText('满 252 个交易日才计算')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '夏普比率说明' })).toBeInTheDocument()
     expect(screen.getByText('9 / 250')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /最近决策 · 仅观察/ })).toHaveAttribute('href', '#paper-agent')
+    expect(screen.getByRole('link', { name: /最近决策 · 未下单/ })).toHaveAttribute('href', '#paper-agent')
 
     expect(screen.queryByText(/确认决策卡/)).not.toBeInTheDocument()
     expect(screen.queryByText(/09:15/)).not.toBeInTheDocument()
@@ -318,12 +318,28 @@ describe('PaperOverview', () => {
 
     expect(screen.getByText(/riskOff 生效/)).toBeInTheDocument()
     expect(screen.getByText('买入')).toBeInTheDocument()
-    expect(screen.getByText('已执行')).toBeInTheDocument()
+    expect(screen.getByText('已成交')).toBeInTheDocument()
     expect(screen.getByText('置信 72')).toBeInTheDocument()
     expect(screen.getByText(/唯一同时站上 MA20 与 MA60/)).toBeInTheDocument()
     expect(screen.getByText(/成交 1,100 股 × ¥81.70/)).toBeInTheDocument()
     expect(screen.getByText(/成交额 ¥89,870.00/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /完整战绩/ })).toHaveAttribute('href', '/paper/agent')
+  })
+
+  it('委托已下达但尚未结算的决策显示已委托，不冒充成交', () => {
+    const data = summary()
+    data.agent.decisions = [decision({ fill: null })]
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText('已委托')).toBeInTheDocument()
+    expect(screen.queryByText('已成交')).toBeNull()
+  })
+
+  it('说明开盘前下单、16:20 按官方开盘价结算', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
+
+    expect(screen.getByText(/开盘前自动下单，16:20 按官方开盘价结算/)).toBeInTheDocument()
+    expect(screen.queryByText(/开盘前自动成交/)).toBeNull()
   })
 
   it('持仓明细包含成本价、最新价与浮动盈亏', () => {

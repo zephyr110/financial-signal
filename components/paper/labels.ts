@@ -23,7 +23,7 @@ export const CARD_STATUS: Record<string, string> = {
   active: '待确认',
   triggered: '已触发',
   confirmed: '已确认',
-  executed: '已执行',
+  executed: '已成交',
   not_triggered: '未触发',
   invalidated: '已失效',
   expired: '已过期',
@@ -57,22 +57,28 @@ export const AGENT_ACTION: Record<string, string> = {
 }
 
 export const AGENT_DECISION_STATUS: Record<string, string> = {
-  executed: '已执行',
+  executed: '已委托',
   noted: '仅记录',
-  skipped: '未执行',
-  pending: '待执行',
-  planned: '待执行',
+  skipped: '未成交',
+  pending: '待下单',
+  planned: '待下单',
   rejected: '被拒绝',
 }
 
 export const AGENT_RUN_STATUS: Record<string, string> = {
-  executed: '已执行',
-  skipped: '仅观察',
+  executed: '已下单',
+  skipped: '未下单',
   noted: '仅记录',
   failed: '失败',
   planning: '生成中',
   planned: '已计划',
-  partial: '部分执行',
+  partial: '部分下单',
+}
+
+/** 决策的 executed 只代表委托已下达；有成交记录才显示为已成交。 */
+export function agentDecisionStatusLabel(status: string, filled: boolean): string {
+  if (status === 'executed') return filled ? '已成交' : '已委托'
+  return AGENT_DECISION_STATUS[status] ?? status
 }
 
 export const BENCHMARK_LABEL: Record<string, string> = {

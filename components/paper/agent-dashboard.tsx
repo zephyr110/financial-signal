@@ -13,29 +13,12 @@ import type {
   AgentRunDetail,
 } from '@/lib/paper/agent-stats'
 import { cn } from '@/lib/utils'
-import { positiveTone } from './labels'
+import { AGENT_RUN_STATUS, ORDER_STATUS, agentDecisionStatusLabel, positiveTone } from './labels'
 import { Tag, runStatusTone } from './ui'
 
 type Horizon = 1 | 5 | 20
 type View = 'runs' | 'decisions'
 type RunFilter = 'all' | 'executed' | 'failed'
-
-const RUN_STATUS_LABEL: Record<string, string> = {
-  planning: '生成中',
-  planned: '已计划',
-  partial: '部分执行',
-  executed: '已执行',
-  failed: '失败',
-  skipped: '已跳过',
-}
-
-const DECISION_STATUS_LABEL: Record<string, string> = {
-  planned: '待执行',
-  noted: '仅判断',
-  executed: '已委托',
-  skipped: '未执行',
-  rejected: '被拒绝',
-}
 
 const HORIZONS: Horizon[] = [1, 5, 20]
 
@@ -208,12 +191,10 @@ function DecisionRow({ decision, horizon }: { decision: AgentDecisionView; horiz
             <Tag tone="accent">{decision.actionLabel}</Tag>
             <span className="text-[11px] text-muted-foreground">置信 {decision.conviction}</span>
             <span className="text-[11px] text-muted-foreground">· {formatShortDate(decision.decidedForDate)}</span>
-            {decision.status !== 'executed' && (
-              <span className="text-[11px] text-chart-5">
-                {DECISION_STATUS_LABEL[decision.status] ?? decision.status}
-                {decision.statusReason ? `（${decision.statusReason}）` : ''}
-              </span>
-            )}
+            <span className="text-[11px] text-chart-5">
+              {agentDecisionStatusLabel(decision.status, decision.orderStatus === 'filled')}
+              {decision.statusReason ? `（${decision.statusReason}）` : ''}
+            </span>
           </div>
           <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{decision.thesis}</p>
         </div>
@@ -226,7 +207,7 @@ function DecisionRow({ decision, horizon }: { decision: AgentDecisionView; horiz
               计划 {decision.plannedQty} 股
               {decision.plannedPriceCents != null && ` @≤${(decision.plannedPriceCents / 100).toFixed(2)} 元`}
               {decision.stopPriceCents != null && ` · 止损 ${(decision.stopPriceCents / 100).toFixed(2)} 元`}
-              {decision.orderStatus && ` · 委托 ${decision.orderStatus}`}
+              {decision.orderStatus && ` · 委托 ${ORDER_STATUS[decision.orderStatus] ?? decision.orderStatus}`}
             </p>
           )}
           <p><b className="font-medium">证据</b></p>
@@ -270,7 +251,7 @@ function RunDetailPanel({
           </p>
         </div>
         <Tag tone={runStatusTone(detail.run.status)}>
-          {RUN_STATUS_LABEL[detail.run.status] ?? detail.run.status}
+          {AGENT_RUN_STATUS[detail.run.status] ?? detail.run.status}
         </Tag>
       </div>
       {detail.run.errorMessage && <div className="ck-error-banner">{detail.run.errorCode}：{detail.run.errorMessage}</div>}
@@ -289,7 +270,9 @@ function RunDetailPanel({
               <li className="px-2.5 py-2 text-[12px]" key={decision.id}>
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <span>{decision.symbolName} · {decision.actionLabel} · 置信 {decision.conviction}</span>
-                  <span className="text-muted-foreground">{DECISION_STATUS_LABEL[decision.status] ?? decision.status}</span>
+                  <span className="text-muted-foreground">
+                    {agentDecisionStatusLabel(decision.status, decision.orderStatus === 'filled')}
+                  </span>
                 </div>
                 <OutcomeChips decision={decision} activeHorizon={horizon} />
               </li>
@@ -302,7 +285,7 @@ function RunDetailPanel({
           <ul className="mt-1 divide-y rounded-md border">
             {detail.orders.map((order) => (
               <li className="px-2.5 py-2 text-[12px]" key={order.id}>
-                {order.symbolCode} · {order.side === 'buy' ? '买入' : '卖出'} {order.qty} 股 · {order.status}
+                {order.symbolCode} · {order.side === 'buy' ? '买入' : '卖出'} {order.qty} 股 · {ORDER_STATUS[order.status] ?? order.status}
                 {order.fillPriceCents != null && ` · 成交 ${(order.fillPriceCents / 100).toFixed(2)} 元 @${order.fillTradeDate}`}
                 {order.rejectCode && ` · ${order.rejectCode}`}
               </li>
@@ -497,7 +480,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
             tone={positiveTone(stats?.avgAlphaBp)}
           />
           <HeroStat
-            label="已执行交易"
+            label="已成交交易"
             value={`${stats?.executed.outcomes ?? 0} 条`}
             note={`alpha ${pct(stats?.executed.alphaHitRate)} · ${formatBpPct(stats?.executed.avgAlphaBp)}`}
           />
@@ -588,7 +571,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
               <Segmented
                 label="筛选计划"
                 variant="pill"
-                options={[['all', '全部'], ['executed', '有执行'], ['failed', '失败']] as const}
+                options={[['all', '全部'], ['executed', '有下单'], ['failed', '失败']] as const}
                 value={runFilter}
                 onChange={(next) => setRunFilter(next)}
               >
@@ -601,7 +584,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
               </EmptyState>
             ) : filteredRuns.length === 0 ? (
               <EmptyState
-                title={runFilter === 'failed' ? '最近 30 次里没有失败的计划' : runFilter === 'executed' ? '最近 30 次里没有已执行计划' : '没有匹配的计划'}
+                title={runFilter === 'failed' ? '最近 30 次里没有失败的计划' : runFilter === 'executed' ? '最近 30 次里没有已下单计划' : '没有匹配的计划'}
               >
                 换一个筛选条件看看；更早的计划不在本页。
               </EmptyState>
@@ -619,7 +602,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
                           <b className="font-semibold">{formatShortDate(run.barsDate)} 收盘</b>
                           <span className="text-muted-foreground">→ 计划 {formatShortDate(run.planTradeDate)}</span>
-                          <Tag tone={runStatusTone(run.status)}>{RUN_STATUS_LABEL[run.status] ?? run.status}</Tag>
+                          <Tag tone={runStatusTone(run.status)}>{AGENT_RUN_STATUS[run.status] ?? run.status}</Tag>
                           <span className="text-muted-foreground">{run.decisions} 条决策 · {run.executed} 条已委托</span>
                         </div>
                         {run.marketView && <p className="mt-1 line-clamp-1 text-[12px] leading-5 text-muted-foreground">{run.marketView}</p>}
