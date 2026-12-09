@@ -11,13 +11,13 @@ import { PaperActions } from './paper-actions'
 import { NavChart } from './nav-chart'
 import {
   AGENT_ACTION,
-  AGENT_DECISION_STATUS,
   AGENT_RUN_STATUS,
   BENCHMARK_LABEL,
   EXPERIMENT_STATUS,
   ORDER_STATUS,
   RECON_STATUS,
   RISK_LABEL,
+  agentDecisionStatusLabel,
   formatNumber,
   gateDecisionLabel,
   positiveTone,
@@ -257,7 +257,7 @@ function DecisionRow({ decision }: { decision: PaperDecision }) {
         <code className="text-[11px] text-muted-foreground">{decision.symbolCode}</code>
         <Tag tone={agentActionTone(decision.action)}>{AGENT_ACTION[decision.action] ?? decision.action}</Tag>
         <Tag tone={decisionStatusTone(decision.status)}>
-          {AGENT_DECISION_STATUS[decision.status] ?? decision.status}
+          {agentDecisionStatusLabel(decision.status, decision.fill != null)}
         </Tag>
         <span className="ml-auto text-[11px] text-muted-foreground">置信 {decision.conviction}</span>
       </div>
@@ -283,7 +283,7 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
       <SectionHeader
         id="paper-agent-title"
         title="投资经理的决策与执行"
-        detail="每个交易日收盘后自动生成计划，开盘前自动成交；置信度是模型自评，不是胜率承诺。"
+        detail="每个交易日收盘后自动生成计划，次日开盘前自动下单，16:20 按官方开盘价结算；置信度是模型自评，不是胜率承诺。"
         action={
           <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/paper/agent">
             完整战绩
@@ -302,7 +302,7 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={runStatusTone(run.status)}>{AGENT_RUN_STATUS[run.status] ?? run.status}</Tag>
                 <span className="text-[12px] text-muted-foreground">
-                  {formatShortDate(run.barsDate)} 收盘生成 · 计划 {formatShortDate(run.planTradeDate)} 执行 · {formatTime(run.createdAt)}
+                  {formatShortDate(run.barsDate)} 收盘生成 · 计划 {formatShortDate(run.planTradeDate)} 下单 · {formatTime(run.createdAt)}
                 </span>
               </div>
               {run.marketView && (
@@ -530,7 +530,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
           委托{orders.openCount ? ` · ${orders.openCount} 笔在途` : ''}
         </h3>
         <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-          投资经理的计划在目标交易日开盘自动成交，不需要人工确认；列表最多 8 笔，在途优先。
+          计划在目标交易日开盘前自动下单，16:20 按官方开盘价结算，不需要人工确认；列表最多 8 笔，在途优先。
         </p>
         {orders.recent.length === 0 ? (
           <EmptyState title="还没有委托">投资经理生成买入或卖出计划后会出现在这里。</EmptyState>
@@ -550,10 +550,10 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
       <div>
         <h3 className="text-sm font-semibold">成交</h3>
         <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-          按官方日线开盘价成交；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
+          16:20 按官方日线开盘价结算成交；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
         </p>
         {fills.recent.length === 0 ? (
-          <EmptyState title="还没有成交">决策执行并触发后才会产生纸面成交。</EmptyState>
+          <EmptyState title="还没有成交">委托在 16:20 结算成交后才会出现在这里。</EmptyState>
         ) : (
           <>
             <ul className="ck-card mt-2 overflow-hidden">{fillTop.map((fill) => <FillRow fill={fill} key={fill.id} />)}</ul>

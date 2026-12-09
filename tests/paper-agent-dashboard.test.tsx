@@ -204,9 +204,10 @@ describe('AgentDashboardView', () => {
     expect(screen.getByText(/收盘跌破 11\.00/)).toBeInTheDocument()
     expect(screen.getByText('+10.00%')).toBeInTheDocument()
     expect(screen.getByText('α +8.00%')).toBeInTheDocument()
+    expect(screen.getByText('已成交')).toBeInTheDocument()
   })
 
-  it('计划与决策合并成一组视图，按日可按执行与失败筛选', () => {
+  it('计划与决策合并成一组视图，按日可按下单与失败筛选', () => {
     render(<AgentDashboardView dashboard={dashboard()} />)
 
     expect(screen.getByRole('button', { name: '按日' })).toHaveAttribute('aria-pressed', 'true')
