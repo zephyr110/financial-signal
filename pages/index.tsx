@@ -111,7 +111,8 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
     fetchingRef.current = true;
     setError(null);
     try {
-      const data = await http.get<any>("/api/news", { signal: controller.signal });
+      // 带 includeSignals：刷新后卡片分类/信号与筛选 tag 不丢
+      const data = await http.get<any>("/api/news?includeSignals=1", { signal: controller.signal });
       const nextItems = data.todayItems || [];
       setTodayItems(nextItems);
       // 刷新后的总数以接口为准；缺少字段时退回已加载条数，别把 SSG 的旧计数留在页面上。

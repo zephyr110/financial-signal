@@ -85,6 +85,16 @@ describe('首页欢迎页门控(集成,防 C1 类回归)', () => {
     expect(screen.queryByText(/欢迎使用财经信号/)).toBeNull()
   })
 
+  it('自动刷新带 includeSignals=1,刷新后分类与信号数据不丢', async () => {
+    desktopMock.getInfo.mockResolvedValue({ imported: true })
+    render(<Home {...baseProps} />)
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/news?includeSignals=1'),
+        expect.anything(),
+      ))
+  })
+
   it('imported=false 时挂载期不拉取 /api/news(防服务端 getDb 抢先建库)', async () => {
     desktopMock.getInfo.mockResolvedValue({ imported: false })
     render(<Home {...baseProps} />)

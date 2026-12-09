@@ -108,7 +108,8 @@ export default function NewsList({ todayItems, pastDates }: Props) {
       setCollapsed(prev => ({ ...prev, [date]: false }));
       setPastState(prev => ({ ...prev, [date]: { loading: true, items: [] } }));
       try {
-        const data = await http.get<{ items?: any[]; total?: number }>(`/api/news?date=${date}`);
+        // 带 includeSignals：历史日期也显示信号徽章与分类
+        const data = await http.get<{ items?: any[]; total?: number }>(`/api/news?date=${date}&includeSignals=1`);
         setPastState(prev => ({
           ...prev,
           [date]: { loading: false, items: data.items || [], total: data.total },
