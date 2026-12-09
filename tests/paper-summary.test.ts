@@ -92,6 +92,22 @@ describe('模拟盘总览', () => {
     expect(paused.experiment?.status).toBe('paused')
     expect(paused.accounts.map((a) => a.status)).toEqual(['paused', 'paused'])
   })
+
+  it('政策带分账时总览给出核心/卫星口径', async () => {
+    const summary = await summaryMod.buildPaperSummary()
+    expect(summary.latestPolicyVersion).toBe('paper-v3')
+    // 空仓全现金：卫星占用 0，核心现金 = 全部净值，额度 = 30%
+    expect(summary.sleeve).toEqual({
+      satelliteCapBp: 3_000,
+      singleStockCapBp: 600,
+      industryCapBp: 1_200,
+      satelliteUsedBp: 0,
+      satelliteCapCents: 6_000_000,
+      satelliteUsedCents: 0,
+      coreCashCents: 20_000_000,
+      overBp: 0,
+    })
+  })
 })
 
 describe('持仓取价口径', () => {

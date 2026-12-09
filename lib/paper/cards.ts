@@ -208,20 +208,32 @@ function policyBp(policy: PaperPolicy, amountCents: number): number {
   return floorDiv(amountCents * policy.risk.maxLossPerTradeBp, 10_000)
 }
 
-/** 波动率仓位：单笔风险预算 ÷ 每股风险，再按整手与单票上限收敛。 */
+/**
+ * 波动率仓位：单笔风险预算 ÷ 每股风险，再按整手与单票上限收敛。
+ * applySleeve 时单票上限取核心-卫星分账里更严的那个；maxGrossCents 是剩余卫星额度。
+ */
 export function sizePositionCents(input: {
   policy: PaperPolicy
   navCents: number
   referencePriceCents: number
   stopPriceCents: number
   board: PaperBoard
+  applySleeve?: boolean
+  maxGrossCents?: number
 }): { qty: number; maxLossCents: number; grossCents: number; feesCents: number } {
   const { policy, navCents, referencePriceCents, stopPriceCents, board } = input
   const perShareRisk = Math.max(1, referencePriceCents - stopPriceCents)
   const riskBudget = policyBp(policy, navCents)
-  const singleCap = floorDiv(navCents * policy.risk.maxSingleStockBp, 10_000)
+  const sleeve = input.applySleeve === true ? policy.risk.sleeve : undefined
+  const singleCapBp = sleeve
+    ? Math.min(policy.risk.maxSingleStockBp, sleeve.singleStockBp)
+    : policy.risk.maxSingleStockBp
+  const singleCap = floorDiv(navCents * singleCapBp, 10_000)
   let qty = sizeBuyQuantity(floorDiv(riskBudget, perShareRisk), board)
   qty = Math.min(qty, sizeBuyQuantity(floorDiv(singleCap, referencePriceCents), board))
+  if (input.maxGrossCents != null) {
+    qty = Math.min(qty, sizeBuyQuantity(floorDiv(Math.max(0, input.maxGrossCents), referencePriceCents), board))
+  }
 
   let fees = calcFees('buy', Math.max(1, qty), referencePriceCents, referencePriceCents, policy.fees, board)
   let maxLoss = Math.max(0, perShareRisk * qty + fees.totalFeesCents)

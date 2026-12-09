@@ -15,6 +15,7 @@ import {
   loadPaperSymbolContext,
   loadPendingDividendGrossByLot,
   PaperRepoError,
+  type PaperAccountRow,
   recordPaperRiskEvent,
   refreshPaperAccountCash,
   refreshPaperPositions,
@@ -323,7 +324,7 @@ export async function confirmPaperOrder(input: ConfirmPaperOrderInput): Promise<
   const existingBefore = await findOrderByKeys(db, input.accountId, input.idempotencyKey, input.clientRequestId)
   if (existingBefore) return replayOrConflict(existingBefore, input)
   assertBeforeCutoff(input.targetTradeDate, now)
-  await assertConfirmRisk(input, account.experimentId)
+  await assertConfirmRisk(input, account)
 
   const tx = await db.transaction('write')
   try {
@@ -505,9 +506,12 @@ function assertBeforeCutoff(tradeDate: string, at: string): void {
   }
 }
 
-/** 确认时点风控：仓位/行业/流动性/现金/当日笔数/回撤全部再过一遍，规则与卡生成同源。 */
-async function assertConfirmRisk(input: ConfirmPaperOrderInput, experimentId: string): Promise<void> {
-  const { policy } = await getPaperExperimentPolicy(experimentId)
+/**
+ * 确认时点风控：仓位/行业/流动性/现金/当日笔数/回撤全部再过一遍，规则与卡生成同源。
+ * 核心-卫星分账只约束主账户；影子账户是规则引擎的对照基线，维持 paper-v2 口径。
+ */
+async function assertConfirmRisk(input: ConfirmPaperOrderInput, account: PaperAccountRow): Promise<void> {
+  const { policy } = await getPaperExperimentPolicy(account.experimentId)
   const riskState = await getPaperRiskState(input.accountId)
   const snapshot = await loadPaperRiskSnapshot({
     accountId: input.accountId,
@@ -577,7 +581,9 @@ async function assertConfirmRisk(input: ConfirmPaperOrderInput, experimentId: st
       dailyLossBp: snapshot.dailyLossBp,
       drawdownBp: snapshot.drawdownBp,
       missingPriceSymbols: snapshot.missingPriceSymbols,
+      pendingBuyCents: snapshot.pendingBuyCents,
     },
+    applySleeve: account.kind === 'user',
     proposal: {
       symbolCode: input.symbolCode,
       industryCode: symbolContext.meta?.industryCode ?? null,

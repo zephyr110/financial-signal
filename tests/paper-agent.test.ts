@@ -172,6 +172,44 @@ describe('normalizeAgentPlan', () => {
     expect(decision.maxPositionPctBp).toBeLessThanOrEqual(policy.risk.maxSingleStockBp)
   })
 
+  it('开启核心-卫星后单票缩到 6%，总敞口按剩余额度缩量', () => {
+    const solo = normalizeAgentPlan(plan([rawDecision()]), {
+      symbols: [symbol()], policy, navCents: NAV, applySleeve: true,
+    }).decisions[0]
+    expect(solo.plannedQty).toBe(2_500)
+    expect(solo.maxPositionPctBp).toBe(600)
+    expect((solo.plannedQty ?? 0) * 1_200).toBeLessThanOrEqual(NAV * 0.06)
+
+    // 已持有约 97.6% 的卫星额度，只剩 36,000 分，不足一手 → 跳过
+    const heldTight = symbol({
+      isHeld: true, heldQty: 12_470, availableQty: 12_470, avgCostCents: 1_000,
+    })
+    const result = normalizeAgentPlan(plan([rawDecision({ action: 'add', conviction: 70 })]), {
+      symbols: [heldTight], policy, navCents: NAV, applySleeve: true,
+    })
+    expect(result.decisions[0]).toMatchObject({ status: 'skipped', statusReason: 'SLEEVE_FULL', plannedQty: null })
+    expect(result.warnings.some((warning) => warning.includes('卫星仓额度不足'))).toBe(true)
+
+    // 不开分账时同一输入照旧按单票 20% 出 8,300 股
+    const legacy = normalizeAgentPlan(plan([rawDecision()]), {
+      symbols: [symbol()], policy, navCents: NAV,
+    }).decisions[0]
+    expect(legacy.plannedQty).toBe(8_300)
+  })
+
+  it('卫星额度只够部分仓位时按整手缩量并留一条汇总警告', () => {
+    const held = symbol({
+      isHeld: true, heldQty: 12_200, availableQty: 12_200, avgCostCents: 1_000,
+    })
+    // 持仓市值 14,640,000，剩余 360,000 → 缩到 300 股
+    const result = normalizeAgentPlan(plan([rawDecision({ action: 'add' })]), {
+      symbols: [held], policy, navCents: NAV, applySleeve: true,
+    })
+    expect(result.decisions[0]).toMatchObject({ status: 'planned', plannedQty: 300 })
+    expect(result.decisions[0].plannedQty! % 100).toBe(0)
+    expect(result.warnings.filter((warning) => warning.includes('按额度缩量'))).toHaveLength(1)
+  })
+
   it('买入前的硬闸门直接跳过，但仍保留决策记录', () => {
     const lowConviction = normalizeAgentPlan(plan([rawDecision({ conviction: 49 })]), {
       symbols: [symbol()], policy, navCents: NAV,

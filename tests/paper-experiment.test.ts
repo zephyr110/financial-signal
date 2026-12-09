@@ -2,7 +2,7 @@ import path from 'path'
 import os from 'os'
 import fs from 'fs'
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
-import { DEFAULT_PAPER_POLICY } from '../lib/paper/policy'
+import { DEFAULT_PAPER_POLICY, policyHash } from '../lib/paper/policy'
 
 /**
  * 实验生命周期：暂停必须写原因、恢复沿用原计时、重置新开 -v2 并关闭旧实验。
@@ -245,5 +245,84 @@ describe('实验生命周期', () => {
       .find((p: any) => p.initialCashCentsFrom !== undefined)
     expect(resetPayload?.initialCashCentsFrom).toBe(20_000_000)
     expect(resetPayload?.initialCashCentsTo).toBe(30_000_000)
+  })
+
+  /** 把当前实验模拟成锁定在 paper-v2（无分账字段）的存量实验。 */
+  async function lockExperimentToV2(targetId: string): Promise<void> {
+    const v2 = {
+      ...DEFAULT_PAPER_POLICY,
+      version: 'paper-v2',
+      risk: { ...DEFAULT_PAPER_POLICY.risk, sleeve: undefined },
+    }
+    await db.execute({
+      sql: `INSERT OR IGNORE INTO paper_policy_versions (version, policy_json, policy_hash, is_active, created_at)
+            VALUES (?, ?, ?, 0, ?)`,
+      args: ['paper-v2', JSON.stringify(v2), policyHash(v2), START],
+    })
+    await db.execute({
+      sql: 'UPDATE paper_experiments SET policy_version = ? WHERE id = ?',
+      args: ['paper-v2', targetId],
+    })
+  }
+
+  async function activeExperimentId(): Promise<string> {
+    return String((await db.execute({
+      sql: "SELECT id FROM paper_experiments WHERE status = 'active' LIMIT 1",
+      args: [],
+    })).rows[0].id)
+  }
+
+  it('默认重置沿用旧政策，不随代码升级自动漂移', async () => {
+    const activeId = await activeExperimentId()
+    await lockExperimentToV2(activeId)
+
+    const result = await lifecycle.resetPaperExperiment({
+      experimentId: activeId,
+      now: '2026-06-11T00:00:00.000Z',
+    })
+    const next = result.created.experiment
+    expect(next.policyVersion).toBe('paper-v2')
+    expect(result.created.policyVersion).toBe('paper-v2')
+    expect(JSON.parse(next.protocolJson).policyUpgrade).toBeUndefined()
+
+    const audit = await db.execute({
+      sql: "SELECT payload_json FROM paper_audit_log WHERE action = 'experiment.reset' ORDER BY id DESC LIMIT 1",
+      args: [],
+    })
+    const payload = JSON.parse(audit.rows[0].payload_json)
+    expect(payload.policyUpgraded).toBe(false)
+    expect(payload.policyVersionFrom).toBe('paper-v2')
+    expect(payload.policyVersionTo).toBe('paper-v2')
+  })
+
+  it('只有显式勾选才升级到最新政策，并留下升级轨迹', async () => {
+    const activeId = await activeExperimentId()
+    expect((await repo.getPaperExperiment(activeId))!.policyVersion).toBe('paper-v2')
+    const resetAt = '2026-06-12T00:00:00.000Z'
+
+    const result = await lifecycle.resetPaperExperiment({
+      experimentId: activeId,
+      adoptLatestPolicy: true,
+      now: resetAt,
+    })
+    const next = result.created.experiment
+    expect(next.policyVersion).toBe(DEFAULT_PAPER_POLICY.version)
+    expect(result.created.policyHash).toBe(policyHash(DEFAULT_PAPER_POLICY))
+    const upgrade = { from: 'paper-v2', to: DEFAULT_PAPER_POLICY.version, at: resetAt }
+    expect(JSON.parse(next.protocolJson).policyUpgrade).toEqual(upgrade)
+    expect(JSON.parse(next.configJson).policyUpgrade).toEqual(upgrade)
+
+    // 旧实验仍锁定 paper-v2，历史账本不因升级重算。
+    expect((await repo.getPaperExperiment(activeId))!.policyVersion).toBe('paper-v2')
+
+    const audit = await db.execute({
+      sql: "SELECT payload_json FROM paper_audit_log WHERE action = 'experiment.reset' ORDER BY id DESC LIMIT 1",
+      args: [],
+    })
+    expect(JSON.parse(audit.rows[0].payload_json)).toMatchObject({
+      policyUpgraded: true,
+      policyVersionFrom: 'paper-v2',
+      policyVersionTo: DEFAULT_PAPER_POLICY.version,
+    })
   })
 })

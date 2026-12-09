@@ -321,19 +321,31 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
   )
 }
 
-function PositionsSection({ account, livePricing }: { account: PaperAccount; livePricing: boolean }) {
+function PositionsSection({
+  account,
+  sleeve,
+  livePricing,
+}: {
+  account: PaperAccount
+  sleeve: PaperSummary['sleeve']
+  livePricing: boolean
+}) {
   const positionValueCents = account.positions.reduce((sum, position) => sum + (position.marketValueCents ?? 0), 0)
   // 盘中快照下历史 nav 权益已过期，权重分母改用现金 + 冻结 + 实时市值
   const totalEquityCents = livePricing
     ? account.cashCents + account.frozenCashCents + positionValueCents
     : account.nav?.totalEquityCents ?? account.cashCents + positionValueCents
   const weightPct = totalEquityCents > 0 ? (positionValueCents / totalEquityCents) * 100 : null
+  const detail = sleeve
+    ? `卫星 ${(sleeve.satelliteUsedBp / 100).toFixed(1)}% / ${(sleeve.satelliteCapBp / 100).toFixed(0)}% · 核心现金 ${formatCny(sleeve.coreCashCents)} · 持仓市值 ${formatCny(positionValueCents)}`
+    : `现金 ${formatCny(account.cashCents)} · 持仓市值 ${formatCny(positionValueCents)} · 仓位 ${weightPct == null ? '—' : `${weightPct.toFixed(1)}%`}`
   return (
     <section className="ck-section" aria-labelledby="paper-positions-title">
       <SectionHeader
         id="paper-positions-title"
         title="当前持仓"
-        detail={`现金 ${formatCny(account.cashCents)} · 持仓市值 ${formatCny(positionValueCents)} · 仓位 ${weightPct == null ? '—' : `${weightPct.toFixed(1)}%`}`}
+        detail={detail}
+        action={sleeve && sleeve.overBp > 0 ? <Tag tone="warning">卫星超限</Tag> : undefined}
       />
       {account.positions.length === 0 ? (
         <EmptyState title="空仓">
@@ -415,6 +427,7 @@ function PositionsSection({ account, livePricing }: { account: PaperAccount; liv
             {livePricing
               ? '市值按最新价估值（盘中优先实时快照）；缺价持仓不计入市值与权重。'
               : '市值按最近收盘价估值；缺价持仓不计入市值与权重。'}
+            {sleeve && ` 核心-卫星口径：全部持股合计为卫星仓（上限 ${(sleeve.satelliteCapBp / 100).toFixed(0)}%），其余现金为核心仓；超限时只拒绝新买入，不强制卖出。`}
           </p>
         </div>
       )}
@@ -816,6 +829,8 @@ function ExperimentLedger({
                 experimentId={experiment.id}
                 status={experiment.status}
                 initialCashCents={experiment.initialCashCents}
+                policyVersion={experiment.policyVersion}
+                latestPolicyVersion={summary.latestPolicyVersion}
                 onChanged={onChanged}
               />
             </div>
@@ -869,6 +884,8 @@ export function PaperOverview({
             experimentId={experiment.id}
             status={experiment.status}
             initialCashCents={experiment.initialCashCents}
+            policyVersion={experiment.policyVersion}
+            latestPolicyVersion={summary.latestPolicyVersion}
             onChanged={onChanged}
           />
         </div>
@@ -882,7 +899,7 @@ export function PaperOverview({
 
       <Scorecard summary={summary} experiment={experiment} />
 
-      {user && <PositionsSection account={user} livePricing={livePricing} />}
+      {user && <PositionsSection account={user} sleeve={summary.sleeve} livePricing={livePricing} />}
 
       <section className="ck-section" aria-labelledby="paper-nav-title">
         <SectionHeader

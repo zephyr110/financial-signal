@@ -13,8 +13,10 @@ import {
 } from './gates'
 import { derivePositions } from './ledger'
 import { computePaperMetrics, type PaperMetricsReport } from './metrics'
+import { DEFAULT_PAPER_POLICY } from './policy'
 import {
   getCurrentPaperExperiment,
+  getPaperExperimentPolicy,
   getPaperRiskState,
   listPaperAccounts,
   loadLatestClosePrices,
@@ -22,6 +24,7 @@ import {
   loadPaperLedger,
   type PaperExperimentRow,
 } from './repo'
+import type { PaperPolicy } from './types'
 
 /**
  * 模拟盘总览：一屏回答「今天要不要动」。
@@ -117,6 +120,8 @@ export interface PaperSummaryAccount {
   initialCashCents: number
   cashCents: number
   frozenCashCents: number
+  /** 当前权益（现金 + 冻结 + 持仓市值）；盘中按实时快照，收盘按 nav。 */
+  equityCents: number
   /** 相对初始资金的累计回报（bp）；未成交且无净值时为 0。 */
   cumulativeReturnBp: number | null
   positions: PaperSummaryPosition[]
@@ -266,6 +271,20 @@ export interface PaperSummaryExperiment {
   createdAt: string
 }
 
+/** 核心-卫星分账读数：卫星 = 全部持股；核心 = 未投资的现金。 */
+export interface PaperSummarySleeve {
+  satelliteCapBp: number
+  /** 卫星内单票/单行业上限（已取政策与分账中更严的那个）。 */
+  singleStockCapBp: number
+  industryCapBp: number
+  satelliteUsedBp: number
+  satelliteCapCents: number
+  satelliteUsedCents: number
+  coreCashCents: number
+  /** 超出卫星上限的百分点（bp）；未超为 0。 */
+  overBp: number
+}
+
 export interface PaperSummary {
   setupRequired: boolean
   generatedAt: string
@@ -280,6 +299,10 @@ export interface PaperSummary {
   }
   experiment: PaperSummaryExperiment | null
   accounts: PaperSummaryAccount[]
+  /** 主账户核心-卫星分账；旧政策（paper-v2）为 null。 */
+  sleeve: PaperSummarySleeve | null
+  /** 代码内置的最新政策版本；重置面板据此提供显式升级。 */
+  latestPolicyVersion: string
   nav: {
     latest: PaperSummaryAccount['nav']
     series: Array<{
@@ -504,6 +527,7 @@ async function loadAccounts(experimentId: string, today: string, live: boolean):
       initialCashCents: account.initialCashCents,
       cashCents: account.cashCents,
       frozenCashCents: ledger.frozenCashCents,
+      equityCents,
       cumulativeReturnBp: account.initialCashCents > 0
         ? Math.round(((equityCents - account.initialCashCents) * 10_000) / account.initialCashCents)
         : null,
@@ -991,6 +1015,8 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
       },
       experiment: null,
       accounts: [],
+      sleeve: null,
+      latestPolicyVersion: DEFAULT_PAPER_POLICY.version,
       nav: { latest: null, series: [] },
       agent: { latestRun: null, decisions: [] },
       metrics: null,
@@ -1016,6 +1042,29 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
   }
 
   const { accounts, user } = await loadAccounts(experiment.id, today, input.live === true)
+  // 政策哈希异常不应让整页不可用：结算侧会拒绝篡改，这里只决定是否展示分账。
+  let policy: PaperPolicy | null = null
+  try {
+    policy = (await getPaperExperimentPolicy(experiment.id)).policy
+  } catch {
+    policy = null
+  }
+  let sleeve: PaperSummarySleeve | null = null
+  if (policy?.risk.sleeve && user) {
+    const spec = policy.risk.sleeve
+    const usedCents = user.positions.reduce((sum, position) => sum + (position.marketValueCents ?? 0), 0)
+    const usedBp = user.equityCents > 0 ? Math.round(usedCents * 10_000 / user.equityCents) : 0
+    sleeve = {
+      satelliteCapBp: spec.satelliteBp,
+      singleStockCapBp: Math.min(policy.risk.maxSingleStockBp, spec.singleStockBp),
+      industryCapBp: Math.min(policy.risk.maxIndustryBp, spec.industryBp),
+      satelliteUsedBp: usedBp,
+      satelliteCapCents: Math.floor(user.equityCents * spec.satelliteBp / 10_000),
+      satelliteUsedCents: usedCents,
+      coreCashCents: Math.max(0, user.equityCents - usedCents),
+      overBp: Math.max(0, usedBp - spec.satelliteBp),
+    }
+  }
   const [navSeries, agent, cards, orders, fills, reconciliation, reviews, history] = await Promise.all([
     user ? loadNavSeries(user.id) : Promise.resolve([]),
     loadAgent(experiment.id),
@@ -1065,6 +1114,8 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
     },
     experiment: mapExperiment(experiment),
     accounts,
+    sleeve,
+    latestPolicyVersion: DEFAULT_PAPER_POLICY.version,
     nav: { latest: user?.nav ?? null, series: navSeries },
     agent,
     metrics,

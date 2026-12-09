@@ -1232,6 +1232,8 @@ export interface PaperRiskSnapshot {
   dailyNewPositions: number
   dailyLossBp: number | null
   drawdownBp: number | null
+  /** 当日已确认但尚未结算的买单预估额；卫星总敞口要把它算进去。 */
+  pendingBuyCents: number
 }
 
 /** 确认前的风控快照：净值、持仓估值、当日委托计数与回撤；缺价不按 0 估值。 */
@@ -1308,12 +1310,22 @@ export async function loadPaperRiskSnapshot(input: {
     ? Math.max(0, Math.round((peakNav - latestNav) * 10_000 / peakNav))
     : null
 
-  const [ordersR, newPosR] = await Promise.all([
+  const [ordersR, newPosR, pendingBuyR] = await Promise.all([
     db.execute({
       sql: `SELECT COUNT(*) AS n FROM paper_orders
             WHERE account_id = ? AND target_trade_date = ?
               AND status IN ('confirmed','settlement_pending','filled')`,
       args: [input.accountId, input.tradeDate],
+    }),
+    db.execute({
+      sql: `SELECT o.qty, o.trigger_price_cents,
+              (SELECT b.close FROM market_bars b
+                 WHERE b.code = o.symbol_code AND b.trade_date <= ? AND b.adjust_type = 'raw'
+                 ORDER BY b.trade_date DESC LIMIT 1) AS last_close
+            FROM paper_orders o
+            WHERE o.account_id = ? AND o.target_trade_date = ? AND o.side = 'buy'
+              AND o.status IN ('confirmed','settlement_pending')`,
+      args: [input.tradeDate, input.accountId, input.tradeDate],
     }),
     db.execute({
       sql: `SELECT COUNT(DISTINCT o.symbol_code) AS n FROM paper_orders o
@@ -1328,6 +1340,13 @@ export async function loadPaperRiskSnapshot(input: {
     }),
   ])
 
+  const pendingBuyCents = pendingBuyR.rows.reduce((sum, row) => {
+    const price = row.trigger_price_cents != null
+      ? num(row.trigger_price_cents)
+      : (yuanToCents(row.last_close) ?? 0)
+    return sum + num(row.qty) * price
+  }, 0)
+
   // 首日或估值任务尚未跑过时没有 nav 行；用现金 + 持仓市值兜底，否则 08:30 无法确认任何买入。
   const navFallback = account.cashCents + ledger.frozenCashCents
     + positions.reduce((sum, p) => sum + p.marketValueCents, 0)
@@ -1340,5 +1359,6 @@ export async function loadPaperRiskSnapshot(input: {
     dailyNewPositions: num(newPosR.rows[0]?.n),
     dailyLossBp,
     drawdownBp,
+    pendingBuyCents,
   }
 }

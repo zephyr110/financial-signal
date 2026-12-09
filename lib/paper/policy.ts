@@ -6,7 +6,7 @@ import type { PaperPolicy } from './types'
  * 改任何数值都必须新建版本，历史成交不重算。
  */
 export const DEFAULT_PAPER_POLICY: PaperPolicy = {
-  version: 'paper-v2',
+  version: 'paper-v3',
   fees: {
     commissionPpm: 250,        // 0.025%，最低 ¥5
     minCommissionCents: 500,
@@ -34,6 +34,12 @@ export const DEFAULT_PAPER_POLICY: PaperPolicy = {
     maxPositionAdvBp: 500,
     minListedTradingDays: 60,
     minConfidenceForBuy: 50,
+    // 核心-卫星：卫星最多 30% 净值，其余留现金；卫星内单票 6%、单行业 12%。
+    sleeve: {
+      satelliteBp: 3_000,
+      singleStockBp: 600,
+      industryBp: 1_200,
+    },
   },
   cardRules: {
     confidenceWeights: {
@@ -105,6 +111,21 @@ export function validatePaperPolicy(policy: PaperPolicy): void {
   nonNegative(policy.risk.maxLossPerTradeBp, 'risk.maxLossPerTradeBp')
   nonNegative(policy.risk.maxDailyLossBp, 'risk.maxDailyLossBp')
   nonNegative(policy.risk.maxDrawdownBp, 'risk.maxDrawdownBp')
+  if (policy.risk.sleeve) {
+    const sleeve = policy.risk.sleeve
+    positive(sleeve.satelliteBp, 'risk.sleeve.satelliteBp')
+    positive(sleeve.singleStockBp, 'risk.sleeve.singleStockBp')
+    positive(sleeve.industryBp, 'risk.sleeve.industryBp')
+    if (sleeve.satelliteBp > 10_000) {
+      throw new Error(`政策 risk.sleeve.satelliteBp 不能超过 10000: ${sleeve.satelliteBp}`)
+    }
+    if (sleeve.singleStockBp > sleeve.satelliteBp) {
+      throw new Error('政策 risk.sleeve.singleStockBp 不能超过 satelliteBp')
+    }
+    if (sleeve.industryBp > sleeve.satelliteBp) {
+      throw new Error('政策 risk.sleeve.industryBp 不能超过 satelliteBp')
+    }
+  }
 
   if (!policy.cardRules) throw new Error('政策缺少 cardRules')
   const weights = policy.cardRules.confidenceWeights
