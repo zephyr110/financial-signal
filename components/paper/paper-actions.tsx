@@ -22,20 +22,26 @@ export function PaperActions({
   experimentId,
   status,
   initialCashCents,
+  policyVersion,
+  latestPolicyVersion,
   onChanged,
 }: {
   experimentId: string
   status: string
   initialCashCents: number
+  policyVersion: string
+  latestPolicyVersion: string
   onChanged: () => Promise<void> | void
 }) {
   const [mode, setMode] = useState<'idle' | 'pause' | 'reset'>('idle')
   const [reason, setReason] = useState('')
   const [resetCashInput, setResetCashInput] = useState('')
+  const [adoptLatest, setAdoptLatest] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const resetCash = yuanToCents(resetCashInput)
   const resetCashError = paperCashError(resetCash)
+  const canAdoptLatest = latestPolicyVersion !== policyVersion
 
   async function run(action: 'start' | 'pause' | 'reset') {
     setBusy(true)
@@ -45,10 +51,14 @@ export function PaperActions({
         action === 'pause'
           ? { reason: reason.trim() }
           : action === 'reset'
-            ? { initialCashCents: resetCash ?? initialCashCents }
+            ? {
+                initialCashCents: resetCash ?? initialCashCents,
+                ...(adoptLatest && canAdoptLatest ? { adoptLatestPolicy: true } : {}),
+              }
             : {})
       setMode('idle')
       setReason('')
+      setAdoptLatest(false)
       await onChanged()
     } catch (err) {
       setError(err instanceof Error ? err.message : '操作失败。')
@@ -112,8 +122,21 @@ export function PaperActions({
         <div className="w-full max-w-sm rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-left">
           <p className="text-[13px] font-semibold">重置会关闭当前实验</p>
           <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
-            旧账户与账本保留只读，新实验从今天重新计时；规则、费用与基准不变，初始资金可调整。仍有未结束委托时会被拒绝。
+            旧账户与账本保留只读，新实验从今天重新计时；费用、基准与风控政策沿用当前实验，初始资金可调整。仍有未结束委托时会被拒绝。
           </p>
+          {canAdoptLatest && (
+            <label className="mt-2 flex items-start gap-2 text-[12px] leading-5">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-3.5 flex-none accent-primary"
+                checked={adoptLatest}
+                onChange={(event) => setAdoptLatest(event.target.checked)}
+              />
+              <span>
+                采用最新核心-卫星策略（{latestPolicyVersion}）：新实验的卫星仓与单票上限更严，能放下的仓位更小；不勾选则沿用 {policyVersion}。
+              </span>
+            </label>
+          )}
           <div className="mt-2">
             <label className="ck-label" htmlFor="paper-reset-cash">新的初始资金（元）</label>
             <Input

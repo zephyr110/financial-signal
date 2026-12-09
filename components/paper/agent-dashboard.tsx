@@ -13,7 +13,7 @@ import type {
   AgentRunDetail,
 } from '@/lib/paper/agent-stats'
 import { cn } from '@/lib/utils'
-import { AGENT_RUN_STATUS, ORDER_STATUS, agentDecisionStatusLabel, positiveTone } from './labels'
+import { AGENT_RUN_STATUS, ORDER_STATUS, agentDecisionStatusLabel, positiveTone, reasonLabel } from './labels'
 import { Tag, runStatusTone } from './ui'
 
 type Horizon = 1 | 5 | 20
@@ -193,7 +193,7 @@ function DecisionRow({ decision, horizon }: { decision: AgentDecisionView; horiz
             <span className="text-[11px] text-muted-foreground">· {formatShortDate(decision.decidedForDate)}</span>
             <span className="text-[11px] text-chart-5">
               {agentDecisionStatusLabel(decision.status, decision.orderStatus === 'filled')}
-              {decision.statusReason ? `（${decision.statusReason}）` : ''}
+              {decision.statusReason ? `（${reasonLabel(decision.statusReason)}）` : ''}
             </span>
           </div>
           <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{decision.thesis}</p>

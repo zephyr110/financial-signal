@@ -114,6 +114,7 @@ export function reasonLabel(reason: string): string {
     off_plan: '计划外操作',
     risk_blocked: '风控拦截',
     data_blocked: '数据不足',
+    SLEEVE_FULL: '卫星仓额度不足',
   }[reason] ?? reason
 }
 

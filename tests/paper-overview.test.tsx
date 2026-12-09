@@ -36,6 +36,7 @@ function account(overrides: Partial<PaperSummaryAccount> = {}): PaperSummaryAcco
     initialCashCents: 50_000_000,
     cashCents: 41_010_663,
     frozenCashCents: 0,
+    equityCents: 50_052_663,
     cumulativeReturnBp: 11,
     positions: [
       {
@@ -211,6 +212,8 @@ function summary(): PaperSummary {
       targets: { maxDrawdownBp: 1_000, minSharpe: 0.5 },
       createdAt: '2026-11-23T00:00:00.000Z',
     },
+    sleeve: null,
+    latestPolicyVersion: 'paper-v3',
     accounts: [
       user,
       account({
@@ -218,6 +221,7 @@ function summary(): PaperSummary {
         kind: 'shadow',
         name: '影子账户',
         cashCents: 50_000_000,
+        equityCents: 50_000_000,
         cumulativeReturnBp: 0,
         positions: [],
         nav: {
@@ -352,6 +356,43 @@ describe('PaperOverview', () => {
     expect(screen.getByText('¥528.00')).toBeInTheDocument()
     expect(screen.getByText('18.1%')).toBeInTheDocument()
     expect(screen.getByText(/市值按最近收盘价估值/)).toBeInTheDocument()
+  })
+
+  it('核心-卫星：展示卫星仓位、上限与核心现金', () => {
+    const data = summary()
+    data.sleeve = {
+      satelliteCapBp: 3_000,
+      singleStockCapBp: 600,
+      industryCapBp: 1_200,
+      satelliteUsedBp: 1_806,
+      satelliteCapCents: 15_015_799,
+      satelliteUsedCents: 9_042_000,
+      coreCashCents: 41_010_663,
+      overBp: 0,
+    }
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText(/卫星 18\.1% \/ 30% · 核心现金 ¥410,106\.63/)).toBeInTheDocument()
+    expect(screen.getByText(/全部持股合计为卫星仓（上限 30%）/)).toBeInTheDocument()
+    expect(screen.queryByText('卫星超限')).not.toBeInTheDocument()
+  })
+
+  it('卫星超限时标注，但持仓与净值照常展示', () => {
+    const data = summary()
+    data.sleeve = {
+      satelliteCapBp: 3_000,
+      singleStockCapBp: 600,
+      industryCapBp: 1_200,
+      satelliteUsedBp: 3_240,
+      satelliteCapCents: 15_015_799,
+      satelliteUsedCents: 16_217_000,
+      coreCashCents: 33_835_663,
+      overBp: 240,
+    }
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText('卫星超限')).toBeInTheDocument()
+    expect(screen.getByText(/卫星 32\.4% \/ 30%/)).toBeInTheDocument()
   })
 
   it('盘中口径：仓位分母改用现金加实时市值，并说明估值来源', () => {

@@ -32,6 +32,7 @@ export type RiskRule =
   | 'orders_per_day'
   | 'single_stock_cap'
   | 'industry_cap'
+  | 'sleeve_total'
   | 'position_adv'
   | 'cash_buffer'
   | 'max_loss_per_trade'
@@ -66,6 +67,8 @@ export interface RiskLedgerInput {
   drawdownBp: number | null
   /** 持仓中无法估值的标的；有值时禁止买入。 */
   missingPriceSymbols?: string[]
+  /** 当日已确认但未结算的买单预估额；卫星总敞口必须把它算进去。 */
+  pendingBuyCents?: number
 }
 
 export interface RiskProposal {
@@ -121,6 +124,8 @@ export interface EvaluateRiskInput {
   ledger: RiskLedgerInput
   proposal: RiskProposal
   market: RiskMarketInput
+  /** 核心-卫星分账只对主账户开启；卡生成、影子账户与旧政策不传。 */
+  applySleeve?: boolean
 }
 
 function bpOf(amountCents: number, bp: number): number {
@@ -163,10 +168,14 @@ function exclusionViolation(reason: ReturnType<typeof buyExclusionReason>): Risk
 export function evaluateRisk(input: EvaluateRiskInput): RiskEvaluation {
   const { checkpoint, policy, gate, ledger, proposal, market } = input
   const risk = policy.risk
+  const sleeve = input.applySleeve === true ? risk.sleeve : undefined
+  const singleStockBp = sleeve ? Math.min(risk.maxSingleStockBp, sleeve.singleStockBp) : risk.maxSingleStockBp
+  const industryBp = sleeve ? Math.min(risk.maxIndustryBp, sleeve.industryBp) : risk.maxIndustryBp
   const violations: RiskViolation[] = []
   const nav = ledger.navCents && ledger.navCents > 0 ? ledger.navCents : null
-  const singleStockCap = nav ? bpOf(nav, risk.maxSingleStockBp) : null
-  const industryCap = nav ? bpOf(nav, risk.maxIndustryBp) : null
+  const singleStockCap = nav ? bpOf(nav, singleStockBp) : null
+  const industryCap = nav ? bpOf(nav, industryBp) : null
+  const sleeveCap = nav && sleeve ? bpOf(nav, sleeve.satelliteBp) : null
   const maxLossCap = nav ? bpOf(nav, risk.maxLossPerTradeBp) : null
   const cashBuffer = nav ? bpOf(nav, risk.minCashBufferBp) : null
   const remainingCash = ledger.cashCents - proposal.grossCents - proposal.feesCents
@@ -270,7 +279,7 @@ export function evaluateRisk(input: EvaluateRiskInput): RiskEvaluation {
   const nextValue = currentValue + proposal.grossCents
   if (nextValue > singleStockCap) {
     violations.push(violation('single_stock_cap', 'RISK_POSITION_CAP',
-      `买入后该股约占净值 ${(nextValue / nav * 100).toFixed(1)}%，超过 ${(risk.maxSingleStockBp / 100).toFixed(0)}% 上限`,
+      `买入后该股约占净值 ${(nextValue / nav * 100).toFixed(1)}%，超过 ${(singleStockBp / 100).toFixed(0)}% 上限`,
       singleStockCap, nextValue))
   }
 
@@ -280,8 +289,20 @@ export function evaluateRisk(input: EvaluateRiskInput): RiskEvaluation {
     .reduce((sum, p) => sum + p.marketValueCents, 0)
   if (industryValue + proposal.grossCents > industryCap) {
     violations.push(violation('industry_cap', 'RISK_INDUSTRY_CAP',
-      `买入后该行业约占净值 ${((industryValue + proposal.grossCents) / nav * 100).toFixed(1)}%，超过 ${(risk.maxIndustryBp / 100).toFixed(0)}% 上限`,
+      `买入后该行业约占净值 ${((industryValue + proposal.grossCents) / nav * 100).toFixed(1)}%，超过 ${(industryBp / 100).toFixed(0)}% 上限`,
       industryCap, industryValue + proposal.grossCents))
+  }
+
+  // 卫星总敞口：全部持仓市值 + 当日未结算买单 + 本笔买入；超限只拒绝新买入，不强制卖出。
+  if (sleeve && sleeveCap != null) {
+    const satelliteBefore = ledger.positions.reduce((sum, p) => sum + p.marketValueCents, 0)
+      + (ledger.pendingBuyCents ?? 0)
+    const satelliteAfter = satelliteBefore + proposal.grossCents
+    if (satelliteAfter > sleeveCap) {
+      violations.push(violation('sleeve_total', 'RISK_POSITION_CAP',
+        `买入后卫星仓约占净值 ${(satelliteAfter / nav * 100).toFixed(1)}%，超过 ${(sleeve.satelliteBp / 100).toFixed(0)}% 上限（买入后其余保持现金）`,
+        sleeveCap, satelliteAfter))
+    }
   }
 
   if (proposal.isNewPosition && ledger.positions.filter((p) => p.totalQty > 0).length >= risk.maxPositions) {

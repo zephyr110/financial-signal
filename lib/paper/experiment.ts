@@ -312,6 +312,8 @@ export async function resetPaperExperiment(input: {
   now?: string
   name?: string
   initialCashCents?: number
+  /** 显式升级：默认原样复制旧政策，只有用户勾选才采用代码内置的最新政策。 */
+  adoptLatestPolicy?: boolean
 }): Promise<ResetPaperExperimentResult> {
   const old = await getPaperExperiment(input.experimentId)
   if (!old) throw new PaperRepoError('NOT_FOUND', '实验不存在')
@@ -350,7 +352,14 @@ export async function resetPaperExperiment(input: {
     baseline.cashCents = nextCash
     baseline.capturedAt = now
   }
-  const { policy } = await getPaperExperimentPolicy(old.id)
+  const { policy: oldPolicy } = await getPaperExperimentPolicy(old.id)
+  const policyUpgraded = input.adoptLatestPolicy === true
+    && DEFAULT_PAPER_POLICY.version !== oldPolicy.version
+  const policy = policyUpgraded ? DEFAULT_PAPER_POLICY : oldPolicy
+  if (policyUpgraded) {
+    protocol.policyUpgrade = { from: oldPolicy.version, to: policy.version, at: now }
+    config.policyUpgrade = { from: oldPolicy.version, to: policy.version, at: now }
+  }
 
   let openCardsExpired = 0
   let newExperimentId = ''
@@ -402,6 +411,9 @@ export async function resetPaperExperiment(input: {
       protocolHash: paperProtocolHash(old.protocolJson),
       initialCashCentsFrom: old.initialCashCents,
       initialCashCentsTo: nextCash,
+      policyVersionFrom: oldPolicy.version,
+      policyVersionTo: policy.version,
+      policyUpgraded,
     }, now)
     await audit(tx, 'experiment.reset.created', old.id, {
       newExperimentId,

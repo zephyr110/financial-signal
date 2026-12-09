@@ -50,10 +50,12 @@ function build(overrides: {
   ledger?: Partial<EvaluateRiskInput['ledger']>
   proposal?: Partial<EvaluateRiskInput['proposal']>
   market?: Partial<EvaluateRiskInput['market']>
+  applySleeve?: boolean
 } = {}): EvaluateRiskInput {
   return {
     checkpoint: overrides.checkpoint ?? 'confirm',
     policy: DEFAULT_PAPER_POLICY,
+    applySleeve: overrides.applySleeve,
     gate: {
       killSwitch: false,
       killReason: null,
@@ -209,6 +211,56 @@ describe('买入风控', () => {
 
   it('数据质量 fail 时全面暂停', () => {
     expect(rules(evaluateRisk(build({ gate: { dataQuality: 'fail' } })))).toContain('data_quality')
+  })
+})
+
+describe('核心-卫星分账', () => {
+  it('开启分账后单票上限收紧到 6%，预算同步变化', () => {
+    const result = evaluateRisk(build({ applySleeve: true }))
+    expect(result.ok).toBe(true)
+    expect(result.budget.singleStockCents).toBe(3_000_000)
+    expect(result.budget.industryCents).toBe(6_000_000)
+  })
+
+  it('持仓加上本笔买入超过 6% 单票上限时拒绝', () => {
+    const result = evaluateRisk(build({
+      applySleeve: true,
+      ledger: {
+        positions: [{ symbolCode: SYMBOL, industryCode: '801780', marketValueCents: 2_500_000, totalQty: 250, availableQty: 250 }],
+      },
+      proposal: { isNewPosition: false },
+    }))
+    expect(result.ok).toBe(false)
+    expect(rules(result)).toContain('single_stock_cap')
+    expect(result.violations.find((v) => v.rule === 'single_stock_cap')?.message).toContain('6%')
+  })
+
+  it('卫星总敞口把持仓、当日未结算买单与本笔一起计算', () => {
+    const ledger = {
+      pendingBuyCents: 500_000,
+      positions: [{
+        symbolCode: '000001.SZ',
+        industryCode: '801180',
+        marketValueCents: 14_500_000,
+        totalQty: 1000,
+        availableQty: 1000,
+      }],
+    }
+    // 14.5M + 0.5M + 1M = 16M > 15M（30% × 50M）
+    const limited = evaluateRisk(build({ applySleeve: true, ledger }))
+    expect(limited.ok).toBe(false)
+    expect(rules(limited)).toContain('sleeve_total')
+    expect(limited.violations.find((v) => v.rule === 'sleeve_total')?.message).toContain('30%')
+
+    // 同一输入不开分账仍按旧口径通过
+    expect(evaluateRisk(build({ ledger })).ok).toBe(true)
+  })
+
+  it('旧政策没有 sleeve 时开启分账也不改变上限', () => {
+    const legacy = { ...DEFAULT_PAPER_POLICY, risk: { ...DEFAULT_PAPER_POLICY.risk, sleeve: undefined } }
+    const result = evaluateRisk({ ...build({ applySleeve: true }), policy: legacy })
+    expect(result.ok).toBe(true)
+    expect(result.budget.singleStockCents).toBe(10_000_000)
   })
 })
 

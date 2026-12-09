@@ -81,6 +81,19 @@ export interface DividendTaxPolicy {
   unknownBp: number
 }
 
+/**
+ * 核心-卫星分账：卫星仓是允许持股的部分，其余资金保持现金作为核心仓。
+ * 只在主账户（agent 决策）执行；影子账户与规则卡维持原口径。
+ */
+export interface SleevePolicy {
+  /** 卫星仓占总权益上限（bp）。 */
+  satelliteBp: number
+  /** 卫星内单票占净值上限（bp）。 */
+  singleStockBp: number
+  /** 卫星内单一行业占净值上限（bp）。 */
+  industryBp: number
+}
+
 export interface RiskPolicy {
   maxSingleStockBp: number
   maxIndustryBp: number
@@ -95,6 +108,8 @@ export interface RiskPolicy {
   maxPositionAdvBp: number
   minListedTradingDays: number
   minConfidenceForBuy: number
+  /** 可选：旧政策（paper-v2）没有分账，读库校验必须保持兼容。 */
+  sleeve?: SleevePolicy
 }
 
 export interface CardRulesPolicy {
