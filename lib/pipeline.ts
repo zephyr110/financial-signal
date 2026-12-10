@@ -29,7 +29,48 @@ export function defaultBatchId(now = new Date()): string {
   return now.toISOString().slice(0, 13);
 }
 
+/** SQLite 的 datetime('now') 与 JS ISO 串并存；统一按 UTC 解析。 */
+function parseDbTime(value: unknown): number | null {
+  if (value == null) return null;
+  const text = String(value);
+  const t = new Date(text.includes('T') ? text : `${text.replace(' ', 'T')}Z`).getTime();
+  return Number.isNaN(t) ? null : t;
+}
+
+/** 进程崩溃会留下 running 行；超过 6h 仍未收尾的一律视为失败。 */
+export const STALE_PIPELINE_RUN_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * 把陈旧的 running 行收尾为 failed，健康统计才不会把它们算成永远在跑。
+ * 逐行按 UTC 解析而不是 SQL 字符串比较：两种时间格式混存时字典序不可靠。
+ */
+export async function reapStalePipelineRuns(
+  maxAgeMs = STALE_PIPELINE_RUN_MS,
+  now = new Date()
+): Promise<number> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT id, started_at FROM pipeline_run WHERE status = 'running'`,
+  });
+  const cutoff = now.getTime() - maxAgeMs;
+  let reaped = 0;
+  for (const row of result.rows) {
+    const startedAt = parseDbTime(row.started_at);
+    if (startedAt == null || startedAt >= cutoff) continue;
+    const update = await db.execute({
+      sql: `UPDATE pipeline_run SET status = 'failed', finished_at = ?, error = ?
+            WHERE id = ? AND status = 'running'`,
+      args: [now.toISOString(), 'stale: run never completed', row.id],
+    });
+    reaped += Number(update.rowsAffected || 0);
+  }
+  return reaped;
+}
+
 export async function startPipelineRun(jobName: PipelineJob, batchId: string): Promise<number> {
+  // 同一个 job 再次启动时顺手清理崩溃遗留的 running 行；这里已在用 DB，
+  // 不放进 instrumentation 启动期，避免抢先建库破坏桌面欢迎页的门控。
+  await reapStalePipelineRuns();
   const db = await getDb();
   const prior = await db.execute({
     sql: 'SELECT COUNT(*) as n FROM pipeline_run WHERE job_name = ? AND batch_id = ?',
@@ -70,11 +111,43 @@ export async function isJobFresh(jobName: PipelineJob, minIntervalMs: number): P
           ORDER BY finished_at DESC LIMIT 1`,
     args: [jobName],
   });
-  const finishedAt = result.rows[0]?.finished_at;
-  if (!finishedAt) return false;
-  const t = new Date(String(finishedAt).includes('T') ? String(finishedAt) : String(finishedAt).replace(' ', 'T') + 'Z').getTime();
-  if (Number.isNaN(t)) return false;
-  return Date.now() - t < minIntervalMs;
+  const finishedAt = parseDbTime(result.rows[0]?.finished_at);
+  return finishedAt != null && Date.now() - finishedAt < minIntervalMs;
+}
+
+/** 最近一次成功是否发生在 sinceMs 之后；用于“当日收盘后已抓过”这类日历语义。 */
+export async function isJobFreshSince(jobName: PipelineJob, sinceMs: number): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT finished_at FROM pipeline_run
+          WHERE job_name = ? AND status = 'success'
+          ORDER BY finished_at DESC LIMIT 1`,
+    args: [jobName],
+  });
+  const finishedAt = parseDbTime(result.rows[0]?.finished_at);
+  return finishedAt != null && finishedAt >= sinceMs;
+}
+
+/**
+ * 最近一次运行不是成功且仍在退避窗口内。
+ * 上游持续故障时，调度器每个 tick 都会来问一次；实测东财 push2 不可达时
+ * 每 15 分钟重试只会堆失败记录，退避让重试降到 30 分钟一次。
+ * running 也算：避免同一 job 并发重复抓取。
+ */
+export async function isJobBackingOff(
+  jobName: PipelineJob,
+  minIntervalMs: number
+): Promise<boolean> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT status, started_at FROM pipeline_run
+          WHERE job_name = ? ORDER BY started_at DESC LIMIT 1`,
+    args: [jobName],
+  });
+  const row = result.rows[0];
+  if (!row || row.status === 'success') return false;
+  const startedAt = parseDbTime(row.started_at);
+  return startedAt != null && Date.now() - startedAt < minIntervalMs;
 }
 
 /**

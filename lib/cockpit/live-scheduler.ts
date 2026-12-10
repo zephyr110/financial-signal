@@ -24,7 +24,9 @@ import { enqueueNewsPipeline } from './news-pipeline'
 
 const TICK_MS = 30_000
 const START_DELAY_MS = 5_000
-const DAILY_RETRY_MS = 5 * 60_000
+/** 收盘链路失败重试：首次 5 分钟，之后逐次翻倍，封顶 1 小时。 */
+const DAILY_RETRY_BASE_MS = 5 * 60_000
+const DAILY_RETRY_MAX_MS = 60 * 60_000
 /** 交易所 T-1 两融在下一交易日开市前公布；08:40 起试抓，未更新每 5 分钟重试到 09:30。 */
 const MARGIN_START_MINUTES = 8 * 60 + 40
 const MARGIN_END_MINUTES = 9 * 60 + 30
@@ -163,6 +165,7 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
   let marginDoneDate = ''
   let dailyDoneDate = ''
   let dailyAttemptAt = 0
+  let dailyRetryMs = DAILY_RETRY_BASE_MS
   let calendarDate = ''
   let calendarOpen = true
   let ticking = false
@@ -273,8 +276,12 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
 
       if (tradingDay && shouldQueueDailyClose(at)) {
         const tradeDate = shanghaiClock(at).date
+        const firstOfDay = dailyDoneDate !== tradeDate
+        if (firstOfDay) dailyRetryMs = DAILY_RETRY_BASE_MS
         let retryAfterFailure = false
-        if (dailyDoneDate === tradeDate && stamp - dailyAttemptAt >= DAILY_RETRY_MS) {
+        let checked = false
+        if (!firstOfDay && stamp - dailyAttemptAt >= dailyRetryMs) {
+          checked = true
           // 查询失败不能中断本轮 tick（否则后面的模拟盘步骤也被跳过），下一轮再看。
           try {
             retryAfterFailure = await closeFailed(tradeDate)
@@ -282,11 +289,17 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
             report('daily', err)
           }
         }
-        const due = dailyDoneDate !== tradeDate
-          ? stamp - dailyAttemptAt >= DAILY_RETRY_MS
+        // 上游（东财）整段不可用时，任务会连续失败；逐次翻倍退避，
+        // 避免每 5 分钟把同一轮失败写进任务中心。
+        if (checked && !retryAfterFailure) dailyRetryMs = DAILY_RETRY_BASE_MS
+        const due = firstOfDay
+          ? stamp - dailyAttemptAt >= dailyRetryMs
           : retryAfterFailure
         if (due) {
           dailyAttemptAt = stamp
+          if (retryAfterFailure) {
+            dailyRetryMs = Math.min(dailyRetryMs * 2, DAILY_RETRY_MAX_MS)
+          }
           try {
             await queueClose(tradeDate)
             delete lastErrors.daily

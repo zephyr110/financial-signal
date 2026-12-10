@@ -44,9 +44,10 @@ export default async function handler(req, res) {
       );
     });
 
+    // 详情页挂载后会 no-store 补拉；CDN 缓存再留一小时只会让兜底也读到旧值。
     res.setHeader(
       'Cache-Control',
-      's-maxage=3600, stale-while-revalidate=600',
+      's-maxage=60, stale-while-revalidate=300',
     );
     res.status(200).json({
       signal,

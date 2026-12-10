@@ -39,18 +39,18 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
   const [data, setData] = useState(ssgData || null);
   const [error, setError] = useState(ssgError ?? null);
   const [loading, setLoading] = useState(false);
+  // SSG 快照最多可能是一小时前的；有数据时也补拉一次，但不闪整页 loading。
+  const hasInitialData = Boolean(ssgData);
 
-  // Fallback: fetch client-side if not pre-rendered
   const rawId = router.query.id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
 
   useEffect(() => {
-    if (ssgData) return;
     if (!id || !router.isReady) return;
 
     let cancelled = false;
-    setLoading(true);
-    http.get(`/api/thread/${id}`)
+    if (!hasInitialData) setLoading(true);
+    http.get(`/api/thread/${id}`, { cache: "no-store" })
       .then((d) => {
         if (!cancelled) {
           setData(d);
@@ -67,7 +67,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       });
 
     return () => { cancelled = true; };
-  }, [id, router.isReady, ssgData]);
+  }, [id, router.isReady, hasInitialData]);
 
   // P2.1 埋点：进入线索详情即记 thread_expand（SSG 首屏与客户端兜底都覆盖）
   useEffect(() => {
