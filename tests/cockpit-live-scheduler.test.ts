@@ -354,6 +354,48 @@ describe('交易时段调度器', () => {
     expect(queueClose).toHaveBeenCalledTimes(2)
   })
 
+  it('收盘任务连续失败时逐次翻倍退避，避免每 5 分钟重试', async () => {
+    const clock = { now: new Date('2026-11-16T07:35:00Z') }
+    const queueClose = vi.fn(async () => undefined)
+    const scheduler = createLiveScheduler({
+      now: () => clock.now,
+      dbReady: () => true,
+      isTradingDay: async () => true,
+      refreshQuotes: async () => undefined,
+      refreshOverseas: async () => undefined,
+      queueClose,
+      closeTasksFailed: async () => true,
+      queuePaper: async () => undefined,
+      queueNews: async () => undefined,
+      log: () => {},
+    })
+
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(1)
+
+    // 首次失败后仍按 5 分钟重试，之后窗口翻到 10 分钟
+    clock.now = new Date('2026-11-16T07:40:00Z')
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(2)
+
+    clock.now = new Date('2026-11-16T07:45:00Z')
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(2)
+
+    clock.now = new Date('2026-11-16T07:50:00Z')
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(3)
+
+    // 第二次失败后窗口是 20 分钟
+    clock.now = new Date('2026-11-16T08:05:00Z')
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(3)
+
+    clock.now = new Date('2026-11-16T08:10:00Z')
+    await scheduler.tick()
+    expect(queueClose).toHaveBeenCalledTimes(4)
+  })
+
   it('数据库不可用时整轮跳过', async () => {
     const refreshQuotes = vi.fn(async () => undefined)
     const queueClose = vi.fn(async () => undefined)

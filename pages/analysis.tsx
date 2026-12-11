@@ -164,6 +164,9 @@ export default function Analysis({
   const { watched, toggle: toggleIndustry, clearAll: clearIndustries, filterByWatched } = useWatchedIndustries();
   // 归一化后的关注行业(兼容 localStorage 遗留的原始 LLM 名):全页过滤/匹配统一用它
   const watchedEff = useMemo(() => watched.map(industryDisplayName), [watched]);
+  // 关注列表加载时 state 会换成内容相同的新数组；用内容键做请求依赖，
+  // 避免挂载必拉的初次请求再被无意义地重发一次。
+  const watchedKey = useMemo(() => watchedEff.join(","), [watchedEff]);
   // 从线索/信号详情返回时的定位目标；router.query 在 hydration 后才就绪
   const focusThreadRaw = router.query.thread;
   const focusThreadId = Array.isArray(focusThreadRaw) ? focusThreadRaw[0] : focusThreadRaw;
@@ -201,12 +204,11 @@ export default function Analysis({
     setFetching(true);
     setError(null);
     const gen = ++listGenRef.current;
-    const watchQuery =
-      watchedEff.length > 0 ? `&watched=${watchedEff.join(",")}` : "";
+    const watchQuery = watchedKey ? `&watched=${watchedKey}` : "";
     try {
       const data = await http.get<any>(
         `/api/analysis?hoursBack=24&trendHours=${trendHours}${watchQuery}${focusQuery}`,
-        signal ? { signal } : {}
+        { cache: "no-store", ...(signal ? { signal } : {}) }
       );
       if (gen !== listGenRef.current) return; // 已被更新的刷新/加载取代
       setItems(parseAnalysisItems(data.items));
@@ -231,7 +233,7 @@ export default function Analysis({
         setFetching(false);
       }
     }
-  }, [trendHours, watchedEff, focusQuery]);
+  }, [trendHours, watchedKey, focusQuery]);
 
   // 空面板时由用户显式补数据：fetch 只归档，analyze 才调用 LLM，单次最多 10 条。
   const handleIngest = useCallback(async () => {
@@ -258,25 +260,20 @@ export default function Analysis({
     }
   }, [doRefresh, ingesting]);
 
-  // SSG 已提供默认视图数据时跳过 mount 双读（无关注行业、trend=168h、无 SSG 错误）；
-  // 带定位目标时仍需拉一次，目标可能较旧或不满足当前筛选条件。
-  const skipInitialFetch =
-    !ssgError && watchedEff.length === 0 && trendHours === 168 && !focusThreadId && !focusSignalId;
-
+  // SSG 快照可能已经落后（生产 ISR 最长 10 分钟）；有数据也要先对齐一次，
+  // 页面不会因此闪空白（fetching 只在 items 为空时才当加载态）。
   useEffect(() => {
-    if (skipInitialFetch) return;
     const controller = new AbortController();
     doRefresh(controller.signal);
     return () => controller.abort();
-  }, [doRefresh, skipInitialFetch]);
+  }, [doRefresh]);
 
   // 静默对齐：只读 /api/analysis，不触发 LLM；新信号合并到列表头部，已加载分页不截断
   const doAutoRefresh = useCallback(async () => {
     if (autoRefreshingRef.current || fetchingRef.current) return;
     autoRefreshingRef.current = true;
     const gen = listGenRef.current;
-    const watchQuery =
-      watchedEff.length > 0 ? `&watched=${watchedEff.join(",")}` : "";
+    const watchQuery = watchedKey ? `&watched=${watchedKey}` : "";
     try {
       const data = await http.get<any>(
         `/api/analysis?hoursBack=24&trendHours=${trendHours}${watchQuery}${focusQuery}`,
@@ -313,7 +310,7 @@ export default function Analysis({
     } finally {
       autoRefreshingRef.current = false;
     }
-  }, [trendHours, watchedEff, focusQuery]);
+  }, [trendHours, watchedKey, focusQuery]);
 
   useEffect(() => {
     const refreshIfIdle = () => {

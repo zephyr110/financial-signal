@@ -10,8 +10,8 @@ import { createNotification } from './notifications'
 import { answerBriefQuestion, llmConfigured } from './narrative'
 import { archiveNews } from '../archive'
 import { analyzeUnanalyzedNews, deepAnalyzeSignals, detectEventThreads } from '../analyze'
-import { defaultBatchId, isJobFresh, withPipelineRun } from '../pipeline'
-import { fetchMarketData, runBacktest, saveMarketData } from '../market'
+import { defaultBatchId, isJobFresh, isJobFreshSince, withPipelineRun } from '../pipeline'
+import { fetchMarketData, marketCloseAt, runBacktest, saveMarketData } from '../market'
 import { ingestMarket } from './sources/market'
 import { ingestMargin } from './sources/margin'
 import { ingestFreeSymbol } from './sources/free'
@@ -574,7 +574,9 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
       if (shanghaiClock().minutes < 15 * 60 + 5) {
         return { tradeDate, skipped: 'before_close' }
       }
-      if (await isJobFresh('fetch-market', 6 * 3600 * 1000)) {
+      // 只认收盘后的成功：盘中手动/历史抓取不能算作今天的收盘快照，
+      // 否则 15:35 之后会被 6h 窗口挡住，盘中价就被当成收盘价留下来了。
+      if (await isJobFreshSince('fetch-market', marketCloseAt(tradeDate))) {
         return { tradeDate, skipped: 'fresh' }
       }
       await setProgress(task.id, 20, '抓取行业板块日行情')

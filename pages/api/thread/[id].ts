@@ -22,7 +22,8 @@ export default async function handler(req: any, res: any) {
 
     const context = await getThreadMarketContext(thread.industries);
 
-    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=600');
+    // 详情页挂载后会 no-store 补拉；CDN 缓存再留一小时只会让兜底也读到旧值。
+    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
     res.status(200).json({ ...thread, market: context.market, backtest: context.backtest });
   } catch (error) {
     console.error(`[api/thread/${id}] Error:`, error);

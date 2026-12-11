@@ -30,6 +30,15 @@ export function polarizeEvent(sentiments: string[]): EventDirection {
 
 const EM_QUOTE_URL = 'https://push2.eastmoney.com/api/qt/stock/get';
 
+/**
+ * 当日收盘快照的最早可信时刻：15:05（上海）。
+ * saveMarketData 把抓到的价格写成当天的日线；15:05 前抓到的是盘中价，
+ * 写进去会污染回测，所以调用方必须先过这个门槛。
+ */
+export function marketCloseAt(tradeDate: string): number {
+  return new Date(`${tradeDate}T15:05:00+08:00`).getTime();
+}
+
 // Major 申万行业 + 热门概念 sector codes (secid format: 90.BKxxxx)
 // Verified against Eastmoney push2 API on 2026-07-29
 const SECTOR_CODES = [
