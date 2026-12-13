@@ -26,6 +26,8 @@ const ACTION_LABEL: Record<AgentActionView['type'], string> = {
   watchlist_note: '修改自选备注',
   thesis_update: '更新研究论点',
   journal_update: '更新研究日志',
+  research_watch_add: '添加研究值守',
+  research_watch_remove: '删除研究值守',
 }
 
 const SCOPE_LABEL: Record<MemoryScope, string> = {
@@ -80,6 +82,10 @@ function actionSummary(action: AgentActionView): string {
       const target = payload.label ? `（${String(payload.label)}）` : ''
       return `更新日志${target}：${payload.outcomeNote ? String(payload.outcomeNote).slice(0, 60) : '清除复盘备注'}`
     }
+    case 'research_watch_add':
+      return `创建研究值守：${String(payload.name || '未命名')} · ${String(payload.triggerType || '')}`
+    case 'research_watch_remove':
+      return `删除研究值守：${String(payload.name || payload.watchId || '未命名')}`
     default:
       return '待确认动作'
   }

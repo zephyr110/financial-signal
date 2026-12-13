@@ -96,14 +96,14 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(24)
+    expect(Number(r.rows[0].v)).toBe(25)
 
     const tables = await db.execute({
       sql: "SELECT name FROM sqlite_master WHERE type='table'",
       args: [],
     })
     const names = tables.rows.map((t) => t.name)
-    for (const t of ['news_archive', 'analysis_result', 'event_threads', 'event_thread_signal', 'market_data', 'backtest_result', 'event_log', 'pipeline_run', 'pipeline_cursor', 'agent_session', 'agent_message', 'agent_share', 'app_account', 'app_session', 'app_settings', 'source_registry', 'source_documents', 'market_bars', 'market_overview', 'limit_pool', 'reports', 'theses', 'positions', 'tasks', 'task_events', 'industry_daily', 'industry_events', 'judgments', 'judgment_evidence', 'alerts', 'overseas_quotes', 'judgment_evaluations', 'agent_turn', 'desk_investigations', 'desk_investigation_steps', 'agent_memory', 'agent_project', 'agent_project_item', 'agent_action', 'margin_overview']) {
+    for (const t of ['news_archive', 'analysis_result', 'event_threads', 'event_thread_signal', 'market_data', 'backtest_result', 'event_log', 'pipeline_run', 'pipeline_cursor', 'agent_session', 'agent_message', 'agent_share', 'app_account', 'app_session', 'app_settings', 'source_registry', 'source_documents', 'market_bars', 'market_overview', 'limit_pool', 'reports', 'theses', 'positions', 'tasks', 'task_events', 'industry_daily', 'industry_events', 'judgments', 'judgment_evidence', 'alerts', 'overseas_quotes', 'judgment_evaluations', 'agent_turn', 'desk_investigations', 'desk_investigation_steps', 'agent_memory', 'agent_project', 'agent_project_item', 'agent_action', 'margin_overview', 'thesis_audit', 'research_watch', 'research_watch_hit']) {
       expect(names).toContain(t)
     }
 
@@ -141,7 +141,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(24)
+    expect(Number(r.rows[0].v)).toBe(25)
 
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
     expect(newsCols.rows.some((c) => c.name === 'docurl')).toBe(true)
@@ -177,7 +177,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
+    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25])
 
     // v2/v3 列保持(不重跑);v4 补 user_id 列
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
@@ -201,7 +201,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
+    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25])
   })
 
   it('迁移幂等:已是最新版本时再次加载不报错、不改动数据', async () => {
@@ -218,7 +218,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await import('../lib/db')
     const db2 = await mod2.getDb()
     const r = await db2.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(24)
+    expect(Number(r.rows[0].v)).toBe(25)
 
     const rows = await db2.execute({ sql: 'SELECT COUNT(*) as n FROM event_threads', args: [] })
     expect(Number(rows.rows[0].n)).toBe(1)
@@ -248,14 +248,14 @@ describe('schema migration (schema_migrations 表)', () => {
         SELECT id, session_id, turn_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at, user_id
         FROM agent_action_keep;
       DROP TABLE agent_action_keep;
-      DELETE FROM schema_migrations WHERE version = 24;
+      DELETE FROM schema_migrations WHERE version >= 24;
     `)
     await db.close()
 
     const mod2 = await loadDb(file)
     const db2 = await mod2.getDb()
     const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
-    expect(Number(version.rows[0].v)).toBe(24)
+    expect(Number(version.rows[0].v)).toBe(25)
 
     const kept = await db2.execute({ sql: "SELECT user_id FROM agent_action WHERE id = 'old-1'", args: [] })
     expect(kept.rows).toHaveLength(1)
@@ -281,7 +281,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
     await db.execute('DROP INDEX idx_agent_action_status')
     await db.execute('DROP INDEX idx_agent_action_user')
-    await db.execute('DELETE FROM schema_migrations WHERE version = 24')
+    await db.execute('DELETE FROM schema_migrations WHERE version >= 24')
     await db.close()
 
     const mod2 = await loadDb(file)
@@ -301,7 +301,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const { getDb } = await loadDb(file)
     const db = await getDb()
     await db.execute('DROP TABLE agent_action')
-    await db.execute('DELETE FROM schema_migrations WHERE version = 24')
+    await db.execute('DELETE FROM schema_migrations WHERE version >= 24')
     await db.close()
 
     const mod2 = await loadDb(file)
@@ -317,6 +317,67 @@ describe('schema migration (schema_migrations 表)', () => {
       args: [],
     })
     expect(indexes.rows.map((r) => String(r.name))).toEqual(
+      expect.arrayContaining(['idx_agent_action_status', 'idx_agent_action_user']),
+    )
+    await db2.close?.()
+  })
+
+  it('v25 建巡检/值守表并扩围动作 CHECK，老动作与索引保留', async () => {
+    const file = path.join(dir, 'research-desk-v25.db')
+    const { getDb } = await loadDb(file)
+    const db = await getDb()
+    await db.execute({
+      sql: "INSERT INTO agent_action (id, type, payload_json, status, created_at) VALUES ('keep-1', 'watchlist_add', '{}', 'proposed', '2026-01-01T00:00:00Z')",
+      args: [],
+    })
+    // 还原 v24 完成态：CHECK 只有旧九类，三张新表缺失，版本记录回退到 24。
+    await db.executeMultiple(`
+      ALTER TABLE agent_action RENAME TO agent_action_keep;
+      CREATE TABLE agent_action (
+        id TEXT PRIMARY KEY, session_id TEXT, turn_id TEXT,
+        type TEXT NOT NULL CHECK (type IN ('watch_event','create_task','pin_project','save_memory','watchlist_add','watchlist_remove','watchlist_note','thesis_update','journal_update')),
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','rejected','expired','failed')),
+        result_json TEXT, error_message TEXT, created_at TEXT NOT NULL, expires_at TEXT, resolved_at TEXT,
+        user_id INTEGER
+      );
+      INSERT INTO agent_action
+        (id, session_id, turn_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at, user_id)
+        SELECT id, session_id, turn_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at, user_id
+        FROM agent_action_keep;
+      DROP TABLE agent_action_keep;
+      DROP TABLE IF EXISTS thesis_audit;
+      DROP TABLE IF EXISTS research_watch;
+      DROP TABLE IF EXISTS research_watch_hit;
+      DELETE FROM schema_migrations WHERE version = 25;
+    `)
+    await db.close()
+
+    const mod2 = await loadDb(file)
+    const db2 = await mod2.getDb()
+    const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
+    expect(Number(version.rows[0].v)).toBe(25)
+
+    const kept = await db2.execute({ sql: "SELECT type FROM agent_action WHERE id = 'keep-1'", args: [] })
+    expect(kept.rows[0]?.type).toBe('watchlist_add')
+    await db2.execute({
+      sql: "INSERT INTO agent_action (id, type, payload_json, status, created_at) VALUES ('watch-1', 'research_watch_add', '{}', 'proposed', '2026-01-01T00:00:00Z')",
+      args: [],
+    })
+    const tables = await db2.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('thesis_audit','research_watch','research_watch_hit')",
+      args: [],
+    })
+    expect(tables.rows.map((row) => String(row.name)).sort()).toEqual([
+      'research_watch',
+      'research_watch_hit',
+      'thesis_audit',
+    ])
+    const indexes = await db2.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agent_action'",
+      args: [],
+    })
+    expect(indexes.rows.map((row) => String(row.name))).toEqual(
       expect.arrayContaining(['idx_agent_action_status', 'idx_agent_action_user']),
     )
     await db2.close?.()

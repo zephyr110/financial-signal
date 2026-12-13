@@ -12,6 +12,8 @@ import { ThesisCard } from '@/components/cockpit/thesis-card'
 import { ThesisActions, ThesisComposer } from '@/components/cockpit/thesis-editor'
 import { JournalComposer } from '@/components/cockpit/journal-composer'
 import { JournalEntryActions } from '@/components/cockpit/journal-actions'
+import { ThesisAuditPanel } from '@/components/cockpit/thesis-audit-panel'
+import { ResearchWatchPanel } from '@/components/cockpit/research-watch-panel'
 import { Badge } from '@/components/ui/badge'
 import { Disclosure, EmptyState, SectionHeader, SectionLink } from '@/components/cockpit/bits'
 
@@ -144,6 +146,8 @@ export default function ResearchPage({
           )}
         </section>
 
+        <ThesisAuditPanel />
+
         <section className="ck-section" aria-labelledby="journal-list-title">
           <SectionHeader
             id="journal-list-title"
@@ -178,6 +182,8 @@ export default function ResearchPage({
             </div>
           )}
         </section>
+
+        <ResearchWatchPanel />
 
         {/* 空列表时表单已就地展开，这里不再重复放一份折叠入口。 */}
         {(showJournalForm || showThesisForm) && (

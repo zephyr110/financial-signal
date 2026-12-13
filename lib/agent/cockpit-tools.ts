@@ -37,7 +37,10 @@ import { getJournal, getPortfolio, getSourceHealth, getStockDetail, getTheses, g
 import { liveQuotesAvailable } from '../cockpit/live-mode';
 import { searchSymbols } from '../cockpit/symbol-search';
 import { listNotifications } from '../cockpit/notifications';
-import { getTask, getTaskEvents, listTasks } from '../cockpit/tasks';
+import { enqueueTask, getTask, getTaskEvents, listTasks, scheduleTaskDrain } from '../cockpit/tasks';
+import { listThesisAudits } from '../desk/thesis-audit';
+import { listResearchWatches, scanResearchWatches } from '../desk/research-watch';
+import type { ResearchWatchView, ThesisAuditView } from '../cockpit/types';
 import { searchSourceDocuments } from '../search/fts';
 import { CATEGORY_LABELS, SENTIMENT_LABELS } from '../constants';
 import { aggregateSentimentRows } from '../sentiment';
@@ -63,6 +66,48 @@ const HEALTH_LABELS: Record<string, string> = {
 };
 
 const HEALTH_ORDER: Record<string, number> = { error: 0, stale: 1, demo: 2, inactive: 3, ok: 4 };
+
+const AUDIT_VERDICT_LABELS: Record<string, string> = {
+  healthy: '健康',
+  weakened: '走弱',
+  broken: '失效',
+  insufficient: '证据不足',
+};
+
+const WATCH_TRIGGER_LABELS: Record<string, string> = {
+  news: '新闻关键词',
+  price: '价格波动',
+  alert: '预警事件',
+};
+
+/** 巡检只读视图；采纳必须由用户在界面点确认，工具不能代替。 */
+function auditLine(audit: ThesisAuditView): string {
+  const patch = audit.suggestedPatch
+    ? [
+      audit.suggestedPatch.status ? `状态→${thesisStatusLabel(audit.suggestedPatch.status)}` : '',
+      audit.suggestedPatch.confidence ? `置信度→${audit.suggestedPatch.confidence}` : '',
+    ].filter(Boolean).join('，')
+    : '';
+  const state = audit.appliedAt ? '已采纳' : audit.stale ? '建议已过期（论点被编辑）' : '待确认';
+  return [
+    `- ${audit.id}｜${audit.thesisCode} ${audit.thesisTitle}｜${dateShanghai(audit.createdAt)} ${formatTime(audit.createdAt)}｜${AUDIT_VERDICT_LABELS[audit.verdict] || audit.verdict}｜${state}`,
+    `  摘要：${clip(audit.summary, 160)}｜引用证据 ${audit.evidence.length} 条${patch ? `｜建议：${patch}${audit.suggestedPatch?.reason ? `（${clip(audit.suggestedPatch.reason, 80)}）` : ''}` : ''}`,
+  ].join('\n');
+}
+
+function watchLine(watch: ResearchWatchView): string {
+  const target = watch.codes.length
+    ? `代码 ${watch.codes.join('、')}`
+    : `关键词 ${watch.keywords.join('、')}`;
+  const threshold = watch.triggerType === 'price' && watch.thresholdPct != null ? `｜阈值 ${watch.thresholdPct}%` : '';
+  const hits = watch.recentHits.length
+    ? `\n  最近命中：${watch.recentHits.slice(0, 3).map((hit) => `${dateShanghai(hit.createdAt)} ${formatTime(hit.createdAt)} ${hit.title}${hit.notifiedAt ? '（已提醒）' : ''}`).join('；')}`
+    : '';
+  return [
+    `- ${watch.id}｜${watch.name}｜${WATCH_TRIGGER_LABELS[watch.triggerType] || watch.triggerType}｜${watch.enabled ? '启用' : '停用'}｜${target}${threshold}`,
+    `  冷却 ${watch.cooldownMinutes} 分钟｜每日最多 ${watch.dailyLimit} 条${watch.lastScanAt ? `｜上次扫描 ${dateShanghai(watch.lastScanAt)} ${formatTime(watch.lastScanAt)}` : ''}${hits}`,
+  ].join('\n');
+}
 
 function pct(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value) ? '—' : formatSignedPct(value);
@@ -732,6 +777,128 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           return `- ${t.id} ${t.type} [${taskStatusLabel(t.status)}] ${Math.round(t.progress)}%${step}${error}｜${span}`;
         }),
       ].join('\n');
+    },
+  },
+  {
+    name: 'get_thesis_audits',
+    description:
+      '读取论点巡检结果：结论（健康/走弱/失效/证据不足）、摘要、引用证据、建议修改的状态与置信度、是否已采纳或已过期。' +
+      '只读。采纳建议必须由用户在界面确认，工具不能代替；建议过期（论点被编辑）时不能采纳。',
+    parameters: {
+      type: 'object',
+      properties: {
+        thesisId: { type: 'string', description: '可选：只读某条论点的巡检' },
+        code: { type: 'string', description: '可选：按股票代码过滤，如 600519' },
+        limit: { type: 'number', description: '返回条数，默认5，最大20' },
+      },
+    },
+    async execute(args) {
+      const limit = intArg(args.limit, 5, 1, 20);
+      const thesisId = args.thesisId ? String(args.thesisId).trim() : '';
+      const code = args.code ? String(args.code).trim().toUpperCase() : '';
+      let audits: ThesisAuditView[];
+      if (thesisId) {
+        audits = await listThesisAudits({ thesisId, limit });
+      } else if (code) {
+        const matched = (await getTheses()).filter((thesis) => thesis.code.toUpperCase().startsWith(code));
+        const groups = await Promise.all(matched.slice(0, 5).map((thesis) => listThesisAudits({ thesisId: thesis.id, limit })));
+        audits = groups.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+      } else {
+        audits = await listThesisAudits({ limit });
+      }
+      if (audits.length === 0) {
+        return '暂无巡检结果。用户明确要求巡检时，可调用 run_thesis_audit 排队；不要声称已经巡检完成。';
+      }
+      return [
+        `论点巡检（显示 ${audits.length} 条）：`,
+        ...audits.map(auditLine),
+      ].join('\n');
+    },
+  },
+  {
+    name: 'run_thesis_audit',
+    description:
+      '把论点巡检排入后台任务（不立即返回结论）。仅在用户明确要求“巡检/重新检查论点”时调用；' +
+      '结果稍后用 get_thesis_audits 读取。工具调用后必须告诉用户“已排队”，不得声称已完成。',
+    parameters: {
+      type: 'object',
+      properties: {
+        thesisId: { type: 'string', description: '可选：只巡检某条论点 id' },
+        code: { type: 'string', description: '可选：只巡检某只股票的全部论点' },
+        limit: { type: 'number', description: '本次最多巡检几条，默认2，最大3；每日有总上限' },
+      },
+    },
+    async execute(args) {
+      const limit = intArg(args.limit, 2, 1, 3);
+      const thesisId = args.thesisId ? String(args.thesisId).trim() : '';
+      const code = args.code ? String(args.code).trim() : '';
+      const task = await enqueueTask({
+        type: 'thesis_audit',
+        params: {
+          ...(thesisId ? { thesisIds: [thesisId] } : {}),
+          ...(code ? { code } : {}),
+          limit,
+          notify: false,
+        },
+      });
+      if (task.status === 'queued' || task.status === 'running') scheduleTaskDrain();
+      return `已排队论点巡检任务 ${task.id}（最多 ${limit} 条，后台执行）。请告诉用户稍后查看巡检结果，不要声称已经完成。`;
+    },
+  },
+  {
+    name: 'get_research_watches',
+    description:
+      '读取研究值守规则：触发方式（新闻关键词/价格波动/预警事件）、监控代码或关键词、阈值、冷却与每日提醒上限、最近命中。只读。',
+    parameters: {
+      type: 'object',
+      properties: {
+        includeHits: { type: 'boolean', description: '是否包含最近命中，默认true' },
+        limit: { type: 'number', description: '返回条数，默认10，最大30' },
+      },
+    },
+    async execute(args, context) {
+      const watches = await listResearchWatches({
+        userId: context?.userId ?? null,
+        includeHits: args.includeHits !== false,
+        limit: intArg(args.limit, 10, 1, 30),
+      });
+      if (watches.length === 0) {
+        return '暂无研究值守规则。只有用户明确要求“盯住/监控”某新闻、价格或预警时才提议 research_watch_add。';
+      }
+      return [`研究值守（${watches.length} 条）：`, ...watches.map(watchLine)].join('\n');
+    },
+  },
+  {
+    name: 'scan_research_watches',
+    description:
+      '立即扫描研究值守规则，返回本次新命中的新闻/价格/预警。扫描是确定性的，不调用模型，也不会发送通知；' +
+      '定时任务会按冷却与每日上限另行提醒。用户要求“现在看看有没有命中”时使用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        watchId: { type: 'string', description: '可选：只扫描某条规则；不传则扫描全部启用的规则' },
+      },
+    },
+    async execute(args, context) {
+      const userId = context?.userId ?? null;
+      const watchId = args.watchId ? String(args.watchId).trim() : '';
+      const result = await scanResearchWatches({ id: watchId || undefined, userId });
+      if (result.scanned === 0) {
+        const reasons = result.skipped.map((item) => `${item.watchId}：${item.reason}`).join('；');
+        return reasons ? `没有可扫描的启用规则（${reasons}）。` : '没有可扫描的启用规则。';
+      }
+      if (result.hits.length === 0) {
+        return `已扫描 ${result.scanned} 条规则，本次没有新命中。`;
+      }
+      const watches = await listResearchWatches({ userId, includeHits: false, limit: 100 });
+      const names = new Map(watches.map((watch) => [watch.id, watch.name]));
+      return [
+        `已扫描 ${result.scanned} 条规则，新命中 ${result.hits.length} 条（工具扫描不发送通知）：`,
+        ...result.hits.slice(0, 20).map((hit) => (
+          `- ${names.get(hit.watchId) || hit.watchId}｜${WATCH_TRIGGER_LABELS[hit.triggerKind] || hit.triggerKind}｜${dateShanghai(hit.createdAt)} ${formatTime(hit.createdAt)}｜${hit.title}\n  ${clip(hit.detail, 200)}`
+        )),
+        result.hits.length > 20 ? `…另有 ${result.hits.length - 20} 条未显示。` : '',
+      ].filter(Boolean).join('\n');
     },
   },
 ];

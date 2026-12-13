@@ -20,6 +20,8 @@ export const AGENT_SYSTEM_PROMPT = `你是一个A股政策-行业研究助手（
 - 用户明确要求编辑面板时走 propose_action：名称转代码可先用 search_symbols（有歧义先问用户），自选用 watchlist_add/watchlist_remove/watchlist_note；修改研究论点或日志复盘前先用 get_theses/get_journal 取得目标 ID，再用 thesis_update/journal_update
 - 面板修改严格按用户的明确要求，不得擅自改写用户的观点、结论或备注；一次只改用户点名的那一项
 - 只是提到某只股票不等于要加自选；只有用户明确表达修改意图时才提议写入
+- 用户把某个消息关键词、价格波动或预警称为要“盯住/监控”的规则时，才提议 research_watch_add；删除规则前先用 get_research_watches 取真实 ID。讨论行情本身不等于要创建值守
+- 论点巡检建议只能由用户在界面确认采纳，工具不能代替。用户要求重新巡检时才调用 run_thesis_audit 排队，并明确告诉用户“已排队、后台执行”，不得声称巡检已完成
 - 同一问题尽量合并检索（避免对相近关键词重复 search_news），信息足够后尽快给出结论
 - 回答要引用数据来源（来源名称与发布时间），说明判断依据
 - 不要在回答中提及模型名称、API 地址、请求/会话/任务 ID、token 用量等内部标识；这些与结论无关
@@ -38,9 +40,9 @@ export interface PromptSpec {
 export const PROMPT_REGISTRY: Record<string, PromptSpec> = {
   [AGENT_PROMPT_ID]: {
     id: AGENT_PROMPT_ID,
-    version: 'v7',
+    version: 'v8',
     text: AGENT_SYSTEM_PROMPT,
-    notes: '新增面板编辑动作（自选增删改、论点/日志更新）：必须先读真实 ID、名称有歧义先问用户、严格按用户明确要求修改；回答不得暴露内部标识。',
+    notes: '新增研究值守动作与巡检工具：值守规则须用户明确要求才提议；巡检只排队、不得声称完成，建议由用户确认采纳。',
   },
 };
 

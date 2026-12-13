@@ -18,6 +18,12 @@ import { findAdviceLanguage, validateThesis } from '../cockpit/validators'
 import { findWatchlistItem, removeWatchlistItem, upsertWatchlistItem } from '../cockpit/watchlist-store'
 import { upsertAgentMemory, type MemoryScope } from './memory'
 import { addProjectItem, type ProjectItemKind } from './projects'
+import {
+  createResearchWatch,
+  deleteResearchWatch,
+  getResearchWatch,
+  validateResearchWatchRule,
+} from '../desk/research-watch'
 
 export type { AgentActionType } from './action-types'
 export type AgentActionStatus = 'proposed' | 'confirmed' | 'rejected' | 'expired' | 'failed'
@@ -52,6 +58,11 @@ const THESIS_FIELD_LABELS: Record<string, string> = {
   invalidation: '失效条件',
 }
 const ACTION_TTL_HOURS = 24
+const WATCH_TRIGGER_LABELS: Record<string, string> = {
+  news: '新闻关键词',
+  price: '价格波动',
+  alert: '预警事件',
+}
 
 function str(value: unknown, fallback = ''): string {
   return value == null ? fallback : String(value)
@@ -265,6 +276,14 @@ export function validateActionPayload(type: AgentActionType, payload: Record<str
       if (outcomeNote.length > 500) throw new Error('复盘备注最多 500 字')
       return { entryId, outcomeNote }
     }
+    case 'research_watch_add':
+      // 返回归一化后的白名单字段，模型多传的键不会进入确认卡或执行层。
+      return { ...validateResearchWatchRule(payload) }
+    case 'research_watch_remove': {
+      const watchId = payload.watchId == null ? '' : String(payload.watchId).trim()
+      if (!watchId || watchId.length > 80) throw new Error('删除值守需要有效的规则 ID')
+      return { watchId }
+    }
   }
 }
 
@@ -275,6 +294,7 @@ export function validateActionPayload(type: AgentActionType, payload: Record<str
 async function preparePanelAction(
   type: AgentActionType,
   payload: Record<string, unknown>,
+  userId?: number | null,
 ): Promise<Record<string, unknown>> {
   const db = await getDb()
   switch (type) {
@@ -330,6 +350,13 @@ async function preparePanelAction(
       const label = `${str(row.entry_date)}${row.code ? ` ${str(row.code)}` : ''}`
       return { ...payload, ...(label ? { label } : {}) }
     }
+    case 'research_watch_add':
+      return { ...payload, label: str(payload.name) }
+    case 'research_watch_remove': {
+      const watch = await getResearchWatch(str(payload.watchId), userId)
+      if (!watch) throw new Error('研究值守规则不存在或无权访问')
+      return { ...payload, name: watch.name, label: watch.name }
+    }
     default:
       return payload
   }
@@ -351,7 +378,7 @@ export async function proposeAgentAction(input: {
       if (thread?.title) payload.title = String(thread.title).slice(0, 200)
     }
   }
-  payload = await preparePanelAction(input.type, payload)
+  payload = await preparePanelAction(input.type, payload, input.userId)
   const db = await getDb()
   const payloadJson = canonicalJson(payload)
   const owner = input.userId == null ? 'user_id IS NULL' : 'user_id = ?'
@@ -648,6 +675,32 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
         deepLink: '/research',
       })
       return { updated: true, entryId, label, previousNote, outcomeNote: outcomeNote || null }
+    }
+    case 'research_watch_add': {
+      // 执行时再校验一次，确认卡与执行之间规则可能已被改动或篡改。
+      const watch = await createResearchWatch(validateResearchWatchRule(payload), action.userId ?? null)
+      const trigger = WATCH_TRIGGER_LABELS[watch.triggerType] || watch.triggerType
+      const scope = watch.codes.length
+        ? watch.codes.slice(0, 3).join('、') + (watch.codes.length > 3 ? ' 等' : '')
+        : watch.keywords.slice(0, 3).join('、')
+      await notifyAction(action, {
+        title: `已创建研究值守：${watch.name}`,
+        body: `触发方式：${trigger}${scope ? `；范围：${scope}` : ''}`,
+        deepLink: '/research',
+      })
+      return { watchId: watch.id, name: watch.name, triggerType: watch.triggerType }
+    }
+    case 'research_watch_remove': {
+      const watchId = str(payload.watchId)
+      const name = str(payload.name)
+      // 目标已不存在是用户期望的终态，重复确认不报错。
+      const removed = await deleteResearchWatch(watchId, action.userId ?? null)
+      await notifyAction(action, {
+        title: `已删除研究值守：${name || '该规则'}`,
+        body: removed ? '研究值守规则已删除。' : '该值守规则已不存在。',
+        deepLink: '/research',
+      })
+      return { removed, watchId, name: name || null }
     }
   }
 }

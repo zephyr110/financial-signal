@@ -9,6 +9,8 @@ export const AGENT_ACTION_TYPES = [
   'watchlist_note',
   'thesis_update',
   'journal_update',
+  'research_watch_add',
+  'research_watch_remove',
 ] as const
 
 export type AgentActionType = (typeof AGENT_ACTION_TYPES)[number]

@@ -38,7 +38,8 @@ function textIsSafe(text: string, maxLen: number, forbidDigits = false): boolean
   return findAdviceLanguage(text).length === 0 && !findStrongAdvice(text)
 }
 
-async function recordUsage(input: {
+/** 供巡检等新能力记账；task_id 为空时只进用量表，不挂任务成本。 */
+export async function recordUsage(input: {
   taskId?: string
   model: string
   usage?: { prompt_tokens?: number; completion_tokens?: number }
@@ -65,7 +66,7 @@ async function recordUsage(input: {
   })
 }
 
-function costOf(usage?: { prompt_tokens?: number; completion_tokens?: number }): number {
+export function costOf(usage?: { prompt_tokens?: number; completion_tokens?: number }): number {
   const prompt = Math.max(0, usage?.prompt_tokens || 0)
   const completion = Math.max(0, usage?.completion_tokens || 0)
   // 每百万 token 价格 × token 数，再换算成微元。
