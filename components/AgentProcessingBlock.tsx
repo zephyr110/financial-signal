@@ -54,11 +54,11 @@ function StatusBadge({ tool }: { tool: ToolCallInfo }) {
 }
 
 /**
- * 单轮思考 + 工具调用。始终默认折叠，避免步骤区挤占对话；活动时标题流光 + 顶部扫描线，
+ * 单轮思考 + 工具调用。始终默认折叠，避免步骤区挤占对话；进行中时沿卡片边缘循环流光，
  * 折叠状态下也能看出正在思考。用户手动展开可查看步骤。
  */
 export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) {
-  const { tools, active, compaction } = processing;
+  const { tools, active, thinking, compaction } = processing;
   const [open, setOpen] = useState(false);
   const [compactOpen, setCompactOpen] = useState(false);
 
@@ -68,7 +68,11 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
     (t) => t.status !== "done" && t.status !== "error"
   ).length;
 
-  const summaryLabel = active
+  // 回答开始流式输出后思考已结束，此时不再显示“思考中”和动效
+  const processActive =
+    active && (thinking || runningCount > 0 || compaction?.status === "running");
+
+  const summaryLabel = processActive
     ? compaction?.status === "running"
       ? "正在压缩历史上下文"
       : runningCount > 0
@@ -88,8 +92,8 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
         <div
           className={cn(
             "overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 transition-[box-shadow,ring-color] duration-300",
-            active && "agent-think-active ring-primary/20 shadow-sm",
-            open && !active && "shadow-xs"
+            processActive && "agent-think-active ring-primary/20 shadow-sm",
+            open && !processActive && "shadow-xs"
           )}
         >
           <CollapsibleTrigger
@@ -100,12 +104,7 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
             )}
           >
             <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate font-medium",
-                active ? "agent-think-shimmer" : "text-foreground"
-              )}
-            >
+            <span className="min-w-0 flex-1 truncate font-medium text-foreground">
               {summaryLabel}
             </span>
 
@@ -146,7 +145,7 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
                   )}
 
                   {/* 首个工具出现前只占一行固定高度，避免事件间反复插拔造成纵向跳动 */}
-                  {active && !compaction && tools.length === 0 && (
+                  {processActive && !compaction && tools.length === 0 && (
                     <div className="flex h-8 items-center gap-2 rounded-md bg-muted/40 px-2.5 text-xs text-muted-foreground">
                       <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
                       正在分析并规划下一步

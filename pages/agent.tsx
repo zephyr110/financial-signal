@@ -441,7 +441,11 @@ export default function AgentPage() {
               };
             });
           } else if (event === "delta") {
-            streamText += payload.text || "";
+            const chunk = payload.text || "";
+            streamText += chunk;
+            // 空/纯空白 delta 不改变状态：否则 thinking 被判 false，折叠块会在
+            // “思考中”和“思考过程”之间闪一下、边缘动效随之中断
+            if (!chunk.trim()) return;
             const display = stripToolProtocolFromAnswer(streamText);
             const jsonTail =
               looksLikeJson(streamText.trim()) ||
@@ -835,7 +839,9 @@ export default function AgentPage() {
                   return (
                     <div key={m.id} className="group flex items-start gap-3">
                       <AgentAvatar />
-                      <div className="flex min-w-0 max-w-[85%] flex-col gap-2.5 xl:max-w-[960px]">
+                      {/* w-full 固定列宽：否则列按内容收缩，思考期间折叠块宽度会随标签在
+                          “思考中/正在调用工具”之间反复伸缩，答案流式时又跳到正文宽度 */}
+                      <div className="flex w-full min-w-0 max-w-[85%] flex-col gap-2.5 xl:max-w-[960px]">
                         {showProcessing && processing && (
                           <AgentProcessingBlock processing={processing} />
                         )}

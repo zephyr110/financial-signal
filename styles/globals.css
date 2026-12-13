@@ -245,44 +245,16 @@
   transform: rotate(90deg);
 }
 
-/* 研究助手思考标题：活动时文字流光代替跳动圆点（参考 DeepSeek chat-demo） */
-@keyframes agent-think-shimmer {
-  from {
-    background-position: 150% center;
-  }
+/* 折叠状态下也要能看出“正在思考”：沿卡片边缘循环流动的描边光 */
+@property --agent-think-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes agent-think-orbit {
   to {
-    background-position: -50% center;
-  }
-}
-
-.agent-think-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    var(--muted-foreground) 0%,
-    var(--foreground) 45%,
-    var(--foreground) 55%,
-    var(--muted-foreground) 100%
-  );
-  background-size: 200% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: agent-think-shimmer 2s linear infinite;
-}
-
-/* 折叠状态下也要能看出“正在思考”：卡片顶部一条来回扫描的光带 */
-@keyframes agent-think-sweep {
-  0% {
-    opacity: 0;
-    transform: translateX(-120%);
-  }
-  12%,
-  88% {
-    opacity: 0.9;
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(340%);
+    --agent-think-angle: 360deg;
   }
 }
 
@@ -292,28 +264,31 @@
 
 .agent-think-active::after {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 34%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--agent-think-angle),
+    transparent 0deg,
+    transparent 280deg,
+    color-mix(in oklab, var(--primary) 30%, transparent) 315deg,
+    var(--primary) 340deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
   content: "";
   pointer-events: none;
-  animation: agent-think-sweep 1.8s linear infinite;
+  animation: agent-think-orbit 2.2s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-think-shimmer {
-    animation: none;
-    background: none;
-    color: var(--foreground);
-  }
-
-  /* 减少动态：保留静态进度线，不用移动 */
+  /* 减少动态：保留静态描边，不旋转 */
   .agent-think-active::after {
-    width: 100%;
-    opacity: 0.35;
+    background: var(--primary);
+    opacity: 0.3;
     animation: none;
-    transform: none;
   }
 }
