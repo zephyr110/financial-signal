@@ -441,7 +441,11 @@ export default function AgentPage() {
               };
             });
           } else if (event === "delta") {
-            streamText += payload.text || "";
+            const chunk = payload.text || "";
+            streamText += chunk;
+            // 空/纯空白 delta 不改变状态：否则 thinking 被判 false，折叠块会在
+            // “思考中”和“思考过程”之间闪一下、边缘动效随之中断
+            if (!chunk.trim()) return;
             const display = stripToolProtocolFromAnswer(streamText);
             const jsonTail =
               looksLikeJson(streamText.trim()) ||
