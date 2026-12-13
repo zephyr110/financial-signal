@@ -835,7 +835,9 @@ export default function AgentPage() {
                   return (
                     <div key={m.id} className="group flex items-start gap-3">
                       <AgentAvatar />
-                      <div className="flex min-w-0 max-w-[85%] flex-col gap-2.5 xl:max-w-[960px]">
+                      {/* w-full 固定列宽：否则列按内容收缩，思考期间折叠块宽度会随标签在
+                          “思考中/正在调用工具”之间反复伸缩，答案流式时又跳到正文宽度 */}
+                      <div className="flex w-full min-w-0 max-w-[85%] flex-col gap-2.5 xl:max-w-[960px]">
                         {showProcessing && processing && (
                           <AgentProcessingBlock processing={processing} />
                         )}
