@@ -5,7 +5,7 @@
  * 研究论点、个股详情、单条信号与任务状态接给模型，回答"我的仓位/我的简报"类问题。
  */
 import type { ToolDefinition } from './types';
-import type { DocumentSummary } from '../cockpit/types';
+import { THESIS_STATUSES, type DocumentSummary } from '../cockpit/types';
 import { intArg } from './args';
 import {
   getAnalysisStatsWithComparison,
@@ -310,7 +310,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         code: { type: 'string', description: '可选：股票代码精确匹配' },
-        status: { type: 'string', description: '可选：active|strengthened|weakened|broken|review_due' },
+        status: { type: 'string', description: `可选：${THESIS_STATUSES.join('|')}` },
         limit: { type: 'number', description: '返回条数，默认10，最大30' },
       },
     },

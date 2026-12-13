@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
  */
 
 const tasksMock = vi.hoisted(() => ({
+  enqueueMarketBackfill: vi.fn(async () => null),
   enqueueTask: vi.fn(async () => ({ id: 'task-1', status: 'queued', type: 'desk_tick' })),
   scheduleTaskDrain: vi.fn(),
 }))
@@ -17,7 +18,12 @@ const notifyMock = vi.hoisted(() => ({
 
 vi.mock('../lib/cockpit/tasks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/cockpit/tasks')>()
-  return { ...actual, enqueueTask: tasksMock.enqueueTask, scheduleTaskDrain: tasksMock.scheduleTaskDrain }
+  return {
+    ...actual,
+    enqueueMarketBackfill: tasksMock.enqueueMarketBackfill,
+    enqueueTask: tasksMock.enqueueTask,
+    scheduleTaskDrain: tasksMock.scheduleTaskDrain,
+  }
 })
 vi.mock('../lib/cockpit/notifications', () => notifyMock)
 
@@ -199,16 +205,21 @@ describe('agent memory & projects & safe actions', () => {
     const watchDb = await dbModule.getDb()
     const noteOf = async () => String((await watchDb.execute({
       sql: 'SELECT note FROM watchlist_items WHERE code = ?',
-      args: ['688041'],
+      args: ['688041.SH'],
     })).rows[0]?.note)
     expect(await noteOf()).toBe('验证渠道库存')
+    // watch_event 也必须写规范代码，否则 remove/note 找不到这一行。
+    const stored = await watchDb.execute({
+      sql: "SELECT code FROM watchlist_items WHERE code LIKE '688041%'",
+    })
+    expect(stored.rows.map((row) => String(row.code))).toEqual(['688041.SH'])
     // 后一次关注不带备注，不能把用户已写的备注盖成兜底文案
     const again = await actions.proposeAgentAction({ type: 'watch_event', payload: { title: '重复关注', code: '688041' } })
     await actions.resolveAgentAction(again.id, 'confirm')
     expect(await noteOf()).toBe('验证渠道库存')
     expect((await watchDb.execute({
       sql: 'SELECT COUNT(*) AS n FROM watchlist_items WHERE code = ?',
-      args: ['688041'],
+      args: ['688041.SH'],
     })).rows[0]?.n).toBe(1)
 
     const project = await projects.createProject({ name: '项目挂载', symbols: [] })

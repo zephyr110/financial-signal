@@ -176,6 +176,19 @@ describe('自选行业板块分组', () => {
     expect(renderedCodes(container)).toEqual(industryItems.map((item) => item.code))
   })
 
+  it('分组状态下删到只剩一只时，工具栏仍能切回平铺', () => {
+    const { container, rerender } = render(
+      <WatchlistPage items={[items[0], items[1]]} sourceHealth={[]} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '按行业板块分组' }))
+    expect(container.querySelector('.ck-watch-groups')).not.toBeNull()
+
+    rerender(<WatchlistPage items={[items[1]]} sourceHealth={[]} />)
+    expect(container.querySelector('.ck-watch-groups')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '平铺展示，不分组' }))
+    expect(container.querySelector('.ck-watch-groups')).toBeNull()
+  })
+
   it('排序在分组内同样生效', () => {
     const { container } = render(<WatchlistPage items={industryItems} sourceHealth={[]} />)
     fireEvent.click(screen.getByRole('button', { name: '按涨跌幅从高到低排序' }))

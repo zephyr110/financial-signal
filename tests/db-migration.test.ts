@@ -275,6 +275,53 @@ describe('schema migration (schema_migrations 表)', () => {
     await db2.close?.()
   })
 
+  it('v24 已完成但索引缺失时，重跑会补建索引', async () => {
+    const file = path.join(dir, 'agent-action-v24-index.db')
+    const { getDb } = await loadDb(file)
+    const db = await getDb()
+    await db.execute('DROP INDEX idx_agent_action_status')
+    await db.execute('DROP INDEX idx_agent_action_user')
+    await db.execute('DELETE FROM schema_migrations WHERE version = 24')
+    await db.close()
+
+    const mod2 = await loadDb(file)
+    const db2 = await mod2.getDb()
+    const indexes = await db2.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agent_action'",
+      args: [],
+    })
+    const names = indexes.rows.map((r) => String(r.name))
+    expect(names).toContain('idx_agent_action_status')
+    expect(names).toContain('idx_agent_action_user')
+    await db2.close?.()
+  })
+
+  it('agent_action 缺失时 v24 会重建表，而不是静默跳过', async () => {
+    const file = path.join(dir, 'agent-action-v24-missing.db')
+    const { getDb } = await loadDb(file)
+    const db = await getDb()
+    await db.execute('DROP TABLE agent_action')
+    await db.execute('DELETE FROM schema_migrations WHERE version = 24')
+    await db.close()
+
+    const mod2 = await loadDb(file)
+    const db2 = await mod2.getDb()
+    await db2.execute({
+      sql: "INSERT INTO agent_action (id, type, payload_json, status, created_at) VALUES ('re-1', 'watchlist_add', '{}', 'proposed', '2026-01-01T00:00:00Z')",
+      args: [],
+    })
+    const rows = await db2.execute({ sql: 'SELECT COUNT(*) AS n FROM agent_action', args: [] })
+    expect(Number(rows.rows[0].n)).toBe(1)
+    const indexes = await db2.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agent_action'",
+      args: [],
+    })
+    expect(indexes.rows.map((r) => String(r.name))).toEqual(
+      expect.arrayContaining(['idx_agent_action_status', 'idx_agent_action_user']),
+    )
+    await db2.close?.()
+  })
+
   afterAll(() => {
     fs.rmSync(dir, { recursive: true, force: true })
   })

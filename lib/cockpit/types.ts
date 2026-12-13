@@ -4,7 +4,8 @@ import type { EvidenceDirection } from './thesis-evidence'
 
 export type SourceTier = 0 | 1 | 2 | 3
 export type EvidenceKind = 'fact' | 'inference' | 'counter' | 'conclusion'
-export type ConfidenceLabel = '低' | '中' | '高'
+export const CONFIDENCE_LABELS = ['低', '中', '高'] as const
+export type ConfidenceLabel = (typeof CONFIDENCE_LABELS)[number]
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 export type TaskLane = 'core' | 'interactive' | 'background'
 export type TaskType =
@@ -32,7 +33,8 @@ export type TaskType =
   | 'paper_evaluate_outcomes'
   | 'paper_agent_plan'
   | 'paper_agent_outcomes'
-export type ThesisStatus = 'active' | 'strengthened' | 'weakened' | 'broken' | 'review_due'
+export const THESIS_STATUSES = ['active', 'strengthened', 'weakened', 'broken', 'review_due'] as const
+export type ThesisStatus = (typeof THESIS_STATUSES)[number]
 export type HealthStatus = 'ok' | 'stale' | 'error' | 'demo' | 'inactive'
 
 export interface SourceRef {

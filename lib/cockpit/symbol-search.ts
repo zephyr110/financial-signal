@@ -16,20 +16,24 @@ export async function searchSymbols(query: string, limit = 8): Promise<SymbolMat
   if (!q) return []
   const normalized = normalizeCode(q)
   const db = await getDb()
+  // % 与 _ 是 LIKE 通配符；当普通字符输入时必须转义，否则 '%' 会匹配全库。
+  const escapeLike = (value: string) => value.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+  const prefix = `${escapeLike(q.slice(0, 6))}%`
+  const contains = `%${escapeLike(q)}%`
   const res = await db.execute({
     sql: `SELECT code, name, industry_l1 FROM symbols
-          WHERE code = ? OR name = ? OR code LIKE ? OR name LIKE ?
+          WHERE code = ? OR name = ? OR code LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\'
           ORDER BY CASE WHEN code = ? OR name = ? THEN 0
-                        WHEN name LIKE ? THEN 1 ELSE 2 END, code
+                        WHEN name LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, code
           LIMIT ?`,
     args: [
       normalized || '',
       q,
-      `${q.slice(0, 6)}%`,
-      `%${q}%`,
+      prefix,
+      contains,
       normalized || '',
       q,
-      `${q.slice(0, 6)}%`,
+      prefix,
       Math.max(1, Math.min(20, Math.floor(limit))),
     ],
   })

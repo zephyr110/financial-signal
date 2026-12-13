@@ -21,10 +21,8 @@ import {
   EVIDENCE_SOURCE_ID_MAX,
   EVIDENCE_SUMMARY_MAX,
 } from '../../../lib/cockpit/thesis-evidence'
+import { CONFIDENCE_LABELS, THESIS_STATUSES } from '../../../lib/cockpit/types'
 import { validateThesis } from '../../../lib/cockpit/validators'
-
-const STATUSES = ['active', 'strengthened', 'weakened', 'broken', 'review_due']
-const CONFIDENCE = ['低', '中', '高']
 
 function bodyObject(body: unknown): Record<string, unknown> {
   if (typeof body === 'string') {
@@ -66,11 +64,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return sendError(req, res, 400, 'INVALID_HORIZON', '时间范围需为 1–40 字')
     }
     const status = typeof body.status === 'string' ? body.status : 'active'
-    if (!STATUSES.includes(status)) {
+    if (!(THESIS_STATUSES as readonly string[]).includes(status)) {
       return sendError(req, res, 400, 'INVALID_STATUS', '论点状态无效')
     }
     const confidence = typeof body.confidence === 'string' ? body.confidence : '中'
-    if (!CONFIDENCE.includes(confidence)) {
+    if (!(CONFIDENCE_LABELS as readonly string[]).includes(confidence)) {
       return sendError(req, res, 400, 'INVALID_CONFIDENCE', '置信度应为低、中或高')
     }
     if (!Array.isArray(body.invalidation)) {

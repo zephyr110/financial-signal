@@ -101,7 +101,10 @@ export default function WatchlistPage({ items, sourceHealth, liveQuotes = false,
   const [sort, setSort] = useState<WatchlistSort>('default')
   const [groupByIndustry, setGroupByIndustry] = useState(false)
   const sortedItems = useMemo(() => sortWatchlistItems(items, sort), [items, sort])
-  const industryGroups = useMemo(() => groupWatchlistItems(sortedItems), [sortedItems])
+  const industryGroups = useMemo(
+    () => (groupByIndustry ? groupWatchlistItems(sortedItems) : []),
+    [groupByIndustry, sortedItems],
+  )
   const sortIndex = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === sort))
   const isDemo = items.some((item) => item.source?.id.startsWith('demo-'))
   const backfillActive = items.some(backfillPending)
@@ -137,7 +140,7 @@ export default function WatchlistPage({ items, sourceHealth, liveQuotes = false,
             title={loadError ? '自选个股' : `${items.length} 只自选个股`}
             detail="按最新价展示：盘中优先实时快照并标注行情时间，其余用最近收盘价；点击整行展开证据，或进入完整个股页。"
             actionClassName="ck-section-action-plain"
-            action={items.length > 1 ? (
+            action={items.length > 1 || groupByIndustry ? (
               <div className="ck-watch-tools">
                 <div className="ck-watch-sort" role="group" aria-label="自选个股排序">
                   <span className="ck-watch-sort-label" aria-hidden="true">排序</span>

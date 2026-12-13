@@ -65,29 +65,69 @@ describe('研究助手编辑自选与研究笔记', () => {
     await symbol('300750.SZ', '宁德时代', '电池')
     await symbol('000001.SZ', '平安银行', '银行')
     await symbol('601318.SH', '中国平安', '保险')
-
-    await db.execute({
-      sql: `INSERT INTO theses (id, code, title, claim, horizon, status, confidence, invalidation_json, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [
-        'thesis-real-1', '600519.SH', '高端白酒需求修复', '批价企稳后真实需求回升', '未来两个季度',
-        'active', '中', JSON.stringify(['批价跌破 800 元']), NOW, NOW,
-      ],
-    })
-    // 缺主字段的历史脏数据：单字段补丁合法，合并后必须被拦住。
-    await db.execute({
-      sql: `INSERT INTO theses (id, code, title, claim, horizon, status, confidence, invalidation_json, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [
-        'thesis-real-2', '300750.SZ', '储能出货跟踪', '', '下半年',
-        'active', '低', JSON.stringify(['出货量连续两季下滑']), NOW, NOW,
-      ],
-    })
   })
 
-  beforeEach(() => {
+  const seedThesis = async (input: {
+    id: string
+    code: string
+    title: string
+    claim: string
+    horizon: string
+    status: string
+    confidence: string
+    invalidation: string[]
+  }) => {
+    const db = await dbModule.getDb()
+    await db.execute({
+      sql: `INSERT INTO theses (id, code, title, claim, horizon, status, confidence, invalidation_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        input.id, input.code, input.title, input.claim, input.horizon,
+        input.status, input.confidence, JSON.stringify(input.invalidation), NOW, NOW,
+      ],
+    })
+  }
+
+  /** 每个用例从同一基线开始：单跑或用例重试都不依赖前一个用例的写入。 */
+  const resetPanelState = async () => {
+    const db = await dbModule.getDb()
+    await db.execute('DELETE FROM agent_action')
+    await db.execute('DELETE FROM watchlist_items')
+    await db.execute('DELETE FROM journal_entries')
+    await db.execute('DELETE FROM theses')
+    await db.execute({
+      sql: "INSERT INTO watchlist_items (code, note, created_at) VALUES ('600519.SH', '批价环比走弱', ?)",
+      args: [NOW],
+    })
+    await seedThesis({
+      id: 'thesis-real-1', code: '600519.SH', title: '高端白酒需求修复',
+      claim: '批价企稳后真实需求回升', horizon: '未来两个季度',
+      status: 'active', confidence: '中', invalidation: ['批价跌破 800 元'],
+    })
+    // 缺主字段的历史脏数据：单字段补丁合法，合并后必须被拦住。
+    await seedThesis({
+      id: 'thesis-real-2', code: '300750.SZ', title: '储能出货跟踪',
+      claim: '', horizon: '下半年',
+      status: 'active', confidence: '低', invalidation: ['出货量连续两季下滑'],
+    })
+    // 期限与失效条数只在合并后非法：API 有上限，Agent 执行也必须拦住。
+    await seedThesis({
+      id: 'thesis-real-3', code: '600519.SH', title: '渠道库存拐点',
+      claim: '三季度渠道库存回落', horizon: '',
+      status: 'active', confidence: '中', invalidation: ['库存周转天数继续上升'],
+    })
+    await seedThesis({
+      id: 'thesis-real-4', code: '300750.SZ', title: '海外订单跟踪',
+      claim: '欧洲订单年内兑现', horizon: '未来一年',
+      status: 'active', confidence: '中',
+      invalidation: Array.from({ length: 11 }, (_, index) => `失效条件 ${index + 1}`),
+    })
+  }
+
+  beforeEach(async () => {
     tasksMock.enqueueMarketBackfill.mockClear()
     notifyMock.createNotification.mockClear()
+    await resetPanelState()
   })
 
   afterAll(async () => {
@@ -101,6 +141,12 @@ describe('研究助手编辑自选与研究笔记', () => {
     expect(() => actions.validateActionPayload('watchlist_add', { code: '12345' })).toThrow('格式无效')
     expect(() => actions.validateActionPayload('watchlist_add', { code: '600519', note: 'x'.repeat(201) })).toThrow('200')
     expect(() => actions.validateActionPayload('watchlist_remove', { code: 'abc' })).toThrow('有效股票代码')
+    // 模型常把代码写成 JSON 数字：安全整数按十进制字符串接受。
+    expect(actions.validateActionPayload('watchlist_remove', { code: 600519 })).toEqual({ code: '600519.SH' })
+    expect(actions.validateActionPayload('watchlist_note', { code: 600519, note: 'x' }))
+      .toEqual({ code: '600519.SH', note: 'x' })
+    expect(actions.validateActionPayload('thesis_update', { thesisId: 't1', patch: { code: 600519 } }))
+      .toEqual({ thesisId: 't1', patch: { code: '600519.SH' } })
     expect(() => actions.validateActionPayload('watchlist_note', { code: '600519.SH' })).toThrow('note')
     expect(() => actions.validateActionPayload('watchlist_note', { code: '600519.SH', note: 'x'.repeat(201) })).toThrow('200')
     expect(() => actions.validateActionPayload('thesis_update', { thesisId: 't1' })).toThrow('patch')
@@ -223,6 +269,43 @@ describe('研究助手编辑自选与研究笔记', () => {
     })).rejects.toThrow('不在自选中')
   })
 
+  it('确认前目标已被删除时，移出动作仍安全完成', async () => {
+    const proposed = await actions.proposeAgentAction({
+      type: 'watchlist_remove',
+      payload: { code: '600519.SH' },
+    })
+    const db = await dbModule.getDb()
+    await db.execute({ sql: 'DELETE FROM watchlist_items WHERE code = ?', args: ['600519.SH'] })
+    const done = await actions.resolveAgentAction(proposed.id, 'confirm')
+    expect(done?.status).toBe('confirmed')
+    expect(done?.result?.removed).toBe(false)
+  })
+
+  it('旧版写入的裸代码行仍可改备注与移出', async () => {
+    const db = await dbModule.getDb()
+    await db.execute({
+      sql: "INSERT INTO watchlist_items (code, note, created_at) VALUES ('601318', '旧备注', ?)",
+      args: [NOW],
+    })
+    const note = await actions.proposeAgentAction({
+      type: 'watchlist_note',
+      payload: { code: '601318.SH', note: '新备注' },
+    })
+    const noted = await actions.resolveAgentAction(note.id, 'confirm')
+    expect(noted?.status).toBe('confirmed')
+    expect(noted?.result?.previousNote).toBe('旧备注')
+    expect(await noteOf('601318')).toBe('新备注')
+
+    const remove = await actions.proposeAgentAction({
+      type: 'watchlist_remove',
+      payload: { code: '601318.SH' },
+    })
+    const removed = await actions.resolveAgentAction(remove.id, 'confirm')
+    expect(removed?.status).toBe('confirmed')
+    expect(removed?.result?.previousNote).toBe('新备注')
+    expect((await watchlistCodes()).some((code) => code.startsWith('601318'))).toBe(false)
+  })
+
   it('更新研究论点支持部分字段，示例/缺失/合并后非法都被拒绝', async () => {
     const proposed = await actions.proposeAgentAction({
       type: 'thesis_update',
@@ -231,7 +314,8 @@ describe('研究助手编辑自选与研究笔记', () => {
     expect(proposed.payload.label).toBe('高端白酒需求修复')
     const done = await actions.resolveAgentAction(proposed.id, 'confirm')
     expect(done?.status).toBe('confirmed')
-    expect(done?.result?.fields).toEqual(['status', 'confidence'])
+    // 落库的 payload 为去重做过键排序，字段列表只比集合不比顺序。
+    expect([...(done?.result?.fields as string[])].sort()).toEqual(['confidence', 'status'])
     expect((done?.result?.previous as Record<string, unknown>).status).toBe('active')
 
     const db = await dbModule.getDb()
@@ -260,6 +344,37 @@ describe('研究助手编辑自选与研究笔记', () => {
     const failed = await actions.resolveAgentAction(dirty.id, 'confirm')
     expect(failed?.status).toBe('failed')
     expect(failed?.errorMessage).toContain('论点未通过校验')
+  })
+
+  it('合并后的期限与失效条数在执行时同样被拦截', async () => {
+    const horizon = await actions.proposeAgentAction({
+      type: 'thesis_update',
+      payload: { thesisId: 'thesis-real-3', patch: { status: 'weakened' } },
+    })
+    const failedHorizon = await actions.resolveAgentAction(horizon.id, 'confirm')
+    expect(failedHorizon?.status).toBe('failed')
+    expect(failedHorizon?.errorMessage).toContain('时间范围')
+
+    const many = await actions.proposeAgentAction({
+      type: 'thesis_update',
+      payload: { thesisId: 'thesis-real-4', patch: { status: 'weakened' } },
+    })
+    const failedMany = await actions.resolveAgentAction(many.id, 'confirm')
+    expect(failedMany?.status).toBe('failed')
+    expect(failedMany?.errorMessage).toContain('1–10')
+    expect(await notifyMock.createNotification.mock.calls.length).toBe(0)
+  })
+
+  it('语义相同、键序不同的提案复用同一张确认卡', async () => {
+    const first = await actions.proposeAgentAction({
+      type: 'thesis_update',
+      payload: { thesisId: 'thesis-real-1', patch: { status: 'weakened', confidence: '低' } },
+    })
+    const second = await actions.proposeAgentAction({
+      type: 'thesis_update',
+      payload: { thesisId: 'thesis-real-1', patch: { confidence: '低', status: 'weakened' } },
+    })
+    expect(second.id).toBe(first.id)
   })
 
   it('工具暴露日志记录 id，更新复盘支持写入与清除', async () => {
@@ -324,5 +439,10 @@ describe('研究助手编辑自选与研究笔记', () => {
     const watchlist = await tools.getTool('get_watchlist')?.execute({})
     expect(watchlist).toContain('600519.SH 贵州茅台')
     expect(watchlist).toContain('行业：白酒')
+  })
+
+  it('名称检索把 % 与 _ 当普通字符，不会匹配全库', async () => {
+    expect(await tools.getTool('search_symbols')?.execute({ query: '%' })).toContain('没有找到')
+    expect(await tools.getTool('search_symbols')?.execute({ query: '_' })).toContain('没有找到')
   })
 })

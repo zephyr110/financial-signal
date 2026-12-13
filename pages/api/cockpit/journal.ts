@@ -14,6 +14,7 @@ import { ensureCockpitDemoSeed } from '../../../lib/cockpit/demo'
 import { DEMO_JOURNAL_PREFIX } from '../../../lib/cockpit/demo-markers'
 import { todayShanghai } from '../../../lib/cockpit/format'
 import { normalizeCode } from '../../../lib/cockpit/codes'
+import { parseEntryId } from '../../../lib/cockpit/ids'
 import { getJournal } from '../../../lib/cockpit/repo'
 import type { JournalEntry } from '../../../lib/cockpit/types'
 
@@ -24,18 +25,6 @@ function bodyObject(body: unknown): Record<string, unknown> {
     try { return JSON.parse(body) as Record<string, unknown> } catch { return {} }
   }
   return body && typeof body === 'object' ? body as Record<string, unknown> : {}
-}
-
-/** 只接受数字或纯数字字符串：Number() 会把 true/[2]/'0x10' 这类值强转成合法 id。 */
-function parseEntryId(value: unknown): number | null {
-  if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value > 0 ? value : null
-  }
-  if (typeof value === 'string' && /^\d+$/.test(value)) {
-    const id = Number(value)
-    return Number.isSafeInteger(id) && id > 0 ? id : null
-  }
-  return null
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {

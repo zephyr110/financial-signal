@@ -11,6 +11,7 @@ import { getDeskSnapshot, getDeskStatus, listAlerts, listJudgments } from '../de
 import { getInvestigation, listInvestigations } from '../desk/investigation';
 import { getThreadMarketContext } from '../market';
 import { CATEGORY_LABELS, sourceDisplayName } from '../constants';
+import { AGENT_ACTION_TYPES } from './action-types';
 import { proposeAgentAction, type AgentActionType } from './actions';
 import { searchWeb } from './web-search';
 import { COCKPIT_TOOLS } from './cockpit-tools';
@@ -387,7 +388,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
       properties: {
         type: {
           type: 'string',
-          description: 'watch_event | create_task | pin_project | save_memory | watchlist_add | watchlist_remove | watchlist_note | thesis_update | journal_update',
+          description: AGENT_ACTION_TYPES.join(' | '),
         },
         payload: {
           type: 'object',
