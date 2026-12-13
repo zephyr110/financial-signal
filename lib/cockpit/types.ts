@@ -4,7 +4,8 @@ import type { EvidenceDirection } from './thesis-evidence'
 
 export type SourceTier = 0 | 1 | 2 | 3
 export type EvidenceKind = 'fact' | 'inference' | 'counter' | 'conclusion'
-export type ConfidenceLabel = '低' | '中' | '高'
+export const CONFIDENCE_LABELS = ['低', '中', '高'] as const
+export type ConfidenceLabel = (typeof CONFIDENCE_LABELS)[number]
 export type TaskStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 export type TaskLane = 'core' | 'interactive' | 'background'
 export type TaskType =
@@ -32,7 +33,10 @@ export type TaskType =
   | 'paper_evaluate_outcomes'
   | 'paper_agent_plan'
   | 'paper_agent_outcomes'
-export type ThesisStatus = 'active' | 'strengthened' | 'weakened' | 'broken' | 'review_due'
+  | 'thesis_audit'
+  | 'research_watch_scan'
+export const THESIS_STATUSES = ['active', 'strengthened', 'weakened', 'broken', 'review_due'] as const
+export type ThesisStatus = (typeof THESIS_STATUSES)[number]
 export type HealthStatus = 'ok' | 'stale' | 'error' | 'demo' | 'inactive'
 
 export interface SourceRef {
@@ -189,6 +193,8 @@ export interface TodayPayload {
 export interface WatchlistItem {
   code: string
   name: string
+  /** symbols.industry_l1；未入库的代码没有行业，界面归入“未分类”。 */
+  industry?: string
   price: number | null
   changePct: number | null
   sparkline: number[]
@@ -271,6 +277,74 @@ export interface ThesisView {
   opposeCount: number
   lastReviewedAt?: string
   evidence: ThesisEvidenceView[]
+}
+
+export type ThesisAuditVerdict = 'healthy' | 'weakened' | 'broken' | 'insufficient'
+
+export interface ThesisAuditEvidenceView {
+  ref: string
+  kind: 'thesis_evidence' | 'news' | 'price' | 'alert'
+  label: string
+  detail: string
+  /** 模型对该证据与论点关系的解释（只对引用到的证据保留）。 */
+  note?: string
+  observedAt?: string
+  refId?: string
+  url?: string
+}
+
+export interface ThesisAuditSuggestedPatch {
+  status?: ThesisStatus
+  confidence?: ConfidenceLabel
+  reason?: string
+}
+
+export interface ThesisAuditView {
+  id: string
+  thesisId: string
+  thesisTitle: string
+  thesisCode: string
+  verdict: ThesisAuditVerdict
+  summary: string
+  evidence: ThesisAuditEvidenceView[]
+  suggestedPatch: ThesisAuditSuggestedPatch | null
+  createdAt: string
+  thesisUpdatedAt?: string
+  /** 论点在巡检后被编辑过：建议已过期，不能直接采纳。 */
+  stale: boolean
+  appliedAt?: string
+  dismissedAt?: string
+  model?: string
+}
+
+export type ResearchWatchTrigger = 'news' | 'price' | 'alert'
+
+export interface ResearchWatchHitView {
+  id: string
+  watchId: string
+  triggerKind: ResearchWatchTrigger
+  title: string
+  detail: string
+  refs: Record<string, unknown> | null
+  createdAt: string
+  notifiedAt?: string
+}
+
+export interface ResearchWatchView {
+  id: string
+  name: string
+  codes: string[]
+  keywords: string[]
+  triggerType: ResearchWatchTrigger
+  thresholdPct: number | null
+  cooldownMinutes: number
+  dailyLimit: number
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+  lastScanAt?: string
+  lastHitAt?: string
+  recentHits: ResearchWatchHitView[]
 }
 
 export interface StockDetail {

@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { AgentActionView } from '@/lib/agent/actions'
 import type { AgentMemoryView, MemoryScope } from '@/lib/agent/memory'
 import type { AgentProjectView } from '@/lib/agent/projects'
-import { dateShanghai, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { dateShanghai, formatShortDate, formatTime, thesisStatusLabel } from '@/lib/cockpit/format'
 import { deskApi } from './api'
 import { EmptyHint } from './ui'
 import { sanitizeErrorMessage } from '@/lib/safe-json'
@@ -21,6 +21,14 @@ const ACTION_LABEL: Record<AgentActionView['type'], string> = {
   create_task: '创建任务',
   pin_project: '加入项目',
   save_memory: '保存记忆',
+  watchlist_add: '加入自选',
+  watchlist_remove: '移出自选',
+  watchlist_note: '修改自选备注',
+  thesis_update: '更新研究论点',
+  journal_update: '更新研究日志',
+  research_watch_add: '添加研究值守',
+  research_watch_remove: '删除研究值守',
+  research_play_add: '开始研究任务',
 }
 
 const SCOPE_LABEL: Record<MemoryScope, string> = {
@@ -45,6 +53,42 @@ function actionSummary(action: AgentActionView): string {
       return String(payload.title || payload.note || '加入研究项目')
     case 'save_memory':
       return `${String(payload.key || '')}：${String(payload.value || '').slice(0, 60)}`
+    case 'watchlist_add': {
+      const target = [payload.code, payload.name].filter(Boolean).map(String).join(' ') || '未指定'
+      return `加入自选：${target}${payload.note ? ` · 备注：${String(payload.note)}` : ''}`
+    }
+    case 'watchlist_remove':
+      return `移出自选：${[payload.code, payload.name].filter(Boolean).map(String).join(' ') || '未指定'}`
+    case 'watchlist_note': {
+      const target = [payload.code, payload.name].filter(Boolean).map(String).join(' ') || '未指定'
+      return `修改自选备注：${target} · ${payload.note ? String(payload.note) : '清空备注'}`
+    }
+    case 'thesis_update': {
+      const patch = payload.patch && typeof payload.patch === 'object'
+        ? payload.patch as Record<string, unknown>
+        : {}
+      const changes = Object.entries(patch).map(([key, value]) => {
+        if (key === 'status') return `状态→${thesisStatusLabel(String(value))}`
+        if (key === 'confidence') return `置信度→${String(value)}`
+        if (key === 'code') return `代码→${String(value)}`
+        if (key === 'title') return `标题→${String(value)}`
+        if (key === 'horizon') return `期限→${String(value)}`
+        if (key === 'claim') return '主张已更新'
+        if (key === 'invalidation') return '失效条件已更新'
+        return `${key} 已更新`
+      })
+      return `更新论点「${String(payload.label || '')}」：${changes.join('，')}`
+    }
+    case 'journal_update': {
+      const target = payload.label ? `（${String(payload.label)}）` : ''
+      return `更新日志${target}：${payload.outcomeNote ? String(payload.outcomeNote).slice(0, 60) : '清除复盘备注'}`
+    }
+    case 'research_watch_add':
+      return `创建研究值守：${String(payload.name || '未命名')} · ${String(payload.triggerType || '')}`
+    case 'research_watch_remove':
+      return `删除研究值守：${String(payload.name || payload.watchId || '未命名')}`
+    case 'research_play_add':
+      return `开始研究任务：${String(payload.title || [payload.code, payload.industry].filter(Boolean).map(String).join(' ') || '未指定')}${payload.focus ? ` · ${String(payload.focus)}` : ''}`
     default:
       return '待确认动作'
   }
@@ -213,7 +257,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
 
             <TabsContent value="actions" className="p-0">
               {!loading && actions.length === 0 && (
-                <EmptyHint>没有待确认动作。研究助手提议的关注、任务、记忆会先出现在这里，确认后才执行。</EmptyHint>
+                <EmptyHint>没有待确认动作。研究助手提议的关注、任务、记忆、自选变更与研究笔记更新会先出现在这里，确认后才执行。</EmptyHint>
               )}
               {actions.map((action) => (
                 <div key={action.id} className="relative px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">

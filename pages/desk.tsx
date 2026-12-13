@@ -359,7 +359,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
               <div>
                 <p className="text-[15px] font-medium">{loadError ? '投研台数据加载失败' : '还没有投研快照'}</p>
                 <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                  {loadError || '点击下方按钮拉取行情与公告，生成当天的市场与行业判断。'}
+                  {loadError || '点击下方按钮拉取行情与公告，生成最近交易日的市场与行业判断。'}
                 </p>
               </div>
               <Button
@@ -374,7 +374,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                 }}
               >
                 {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-                {loadError ? '重试加载' : '生成今日快照'}
+                {loadError ? '重试加载' : '生成最新快照'}
               </Button>
               {snapshot.realtime.length > 0 && (
                 <div className="mt-2 w-full max-w-md">
@@ -431,7 +431,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                   </div>
                 ) : (
                   <div className="flex min-h-0 flex-col xl:flex-1">
-                    <EmptyHint>今天还没有生成市场判断，点右上角“刷新数据”拉取行情与公告。</EmptyHint>
+                    <EmptyHint>还没有生成市场判断，点右上角“刷新数据”拉取行情与公告。</EmptyHint>
                     <div className="p-2">
                       <RealtimeQuotes quotes={snapshot.realtime} />
                     </div>

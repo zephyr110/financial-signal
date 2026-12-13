@@ -172,7 +172,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
       <p className="ck-hero-pad-x text-[12px] leading-5 text-muted-foreground">
         初始 {formatCny(experiment.initialCashCents)} ·{' '}
         {nav.latest
-          ? `截至 ${formatShortDate(nav.latest.tradeDate)} 收盘${nav.latest.quality === 'warn' ? '（含非当日价）' : ''}`
+          ? `截至 ${formatShortDate(nav.latest.tradeDate)} 收盘${nav.latest.quality === 'warn' ? '（含非该交易日价格）' : ''}`
           : '首次结算后生成净值'}
         {' '}· 投资经理全权自主操作，你无需确认任何交易
       </p>

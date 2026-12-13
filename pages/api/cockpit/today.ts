@@ -13,7 +13,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     const payload = await getTodayPayload(date)
     if (!payload) {
-      return sendError(req, res, 404, 'NO_BRIEF', '还没有收盘简报，先运行“生成今日简报”任务')
+      return sendError(req, res, 404, 'NO_BRIEF', '还没有收盘简报，先运行“生成收盘简报”任务')
     }
     const [meta, marginAsOf] = await Promise.all([
       buildMeta(payload.generatedAt),

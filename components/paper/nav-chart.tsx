@@ -16,9 +16,9 @@ type NavPoint = PaperSummary['nav']['series'][number]
 
 const RANGES = [
   { key: 'all', label: '全部' },
-  { key: 120, label: '近120日' },
-  { key: 60, label: '近60日' },
-  { key: 20, label: '近20日' },
+  { key: 120, label: '近120个交易日' },
+  { key: 60, label: '近60个交易日' },
+  { key: 20, label: '近20个交易日' },
 ] as const
 
 type RangeKey = (typeof RANGES)[number]['key']
@@ -194,7 +194,7 @@ export function NavChart({
                       <dd className="tabular-nums">{formatCny(row.agent)}</dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted-foreground">当日收益</dt>
+                      <dt className="text-muted-foreground">该日收益</dt>
                       <dd className={cn('tabular-nums', positiveTone(row.dailyReturnBp))}>
                         {formatBpPct(row.dailyReturnBp)}
                       </dd>

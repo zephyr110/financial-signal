@@ -1,6 +1,7 @@
 import { createClient } from '@libsql/client';
 import type { Client, InStatement, Transaction, TransactionMode } from '@libsql/client';
 import { industryDisplayName } from './constants';
+import { AGENT_ACTION_TYPES } from './agent/action-types';
 import { cachedRead, readCacheKey, READ_CACHE_TTL, clearReadCache } from './read-cache';
 import { ftsMatchQuery, hasFtsTable } from './search/fts';
 import crypto from 'crypto';
@@ -194,7 +195,13 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 21, name: '两融余额日汇总（融资/融券/买入/流通市值）', up: migrationMarginOverview },
   { version: 22, name: '待深分信号部分索引', up: migrationAnalysisDeepPendingIndex },
   { version: 23, name: '场内基金交易：板别扩围与基金基础信息', up: migrationPaperFundTrading },
+  { version: 24, name: '安全动作扩围到驾驶舱面板编辑', up: migrationAgentActionPanelEditTypes },
+  { version: 25, name: '论点巡检与研究值守', up: migrationResearchDesk },
+  { version: 26, name: '研究任务计划（Playbook）', up: migrationResearchPlay },
 ];
+
+/** agent_action.type 的 CHECK 值列表；与 TS 联合共用 AGENT_ACTION_TYPES。 */
+const AGENT_ACTION_TYPE_LIST = AGENT_ACTION_TYPES.map((type) => `'${type}'`).join(',');
 
 /** v5：backtest_result 补 direction 列（事件极性:long/short/neutral/mixed;NULL=迁移前遗留）。
  * 幂等 ALTER 仿 v2 docurl:列已存在则跳过。方向由 runBacktest 按当日信号 sentiment 聚合写入,
@@ -811,7 +818,7 @@ async function migrationAgentMemorySchema(db) {
       id TEXT PRIMARY KEY,
       session_id TEXT,
       turn_id TEXT,
-      type TEXT NOT NULL CHECK (type IN ('watch_event','create_task','pin_project','save_memory')),
+      type TEXT NOT NULL CHECK (type IN (${AGENT_ACTION_TYPE_LIST})),
       payload_json TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','rejected','expired','failed')),
       result_json TEXT,
@@ -907,6 +914,238 @@ async function migrationAgentUserScope(db) {
     await addColumnIfMissing(db, table, 'user_id', 'INTEGER')
     await db.execute(indexSql)
   }
+}
+
+/** v24 重建用的建表语句：字段与 v14+v17 的完成态一致，CHECK 列表来自 AGENT_ACTION_TYPES。 */
+function agentActionTableSql(name: string): string {
+  return `CREATE TABLE IF NOT EXISTS ${name} (
+      id TEXT PRIMARY KEY,
+      session_id TEXT,
+      turn_id TEXT,
+      type TEXT NOT NULL CHECK (type IN (${AGENT_ACTION_TYPE_LIST})),
+      payload_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','rejected','expired','failed')),
+      result_json TEXT,
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      expires_at TEXT,
+      resolved_at TEXT,
+      user_id INTEGER
+    )`
+}
+
+/** v24：安全动作扩围到自选/研究笔记编辑。SQLite 改不了 CHECK，只能重建表；
+ *  存量类型的 CHECK 都相容，直接搬列。重建走写事务并在事务内复查：并发实例
+ *  后到时会看到新表直接跳过，不会删掉别人已搬好的副本。 */
+async function migrationAgentActionPanelEditTypes(db) {
+  const hasMain = await tableExists(db, 'agent_action')
+  const hasTmp = await tableExists(db, 'agent_action_v24')
+  if (!hasMain && !hasTmp) {
+    // 表被带外删除：补建空表，不能把“缺表”静默记成迁移完成。
+    await db.execute(agentActionTableSql('agent_action'))
+  } else if (hasMain) {
+    const def = await db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+    if (String(def.rows[0]?.sql || '').includes('watchlist_add')) {
+      if (hasTmp) await db.execute('DROP TABLE agent_action_v24')
+    } else {
+      const tx = await db.transaction('write')
+      try {
+        // 事务内重新判断：并发实例可能已经完成重建。
+        const current = await tx.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+        if (!String(current.rows[0]?.sql || '').includes('watchlist_add')) {
+          await tx.executeMultiple(`DROP TABLE IF EXISTS agent_action_v24;
+            ${agentActionTableSql('agent_action_v24')};
+            INSERT INTO agent_action_v24
+              (id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at)
+              SELECT id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at
+              FROM agent_action;
+            DROP TABLE agent_action;
+            ALTER TABLE agent_action_v24 RENAME TO agent_action;`)
+        } else if (await tableExists(tx, 'agent_action_v24')) {
+          await tx.execute('DROP TABLE agent_action_v24')
+        }
+        await tx.commit()
+      } catch (err) {
+        try { await tx.rollback() } catch { /* tx already closed */ }
+        throw err
+      }
+    }
+  } else {
+    // 只有副本：上次重建中断在 DROP 之后，副本已完整，改名续跑。
+    try {
+      await db.execute('ALTER TABLE agent_action_v24 RENAME TO agent_action')
+    } catch (err) {
+      if (!(await tableExists(db, 'agent_action'))) throw err
+    }
+  }
+  // DROP TABLE 会带走旧索引；放在所有分支之后，完成态重跑也能补建。
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_status ON agent_action(status, created_at DESC)')
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_user ON agent_action(user_id, status, created_at DESC)')
+}
+
+/** v25：论点巡检与研究值守。agent_action 的 CHECK 再次扩围；
+ *  重建逻辑与 v24 相同，但临时表与标记独立，避免改历史迁移。 */
+async function migrationResearchDesk(db) {
+  await db.executeMultiple(`
+    CREATE TABLE IF NOT EXISTS thesis_audit (
+      id TEXT PRIMARY KEY,
+      thesis_id TEXT NOT NULL,
+      thesis_updated_at TEXT,
+      code TEXT NOT NULL,
+      verdict TEXT NOT NULL CHECK (verdict IN ('healthy','weakened','broken','insufficient')),
+      summary TEXT NOT NULL,
+      evidence_json TEXT NOT NULL,
+      suggested_patch_json TEXT,
+      prompt_version TEXT NOT NULL,
+      model TEXT,
+      cost_micros INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      applied_at TEXT,
+      dismissed_at TEXT,
+      applied_action_id TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_thesis_audit_thesis
+      ON thesis_audit(thesis_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_thesis_audit_created
+      ON thesis_audit(created_at);
+
+    CREATE TABLE IF NOT EXISTS research_watch (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      codes_json TEXT NOT NULL,
+      keywords_json TEXT NOT NULL,
+      trigger_type TEXT NOT NULL CHECK (trigger_type IN ('news','price','alert')),
+      threshold_pct REAL,
+      cooldown_minutes INTEGER NOT NULL DEFAULT 720,
+      daily_limit INTEGER NOT NULL DEFAULT 3,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+      user_id INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_scan_at TEXT,
+      last_hit_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_research_watch_user
+      ON research_watch(user_id, enabled);
+    CREATE INDEX IF NOT EXISTS idx_research_watch_enabled
+      ON research_watch(enabled);
+
+    CREATE TABLE IF NOT EXISTS research_watch_hit (
+      id TEXT PRIMARY KEY,
+      watch_id TEXT NOT NULL,
+      trigger_key TEXT NOT NULL,
+      trigger_kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      refs_json TEXT,
+      created_at TEXT NOT NULL,
+      notified_at TEXT,
+      UNIQUE(watch_id, trigger_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_research_watch_hit_watch
+      ON research_watch_hit(watch_id, created_at DESC);
+  `)
+  await migrationAgentActionResearchWatchTypes(db)
+}
+
+async function migrationAgentActionResearchWatchTypes(db) {
+  const hasMain = await tableExists(db, 'agent_action')
+  const hasTmp = await tableExists(db, 'agent_action_v25')
+  if (!hasMain && !hasTmp) {
+    await db.execute(agentActionTableSql('agent_action'))
+  } else if (hasMain) {
+    const def = await db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+    if (String(def.rows[0]?.sql || '').includes('research_watch_add')) {
+      if (hasTmp) await db.execute('DROP TABLE agent_action_v25')
+    } else {
+      const tx = await db.transaction('write')
+      try {
+        const current = await tx.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+        if (!String(current.rows[0]?.sql || '').includes('research_watch_add')) {
+          await tx.executeMultiple(`DROP TABLE IF EXISTS agent_action_v25;
+            ${agentActionTableSql('agent_action_v25')};
+            INSERT INTO agent_action_v25
+              (id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at)
+              SELECT id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at
+              FROM agent_action;
+            DROP TABLE agent_action;
+            ALTER TABLE agent_action_v25 RENAME TO agent_action;`)
+        } else if (await tableExists(tx, 'agent_action_v25')) {
+          await tx.execute('DROP TABLE agent_action_v25')
+        }
+        await tx.commit()
+      } catch (err) {
+        try { await tx.rollback() } catch { /* tx already closed */ }
+        throw err
+      }
+    }
+  } else {
+    try {
+      await db.execute('ALTER TABLE agent_action_v25 RENAME TO agent_action')
+    } catch (err) {
+      if (!(await tableExists(db, 'agent_action'))) throw err
+    }
+  }
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_status ON agent_action(status, created_at DESC)')
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_user ON agent_action(user_id, status, created_at DESC)')
+}
+
+/** v26：研究任务计划复用深挖调查表。approved_at 是计划行的确认门：
+ *  只有计划行（plan_json 非空）未确认时拒绝执行；旧调查与报警深挖创建即视为已确认。 */
+async function migrationResearchPlay(db) {
+  await addColumnIfMissing(db, 'desk_investigations', 'symbol_code', 'TEXT')
+  await addColumnIfMissing(db, 'desk_investigations', 'industry', 'TEXT')
+  await addColumnIfMissing(db, 'desk_investigations', 'plan_json', 'TEXT')
+  await addColumnIfMissing(db, 'desk_investigations', 'approved_at', 'TEXT')
+  await db.execute(
+    'UPDATE desk_investigations SET approved_at = created_at WHERE approved_at IS NULL AND plan_json IS NULL',
+  )
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_investigations_symbol ON desk_investigations(symbol_code, created_at DESC)',
+  )
+  await migrationAgentActionResearchPlayTypes(db)
+}
+
+async function migrationAgentActionResearchPlayTypes(db) {
+  const hasMain = await tableExists(db, 'agent_action')
+  const hasTmp = await tableExists(db, 'agent_action_v26')
+  if (!hasMain && !hasTmp) {
+    await db.execute(agentActionTableSql('agent_action'))
+  } else if (hasMain) {
+    const def = await db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+    if (String(def.rows[0]?.sql || '').includes('research_play_add')) {
+      if (hasTmp) await db.execute('DROP TABLE agent_action_v26')
+    } else {
+      const tx = await db.transaction('write')
+      try {
+        const current = await tx.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+        if (!String(current.rows[0]?.sql || '').includes('research_play_add')) {
+          await tx.executeMultiple(`DROP TABLE IF EXISTS agent_action_v26;
+            ${agentActionTableSql('agent_action_v26')};
+            INSERT INTO agent_action_v26
+              (id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at)
+              SELECT id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at
+              FROM agent_action;
+            DROP TABLE agent_action;
+            ALTER TABLE agent_action_v26 RENAME TO agent_action;`)
+        } else if (await tableExists(tx, 'agent_action_v26')) {
+          await tx.execute('DROP TABLE agent_action_v26')
+        }
+        await tx.commit()
+      } catch (err) {
+        try { await tx.rollback() } catch { /* tx already closed */ }
+        throw err
+      }
+    }
+  } else {
+    try {
+      await db.execute('ALTER TABLE agent_action_v26 RENAME TO agent_action')
+    } catch (err) {
+      if (!(await tableExists(db, 'agent_action'))) throw err
+    }
+  }
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_status ON agent_action(status, created_at DESC)')
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_user ON agent_action(user_id, status, created_at DESC)')
 }
 
 /** v18：消息分支树。存量线性会话回填 parent/selected_child；

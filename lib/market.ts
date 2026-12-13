@@ -579,7 +579,7 @@ export async function getTodayMarketData(limit = 8) {
   const db = await getDb();
   // 只看精选板块：动态解析出的概念板块进同一张表，按涨幅截断会挤掉原来的主流板块
   const result = await db.execute({
-    sql: `SELECT name, close, change_pct FROM market_data
+    sql: `SELECT name, close, change_pct, trade_date FROM market_data
           WHERE trade_date = (SELECT MAX(trade_date) FROM market_data)
             AND change_pct IS NOT NULL
             AND code IN (${curated})
@@ -600,7 +600,7 @@ export async function getLatestMarketData() {
     async () => {
   const db = await getDb();
   const result = await db.execute({
-    sql: `SELECT code, name, change_pct FROM market_data
+    sql: `SELECT code, name, change_pct, trade_date FROM market_data
           WHERE trade_date = (SELECT MAX(trade_date) FROM market_data)
             AND change_pct IS NOT NULL
           ORDER BY name`,
@@ -662,7 +662,8 @@ export async function getBacktestSummary() {
 }
 
 /**
- * P2.4 线索页市场上下文：线程涉及行业的今日行情 + 近 30 天回测行。
+ * P2.4 线索页市场上下文：线程涉及行业最近交易日的行情 + 近 30 天回测行。
+ * marketTradeDate 供展示层注明收盘日期，避免休市日把上一交易日读成“今日”。
  * 供 /api/thread/[id] 与 thread/[id].tsx SSG 共用（与 signal 详情页同构组装）。
  */
 export async function getThreadMarketContext(industries: string[]) {
@@ -672,8 +673,10 @@ export async function getThreadMarketContext(industries: string[]) {
     getBacktestByIndustry(30),
     loadResolvedSectors().catch(() => ({})),
   ]);
+  const marketTradeDate = today?.[0]?.trade_date ? String(today[0].trade_date) : null;
   return {
     market: selectThreadMarket(today || [], inds, resolved),
+    marketTradeDate,
     // 回测行存的是信号里的原始行业名，按名称匹配
     backtest: (backtest || []).filter((b) => industryMatches(String(b.industry ?? ''), inds)),
   };

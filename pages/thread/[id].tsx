@@ -279,7 +279,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                 )}
               </div>
 
-              {/* ── 段③ 市场反应：今日板块涨跌 + 行业回测 ── */}
+              {/* ── 段③ 市场反应：最近交易日板块涨跌 + 行业回测 ── */}
               <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
                 <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
                   <TrendingUp className="h-4 w-4 text-primary" />
@@ -289,9 +289,15 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                   <>
                     {thread.market?.length > 0 && (
                       <div className="mb-3">
-                        <span className="text-xs text-muted-foreground block mb-1.5">
-                          今日板块涨跌
-                        </span>
+                        {/* 行情取 MAX(trade_date)：休市或未刷新时是上一交易日，不写“今日” */}
+                        <div className="mb-1.5 flex items-center justify-between">
+                          <span className="text-xs text-muted-foreground">板块涨跌</span>
+                          <span className="text-xs text-muted-foreground">
+                            {thread.marketTradeDate
+                              ? `最近交易日 ${formatDate(thread.marketTradeDate)} 收盘`
+                              : '最近交易日收盘'}
+                          </span>
+                        </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {thread.market.map((m: any) => {
                             const raw = m.change_pct;
@@ -388,7 +394,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                   </>
                 ) : (
                   <p className="text-xs text-muted-foreground text-center py-4">
-                    还没有取到相关板块行情；行情入库后这里会显示当日涨跌与行业回测。
+                    还没有取到相关板块行情；行情入库后这里会显示最近交易日的涨跌与行业回测。
                   </p>
                 )}
               </div>
@@ -478,7 +484,12 @@ export async function getStaticProps({ params }: { params: { id: string } }) {
 
     return {
       props: {
-        data: { ...thread, market: context.market, backtest: context.backtest },
+        data: {
+          ...thread,
+          market: context.market,
+          marketTradeDate: context.marketTradeDate,
+          backtest: context.backtest,
+        },
         error: null,
       },
       revalidate: 3600,

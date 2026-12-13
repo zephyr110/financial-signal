@@ -142,6 +142,20 @@ export interface DeskStatus {
 export type InvestigationStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 export type InvestigationFeedback = 'useful' | 'wrong' | 'incomplete'
 
+export type ResearchPlayTemplate = 'symbol_track' | 'industry_event'
+
+/** 计划由代码确定性生成：问题清单、数据来源与预算都可在执行前核对。 */
+export interface ResearchPlayPlan {
+  template: ResearchPlayTemplate
+  title: string
+  symbolCode?: string
+  industry?: string
+  focus?: string
+  questions: string[]
+  sources: string[]
+  estimate: { maxTurns: number; timeoutSeconds: number; note: string }
+}
+
 export interface InvestigationStepView {
   stepNo: number
   kind: string
@@ -158,6 +172,11 @@ export interface InvestigationView {
   id: string
   alertId?: string
   judgmentId?: string
+  symbolCode?: string
+  industry?: string
+  /** 研究任务（Playbook）才有；报警深挖为空。 */
+  plan?: ResearchPlayPlan
+  approvedAt?: string
   status: InvestigationStatus
   triggerReason: string
   question: string

@@ -297,7 +297,7 @@ describe('PaperOverview', () => {
     expect(screen.queryByRole('button', { name: /逐日净值/ })).not.toBeInTheDocument()
 
     const all = screen.getByRole('button', { name: '全部' })
-    const near = screen.getByRole('button', { name: '近20日' })
+    const near = screen.getByRole('button', { name: '近20个交易日' })
     expect(all).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(near)
     expect(near).toHaveAttribute('aria-pressed', 'true')

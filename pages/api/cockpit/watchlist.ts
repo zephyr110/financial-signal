@@ -1,5 +1,4 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { getDb } from '../../../lib/db'
 import {
   buildMeta,
   ensureMethod,
@@ -13,7 +12,7 @@ import { normalizeCode } from '../../../lib/cockpit/codes'
 import { ensureCockpitDemoSeed } from '../../../lib/cockpit/demo'
 import { liveQuotesAvailable } from '../../../lib/cockpit/live-mode'
 import { getWatchlist } from '../../../lib/cockpit/repo'
-import { enqueueMarketBackfill } from '../../../lib/cockpit/tasks'
+import { removeWatchlistItem, upsertWatchlistItem } from '../../../lib/cockpit/watchlist-store'
 
 function bodyObject(body: unknown): Record<string, unknown> {
   if (typeof body === 'string') {
@@ -40,10 +39,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!code) {
       return sendError(req, res, 400, 'INVALID_CODE', '股票代码应为 600519、600519.SH 或 SH600519')
     }
-    const db = await getDb()
 
     if (req.method === 'DELETE') {
-      await db.execute({ sql: 'DELETE FROM watchlist_items WHERE code = ?', args: [code] })
+      await removeWatchlistItem(code)
       noStore(res)
       return res.status(200).json({ data: await getWatchlist({ live }), meta: await buildMeta() })
     }
@@ -57,18 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (note.length > 200) {
       return sendError(req, res, 400, 'INVALID_NOTE', '备注最多 200 字')
     }
-    await db.execute({
-      sql: `INSERT INTO watchlist_items (code, note, created_at) VALUES (?, ?, ?)
-            ON CONFLICT(code) DO UPDATE SET note =
-              CASE WHEN ? = 1 THEN excluded.note ELSE watchlist_items.note END`,
-      args: [code, note || null, new Date().toISOString(), noteProvided ? 1 : 0],
-    })
-    try {
-      await enqueueMarketBackfill(code)
-    } catch (err) {
-      // 补库排队失败不影响自选写入；下次行情入库会再扫一遍漏项。
-      console.error('[cockpit/watchlist] backfill', err instanceof Error ? err.message : err)
-    }
+    await upsertWatchlistItem({ code, note: noteProvided ? note : null, noteProvided })
     noStore(res)
     return res.status(201).json({ data: await getWatchlist({ live }), meta: await buildMeta() })
   } catch (err) {

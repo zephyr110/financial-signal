@@ -118,7 +118,7 @@ export default function TodayPage({
           <TodayAutoRefresh signature="" />
           {loadError ? (
             <EmptyState
-              title="今日简报加载失败"
+              title="收盘简报加载失败"
               actions={(
                 <Link className={buttonVariants({ size: 'sm' })} href="/today">重新加载</Link>
               )}
@@ -130,15 +130,15 @@ export default function TodayPage({
               <LiveIndexCard initialQuotes={liveQuotes} />
               <LeverageStrip view={leverage} />
               <EmptyState
-                title="今天还没有收盘简报"
+                title="还没有收盘简报"
                 actions={(
                   <>
-                    <Link className={buttonVariants({ size: 'sm' })} href="/tasks">生成今日简报</Link>
+                    <Link className={buttonVariants({ size: 'sm' })} href="/tasks">生成收盘简报</Link>
                     <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/watchlist">先看自选</Link>
                   </>
                 )}
               >
-                简报由收盘行情、政策与公告共同生成。数据源未就绪时会标注降级原因，不会用旧数据充当今日简报。
+                简报由收盘行情、政策与公告共同生成。数据源未就绪时会标注降级原因，不会用旧数据冒充最新简报。
               </EmptyState>
             </>
           )}
@@ -154,18 +154,18 @@ export default function TodayPage({
     notice = { title: '今天休市', detail: `下方为最近交易日 ${reportDateCn} 的简报。`, action: false }
   } else if (briefState === 'pending-generate') {
     notice = {
-      title: '今日简报尚未生成',
+      title: '收盘简报尚未生成',
       detail: `今日行情已入库；生成后这里会换成今日简报。下方仍是 ${reportDateCn} 的简报。`,
       action: true,
     }
   } else if (briefState === 'pending-close') {
     notice = {
-      title: '今日简报尚未生成',
+      title: '收盘简报尚未生成',
       detail: `今日收盘行情尚未入库，约 15:45 完成后可生成。下方仍是 ${reportDateCn} 的简报。`,
       action: false,
     }
   } else if (briefState === 'unknown') {
-    notice = { title: '今日简报尚未生成', detail: `下方为最近一期 ${reportDateCn} 的简报。`, action: true }
+    notice = { title: '收盘简报尚未生成', detail: `下方为最近一期 ${reportDateCn} 的简报。`, action: true }
   }
   const confidenceInputs = [
     ['数据完整度', hero.confidence.inputs.completeness],
@@ -284,12 +284,12 @@ export default function TodayPage({
           <SectionHeader
             id="impact-title"
             title="对你的影响"
-            detail="按当日涨跌幅绝对值取持仓与自选的前 3 个标的；只描述影响，不给出买卖建议。"
+            detail="按简报交易日的涨跌幅绝对值取持仓与自选的前 3 个标的；只描述影响，不给出买卖建议。"
             action={<SectionLink href="/portfolio">持仓详情</SectionLink>}
           />
           {impacts.length === 0 ? (
             <EmptyState title="没有可计算的持仓或自选行情">
-              当日收盘行情没有覆盖你的持仓与自选，影响分析留空，不推测涨跌。
+              该交易日收盘行情没有覆盖你的持仓与自选，影响分析留空，不推测涨跌。
             </EmptyState>
           ) : (
             <div className="ck-card ck-impact-list">

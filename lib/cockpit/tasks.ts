@@ -21,6 +21,8 @@ import { ingestOfficialDocuments } from './sources/official'
 import { refreshDesk } from '../desk/engine'
 import { createInvestigation, listInvestigations, queueAutoInvestigations, runInvestigation } from '../desk/investigation'
 import { runPaperAgentOutcomes, runPaperAgentPlan } from '../paper/agent'
+import { runThesisAudits } from '../desk/thesis-audit'
+import { scanResearchWatches } from '../desk/research-watch'
 import {
   runPaperCards,
   runPaperCutoff,
@@ -61,11 +63,18 @@ export const TASK_TYPES: TaskType[] = [
   'paper_evaluate_outcomes',
   'paper_agent_plan',
   'paper_agent_outcomes',
+  'thesis_audit',
+  'research_watch_scan',
 ]
 
 /** 核心链路、交互研究与后台管线分 lane：深挖/新闻再慢也不阻塞收盘入库。 */
 const INTERACTIVE_TYPES = new Set<TaskType>(['ask', 'symbol_deep_dive', 'desk_investigation'])
-const BACKGROUND_TYPES = new Set<TaskType>(['news_pipeline', 'market_snapshot'])
+const BACKGROUND_TYPES = new Set<TaskType>([
+  'news_pipeline',
+  'market_snapshot',
+  'thesis_audit',
+  'research_watch_scan',
+])
 const TASK_LANES: TaskLane[] = ['core', 'interactive', 'background']
 const MAX_ATTEMPTS = 2
 const LEASE_MS = 5 * 60 * 1000
@@ -107,6 +116,8 @@ const TASK_LABEL: Record<string, string> = {
   paper_evaluate_outcomes: '模拟盘决策评估',
   paper_agent_plan: '投资经理 agent 制定计划',
   paper_agent_outcomes: '投资经理 agent 决策评估',
+  thesis_audit: '论点巡检',
+  research_watch_scan: '研究值守扫描',
 }
 
 type Row = Record<string, unknown>
@@ -381,6 +392,44 @@ export async function queueWatchlistBackfills(limit = MAX_BACKFILLS_PER_SWEEP): 
   }
 }
 
+/**
+ * 新闻管线跑完后顺带扫值守；按小时幂等，重复扫描由 trigger_key 去重兜底。
+ * 附属步骤失败不能把已经完成的新闻管线任务判成失败。
+ */
+export async function queueResearchWatchScan(notify = true): Promise<string | null> {
+  if (process.env.COCKPIT_DEMO === '1') return null
+  try {
+    const bucket = new Date().toISOString().slice(0, 13)
+    const task = await enqueueTask({
+      type: 'research_watch_scan',
+      params: { notify },
+      idempotencyKey: `watch-scan:${bucket}`,
+    })
+    if (task.status === 'queued') scheduleTaskDrain()
+    return task.id
+  } catch (err) {
+    console.error('[cockpit/tasks] watch scan', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+/** 每个交易日最多自动巡检一次，模型调用次数另受每日上限约束。 */
+export async function queueAutoThesisAudit(tradeDate: string, notify = true): Promise<string | null> {
+  if (process.env.COCKPIT_DEMO === '1') return null
+  try {
+    const task = await enqueueTask({
+      type: 'thesis_audit',
+      params: { limit: 2, notify },
+      idempotencyKey: `thesis-audit:${tradeDate}`,
+    })
+    if (task.status === 'queued') scheduleTaskDrain()
+    return task.id
+  } catch (err) {
+    console.error('[cockpit/tasks] thesis audit', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
 async function setProgress(id: string, progress: number, step: string): Promise<void> {
   const db = await getDb()
   await db.execute({
@@ -519,6 +568,8 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         .reduce((sum, [, value]) => sum + (value || 0), 0)
 
       if (!await llmConfigured()) {
+        // 值守扫描是确定性的，不依赖 LLM，新闻抓到就该扫。
+        await queueResearchWatchScan()
         return { fetched, duplicates: counts.duplicates || 0, analyzed: 0, deepAnalyzed: 0, threads: 0, skipped: 'no_llm' }
       }
 
@@ -554,6 +605,7 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         threads = events.threads?.length || 0
       }
 
+      await queueResearchWatchScan()
       return {
         fetched,
         duplicates: counts.duplicates || 0,
@@ -729,8 +781,10 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         taskId: task.id,
       })
       await setProgress(task.id, 92, '发布简报并写入通知')
+      const auditQueued = await queueAutoThesisAudit(ingest.tradeDate)
       return {
         tradeDate: ingest.tradeDate,
+        auditQueued: Boolean(auditQueued),
         ingest: {
           source: ingest.source,
           fallbackFromTushare: ingest.fallbackFromTushare,
@@ -877,6 +931,66 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         codes: target.map((thesis) => thesis.code),
       }
     }
+    case 'thesis_audit': {
+      await setProgress(task.id, 20, '选择待巡检论点')
+      let thesisIds: string[] | undefined
+      const code = typeof params.code === 'string' ? params.code.trim() : ''
+      if (code) {
+        const normalized = normalizeCode(code) || code
+        const targets = (await getTheses()).filter((thesis) => thesis.code === normalized || thesis.code === code)
+        if (targets.length === 0) throw new Error('没有匹配的论点')
+        thesisIds = targets.map((thesis) => thesis.id)
+      } else if (Array.isArray(params.thesisIds)) {
+        thesisIds = params.thesisIds
+          .filter((item): item is string => typeof item === 'string')
+          .slice(0, 3)
+      }
+      await setProgress(task.id, 45, '收集新闻、行情与预警证据')
+      const result = await runThesisAudits({
+        thesisIds,
+        limit: Math.max(1, Math.min(3, num(params.limit, 2))),
+        force: params.force === true,
+        notify: params.notify !== false,
+        taskId: task.id,
+      })
+      const verdicts = result.audits.reduce<Record<string, number>>((acc, audit) => {
+        acc[audit.verdict] = (acc[audit.verdict] || 0) + 1
+        return acc
+      }, {})
+      await setProgress(task.id, 90, '写入巡检结果')
+      return {
+        noLlm: Boolean(result.noLlm),
+        reviewed: result.audits.length + result.reused.length,
+        audits: result.audits.length,
+        reused: result.reused.length,
+        suggested: result.audits.filter((audit) => audit.suggestedPatch).length,
+        verdicts,
+        failures: result.failures,
+        skipped: result.skipped,
+      }
+    }
+    case 'research_watch_scan': {
+      await setProgress(task.id, 25, '扫描新闻、行情与预警')
+      const watchId = typeof params.watchId === 'string' ? params.watchId.trim() : ''
+      // 定时任务跨账号扫描；命中后的通知靠冷却与每日上限节流。
+      const result = await scanResearchWatches({
+        id: watchId || undefined,
+        allUsers: true,
+        notify: params.notify !== false,
+      })
+      await setProgress(task.id, 90, '写入命中与提醒')
+      return {
+        scanned: result.scanned,
+        hits: result.hits.length,
+        notified: result.notified,
+        skipped: result.skipped,
+        recent: result.hits.slice(0, 5).map((hit) => ({
+          watchId: hit.watchId,
+          kind: hit.triggerKind,
+          title: hit.title,
+        })),
+      }
+    }
     case 'ask': {
       const question = typeof params.question === 'string' ? params.question.trim() : ''
       if (!question) throw new Error('问题不能为空')
@@ -1013,6 +1127,40 @@ function taskNotification(
       return {
         title: '论点复核完成',
         body: `已复核 ${String(data.reviewed ?? 0)} 条论点${data.weakened ? `，其中 ${String(data.weakened)} 条出现反证` : ''}。`,
+        deepLink: '/research',
+        severity: 'info',
+      }
+    case 'thesis_audit': {
+      if (data.noLlm) {
+        return {
+          title: '论点巡检已跳过',
+          body: '未配置模型，本次未执行巡检；证据包仍可通过手动巡检生成。',
+          deepLink: '/research',
+          severity: 'info',
+        }
+      }
+      const failures = Array.isArray(data.failures) ? data.failures.length : 0
+      return {
+        title: data.audits ? '论点巡检完成' : '论点巡检未产生新结论',
+        body: [
+          `复核 ${String(data.reviewed ?? 0)} 条`,
+          data.audits ? `新巡检 ${String(data.audits)} 条` : '',
+          data.reused ? `复用 ${String(data.reused)} 条` : '',
+          data.suggested ? `${String(data.suggested)} 条有建议` : '',
+          failures ? `${String(failures)} 条失败` : '',
+        ].filter(Boolean).join(' · '),
+        deepLink: '/research',
+        severity: failures ? 'warn' : 'info',
+      }
+    }
+    case 'research_watch_scan':
+      return {
+        title: data.hits ? '研究值守有新命中' : '研究值守扫描完成',
+        body: [
+          `${String(data.scanned ?? 0)} 条规则`,
+          `${String(data.hits ?? 0)} 条命中`,
+          data.notified ? `已提醒 ${String(data.notified)} 条` : '',
+        ].filter(Boolean).join(' · '),
         deepLink: '/research',
         severity: 'info',
       }

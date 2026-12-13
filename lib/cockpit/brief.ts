@@ -19,7 +19,7 @@ export type DailyBriefDateDecision =
   | { ok: false; reason: 'NO_MARKET_DATA' | 'TODAY_PENDING'; message: string }
 
 /**
- * “生成今日简报”的日期语义：交易日收盘数据未入库时拒绝静默复用上一交易日；
+ * “生成收盘简报”的日期语义：交易日收盘数据未入库时拒绝静默复用上一交易日；
  * force 只用于重算最近一期，不冒充今日。
  */
 export function resolveDailyBriefDate(input: {
@@ -37,7 +37,7 @@ export function resolveDailyBriefDate(input: {
     return {
       ok: false,
       reason: 'TODAY_PENDING',
-      message: `${input.today} 的收盘行情尚未入库，收盘后（约 15:45）再生成今日简报；当前最新为 ${input.latestMarketDate} 的简报`,
+      message: `${input.today} 的收盘行情尚未入库，收盘后（约 15:45）再生成收盘简报；当前最新为 ${input.latestMarketDate} 的简报`,
     }
   }
   return { ok: true, tradeDate: input.latestMarketDate }
@@ -114,7 +114,7 @@ export function buildDailyBrief(facts: FactPack): TodayPayload {
 
   let claim: string
   if (!index) {
-    claim = '指数行情缺失，今日只保留数据质量记录，不形成方向判断。'
+    claim = '指数行情缺失，本期只保留数据质量记录，不形成方向判断。'
   } else if (!hasBreadth) {
     claim = avgChange > 0.1
       ? '指数收涨，但涨跌家数缺失，无法验证广度，赚钱效应待数据补齐确认。'
@@ -232,7 +232,7 @@ export function buildDailyBrief(facts: FactPack): TodayPayload {
       code: stock.code,
       name: stock.name,
       headline: `${stock.name} ${formatSignedPct(stock.changePct)}`,
-      detail: `持仓 ${position.shares} 股，权重 ${weight.toFixed(1)}%，今日对组合贡献 ${contribution >= 0 ? '+' : ''}${round2(contribution).toFixed(2)} 个百分点。${thesis ? `关联论点状态：${thesisStatusLabel(thesis.status)}。` : ''}`,
+      detail: `持仓 ${position.shares} 股，权重 ${weight.toFixed(1)}%，该交易日对组合贡献 ${contribution >= 0 ? '+' : ''}${round2(contribution).toFixed(2)} 个百分点。${thesis ? `关联论点状态：${thesisStatusLabel(thesis.status)}。` : ''}`,
       thesisStatus: thesis?.status,
       evidence: impactEvidence,
     }

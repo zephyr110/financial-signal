@@ -238,7 +238,7 @@ describe('get_stock_detail', () => {
     const text = await tool('get_stock_detail').execute({ code: '600519' });
     expect(text).toContain('600519 贵州茅台');
     expect(text).toContain('现价 124.00');
-    expect(text).toContain('近5日');
+    expect(text).toContain('近5个交易日');
     expect(text).toContain('日线 25 条：2026-10-01 ~ 2026-10-25｜区间 100.00 ~ 124.00');
     expect(text).toContain('近10个交易日（新→旧）：2026-10-25 124.00；2026-10-24 123.00');
     expect(text).toContain('[事实] 批价企稳（2680 元）｜来源 渠道调研（2026-11-17）');
