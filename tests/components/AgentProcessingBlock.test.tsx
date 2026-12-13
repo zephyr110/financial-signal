@@ -20,6 +20,14 @@ const completedTool: ProcessingBlock = {
   thinking: false,
 };
 
+const answering: ProcessingBlock = {
+  tools: [
+    { name: "search_news", args: { q: "半导体" }, status: "done", summary: "3 条结果" },
+  ],
+  active: true,
+  thinking: false,
+};
+
 const toolLabel = getToolLabel("search_news");
 
 describe("AgentProcessingBlock", () => {
@@ -39,6 +47,13 @@ describe("AgentProcessingBlock", () => {
 
     fireEvent.click(screen.getByText("正在调用工具"));
     expect(screen.getByText(toolLabel)).toBeInTheDocument();
+  });
+
+  it("回答流式输出期间不再显示思考中与动效", () => {
+    const { container } = render(<AgentProcessingBlock processing={answering} />);
+    expect(screen.getByText("已调用 1 个工具")).toBeInTheDocument();
+    expect(screen.queryByText("思考中")).not.toBeInTheDocument();
+    expect(container.querySelector(".agent-think-active")).toBeNull();
   });
 
   it("历史（已完成）轮次默认折叠，且不再显示思考动效", () => {
