@@ -42,10 +42,13 @@ const TOOL_RESULT_MAX_CHARS = 3000;
 const TRUNCATED_REPLY_PREFIX =
   '> 本轮工具调用较多，以下为基于已收集信息的总结。如需继续深入，请点击「继续分析」或追问。';
 
+const COMPLIANCE_FEEDBACK =
+  '【合规】回答中出现了交易动作或仓位指令（如买入/卖出/加仓/目标价）。请改为研究层面表述：趋势阶段、关注方向、验证条件与风险，不要给交易动作。';
+
 // prompt 正文在 ./prompts 的 registry 中，改措辞需递增版本。
 
-import { tryParseToolCall } from './tool-call';
-export { tryParseToolCall };
+import { tryParseToolCalls } from './tool-call';
+export { tryParseToolCall } from './tool-call';
 
 export interface RunTurnOptions {
   sessionId?: number;
@@ -287,10 +290,12 @@ export async function runAgentTurn(
         throw new Error('LLM 返回空内容，请重试');
       }
 
-      const toolCall = tryParseToolCall(contentText);
+      // 一条回复可能含整批调用（JSON 数组或连续对象），必须全部执行；
+      // 旧实现只取第一个，其余被模型反复重发，最终烧完工具步数触顶。
+      const parsedCalls = tryParseToolCalls(contentText);
       // 原生 DSML 块等价于模型发起的工具调用：能解析就直接执行，保留其检索意图
-      const nativeCalls = toolCall?.tool ? [] : parseToolMarkupCalls(contentText);
-      if (!toolCall?.tool && nativeCalls.length === 0) {
+      const nativeCalls = parsedCalls.length > 0 ? [] : parseToolMarkupCalls(contentText);
+      if (parsedCalls.length === 0 && nativeCalls.length === 0) {
         // 工具调用形状但解析失败（截断/损坏的 JSON）→ 回喂模型重试，绝不让损坏的
         // JSON 落最终回答出口（否则用户直接看到原始截断文本，如 {"tool":...,"args":{"）
         if (looksLikeJson(contentText) && parseJsonLike(contentText) === null) {
@@ -330,10 +335,8 @@ export async function runAgentTurn(
         const violatesTradePolicy = findActionableTradeInstruction(formatted.text);
         if (violatesTradePolicy && corrections < MAX_CORRECTION_STEPS) {
           corrections++;
-          const feedback =
-            '【合规】回答中出现了交易动作或仓位指令（如买入/卖出/加仓/目标价）。请改为研究层面表述：趋势阶段、关注方向、验证条件与风险，不要给交易动作。';
-          turnMessages.push({ role: 'user', content: feedback });
-          await appendAgentMessage(sessionId, 'system', feedback, undefined, branchParentId);
+          turnMessages.push({ role: 'user', content: COMPLIANCE_FEEDBACK });
+          await appendAgentMessage(sessionId, 'system', COMPLIANCE_FEEDBACK, undefined, branchParentId);
           continue;
         }
         reply = violatesTradePolicy
@@ -362,11 +365,11 @@ export async function runAgentTurn(
         return { sessionId, turnId, reply, steps: llmCalls, toolLog, truncated, userMessageId, assistantMessageId, stats };
       }
 
-      const callsToRun = toolCall?.tool ? [toolCall] : nativeCalls;
+      const callsToRun = parsedCalls.length > 0 ? parsedCalls : nativeCalls;
       let executedInStep = 0;
       let capReached = false;
 
-      // 一个原生 calls 块可能含多个 invoke（如同时查两个关键词），逐个执行再回喂
+      // 一批调用可能来自 JSON 数组、连续对象或原生 DSML 块；逐个执行再回喂
       for (const call of callsToRun) {
         const tool = getTool(call.tool, toolScope);
         if (!tool) {
@@ -418,8 +421,9 @@ export async function runAgentTurn(
         });
         emit({ type: 'tool_end', tool: tool.name, ok, summary });
 
-        // 原生调用统一落库为 JSON 协议，避免下一轮上下文再喂回 DSML 标记
-        const protocolText = toolCall?.tool
+        // 批量调用逐条落库，不能让每条结果都挂着整批原文；
+        // 原生调用统一转成 JSON 协议，避免下一轮上下文再喂回 DSML 标记
+        const protocolText = parsedCalls.length === 1
           ? contentText
           : JSON.stringify({ tool: call.tool, args: call.args || {} });
         const meta = { toolCall: { name: tool.name, args: call.args || {}, status: ok ? 'done' : 'error' } };
@@ -448,7 +452,6 @@ export async function runAgentTurn(
     }
 
     // 触顶：追加一次「仅总结、禁止再调工具」的 LLM 调用，避免只返回空提示
-    llmCalls++;
     const synthMessages = [
       { role: 'system', content: systemPrompt },
       ...history.map((m) => ({ role: m.role, content: m.content })),
@@ -456,30 +459,44 @@ export async function runAgentTurn(
       {
         role: 'user',
         content:
-          '【系统】单轮工具调用已达上限。请基于以上工具结果直接给出最终回答（纯文本 markdown，禁止再输出工具 JSON）。',
+          '【系统】单轮工具调用已达上限。请基于以上工具结果直接给出最终回答（纯文本 markdown，禁止再输出工具 JSON）。' +
+          '只写研究层面的趋势、数据验证条件与风险；不要出现买入/卖出/加仓/目标价等交易动作。',
       },
     ];
-    let synthBuffer = '';
-    const synthStartedAt = Date.now();
-    const synthResult = await chatCompletion({
-      messages: synthMessages,
-      maxTokens: 4096,
-      stream: true,
-      onDelta: (text: string) => {
-        synthBuffer += text;
-        if (looksLikeJson(synthBuffer.trim())) return;
-        if (hasToolProtocolTokens(synthBuffer)) return;
-        emit({ type: 'delta', text });
-      },
-    });
-    await recordCall(synthResult, Date.now() - synthStartedAt);
-    const synthContent = synthResult.content;
-    const formatted = formatFinalAnswer(stripToolProtocolFromAnswer((synthContent || '').trim()));
-    reply = formatted.text.trim()
-      ? `${TRUNCATED_REPLY_PREFIX}\n\n${formatted.text}`
-      : `已达到单轮工具调用上限（${maxToolSteps} 次工具调用），暂未生成总结。请点击「继续分析」或追问。`;
-    if (findActionableTradeInstruction(reply)) {
+    // 先缓冲再校验：总结若含交易指令，违规文本不能已经流到前端
+    const synthesize = async (messages: Array<{ role: string; content: string }>) => {
+      llmCalls++;
+      let buffer = '';
+      const startedAt = Date.now();
+      const result = await chatCompletion({
+        messages,
+        maxTokens: 4096,
+        stream: true,
+        onDelta: (text: string) => {
+          buffer += text;
+        },
+      });
+      await recordCall(result, Date.now() - startedAt);
+      return stripToolProtocolFromAnswer((result.content || buffer).trim());
+    };
+
+    let synthFormatted = formatFinalAnswer(await synthesize(synthMessages));
+    if (synthFormatted.text.trim() && findActionableTradeInstruction(synthFormatted.text)) {
+      // 与普通最终回答一样给一次改写机会，而不是直接掉进固定拦截文案
+      const retryRaw = await synthesize([
+        ...synthMessages,
+        { role: 'assistant', content: synthFormatted.text },
+        { role: 'user', content: COMPLIANCE_FEEDBACK },
+      ]);
+      synthFormatted = formatFinalAnswer(retryRaw);
+    }
+    const synthText = synthFormatted.text.trim();
+    if (!synthText) {
+      reply = `已达到单轮工具调用上限（${maxToolSteps} 次工具调用），暂未生成总结。请点击「继续分析」或追问。`;
+    } else if (findActionableTradeInstruction(synthText)) {
       reply = `已达到单轮工具调用上限（${maxToolSteps} 次工具调用）。模型总结包含交易动作指令，已拦截；请继续追问行业趋势或风险验证条件。`;
+    } else {
+      reply = `${TRUNCATED_REPLY_PREFIX}\n\n${synthFormatted.text}`;
     }
     const assistantMessageId = await appendAgentMessage(
       sessionId, 'assistant', reply, turnId ? { turnId } : undefined, branchParentId,

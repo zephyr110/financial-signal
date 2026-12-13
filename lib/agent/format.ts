@@ -8,7 +8,7 @@ import { evidenceKindLabel } from '../constants';
  *
  *   1. 本模块 = 确定性管道：零 LLM 成本、必执行、可单测。
  *      - 出口：runAgentTurn 最终回答（formatFinalAnswer：截断检测 → markdown 修复 → 诚实标注）
- *      - 中间调度：工具调用 JSON 的后校正（extractJson + repairJson，挂在 tryParseToolCall）
+ *      - 中间调度：工具调用 JSON 的后校正（extractJson + repairJson，挂在 tool-call 解析器）
  *      - 前校验：validateToolArgs（挂在工具执行前，参数非法直接回喂模型重试）
  *   2. LLM 工具 = 模型主动侧入口：整理草稿、修复外部损坏 JSON。
  *

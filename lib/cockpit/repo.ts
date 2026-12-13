@@ -1,4 +1,5 @@
 import { getDb } from '../db'
+import { normalizeCode } from './codes'
 import { dateShanghai, formatTime, thesisStatusLabel, todayShanghai } from './format'
 import { liveQuoteWins, type BarStamp } from './live-price'
 import { computePortfolio } from './portfolio'
@@ -608,9 +609,12 @@ export async function getJournal(limit = 20): Promise<JournalEntry[]> {
 }
 
 export async function getStockDetail(
-  code: string,
+  inputCode: string,
   options: { live?: boolean } = {},
 ): Promise<StockDetail | null> {
+  // 模型常从名称直接给 6 位代码，而 symbols.code 统一带 .SH/.SZ/.BJ 后缀
+  const code = normalizeCode(inputCode)
+  if (!code) return null
   const db = await getDb()
   const symbolRes = await db.execute({ sql: 'SELECT * FROM symbols WHERE code = ?', args: [code] })
   const symbol = symbolRes.rows[0] as Row | undefined
