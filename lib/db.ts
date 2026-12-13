@@ -194,6 +194,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 21, name: '两融余额日汇总（融资/融券/买入/流通市值）', up: migrationMarginOverview },
   { version: 22, name: '待深分信号部分索引', up: migrationAnalysisDeepPendingIndex },
   { version: 23, name: '场内基金交易：板别扩围与基金基础信息', up: migrationPaperFundTrading },
+  { version: 24, name: '安全动作扩围到驾驶舱面板编辑', up: migrationAgentActionPanelEditTypes },
 ];
 
 /** v5：backtest_result 补 direction 列（事件极性:long/short/neutral/mixed;NULL=迁移前遗留）。
@@ -811,7 +812,7 @@ async function migrationAgentMemorySchema(db) {
       id TEXT PRIMARY KEY,
       session_id TEXT,
       turn_id TEXT,
-      type TEXT NOT NULL CHECK (type IN ('watch_event','create_task','pin_project','save_memory')),
+      type TEXT NOT NULL CHECK (type IN ('watch_event','create_task','pin_project','save_memory','watchlist_add','watchlist_remove','watchlist_note','thesis_update','journal_update')),
       payload_json TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','rejected','expired','failed')),
       result_json TEXT,
@@ -907,6 +908,49 @@ async function migrationAgentUserScope(db) {
     await addColumnIfMissing(db, table, 'user_id', 'INTEGER')
     await db.execute(indexSql)
   }
+}
+
+/** v24：安全动作扩围到自选/研究笔记编辑。SQLite 改不了 CHECK，只能重建表；
+ *  存量类型的 CHECK 都相容，直接搬列。中断在 DROP 之后时副本已完整，改名即可续跑。 */
+async function migrationAgentActionPanelEditTypes(db) {
+  const hasMain = await tableExists(db, 'agent_action')
+  const hasTmp = await tableExists(db, 'agent_action_v24')
+  if (!hasMain && !hasTmp) return;
+  if (hasMain) {
+    const def = await db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+    if (String(def.rows[0]?.sql || '').includes('watchlist_add')) {
+      if (hasTmp) await db.execute('DROP TABLE agent_action_v24')
+      return
+    }
+    if (hasTmp) await db.execute('DROP TABLE agent_action_v24')
+    await db.executeMultiple(`
+      CREATE TABLE agent_action_v24 (
+        id TEXT PRIMARY KEY,
+        session_id TEXT,
+        turn_id TEXT,
+        type TEXT NOT NULL CHECK (type IN ('watch_event','create_task','pin_project','save_memory','watchlist_add','watchlist_remove','watchlist_note','thesis_update','journal_update')),
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','rejected','expired','failed')),
+        result_json TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT,
+        resolved_at TEXT,
+        user_id INTEGER
+      );
+      INSERT INTO agent_action_v24
+        (id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at)
+        SELECT id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at
+        FROM agent_action;
+    `)
+    await db.execute('DROP TABLE agent_action')
+    await db.execute('ALTER TABLE agent_action_v24 RENAME TO agent_action')
+  } else {
+    await db.execute('ALTER TABLE agent_action_v24 RENAME TO agent_action')
+  }
+  // DROP TABLE 会带走旧索引，重建两个（与 v14/v17 同名）。
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_status ON agent_action(status, created_at DESC)')
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_user ON agent_action(user_id, status, created_at DESC)')
 }
 
 /** v18：消息分支树。存量线性会话回填 parent/selected_child；

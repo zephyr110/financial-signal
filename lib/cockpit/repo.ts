@@ -382,7 +382,7 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
       args: [],
     }),
     db.execute({ sql: 'SELECT * FROM source_registry', args: [] }),
-    db.execute({ sql: 'SELECT code, name FROM symbols', args: [] }),
+    db.execute({ sql: 'SELECT code, name, industry_l1 FROM symbols', args: [] }),
     // 补库任务没有单独的状态表；取最近一批按代码去重即可。
     db.execute({
       sql: `SELECT params_json, status FROM tasks
@@ -401,6 +401,11 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
   }
   const sourceMap = new Map((sourcesRes.rows as unknown as Row[]).map((row) => [str(row.id), row]))
   const nameMap = new Map((symbolsRes.rows as unknown as Row[]).map((row) => [str(row.code), str(row.name)]))
+  const industryMap = new Map(
+    (symbolsRes.rows as unknown as Row[])
+      .filter((row) => row.industry_l1 != null && str(row.industry_l1).trim())
+      .map((row) => [str(row.code), str(row.industry_l1)]),
+  )
   const thesisMap = new Map((thesisRes.rows as unknown as Row[]).map((row) => [str(row.code), str(row.status)]))
   const backfillMap = new Map<string, NonNullable<WatchlistItem['backfill']>>()
   const seenBackfill = new Set<string>()
@@ -434,6 +439,7 @@ export async function getWatchlist(options: { live?: boolean } = {}): Promise<Wa
     return {
       code,
       name: nameMap.get(code) || code,
+      industry: industryMap.get(code),
       price: liveQuote ? liveQuote.price : closePrice,
       changePct: liveQuote ? liveQuote.changePct : closeChangePct,
       // 界面要区分盘中快照与收盘价，不能只给一个价格

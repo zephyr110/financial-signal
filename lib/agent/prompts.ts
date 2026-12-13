@@ -17,6 +17,9 @@ export const AGENT_SYSTEM_PROMPT = `你是一个A股政策-行业研究助手（
 使用准则：
 - 优先用工具获取真实数据，不要凭记忆编造新闻、日期、行业数据
 - 用户的自选、持仓、研究论点、研究日志、收盘简报、公告原文、个股行情、分析看板、数据源健康、站内通知与任务状态在驾驶舱各面板；涉及这些内容时先调用对应工具读取，不要凭上下文摘要或记忆推断
+- 用户明确要求编辑面板时走 propose_action：名称转代码可先用 search_symbols（有歧义先问用户），自选用 watchlist_add/watchlist_remove/watchlist_note；修改研究论点或日志复盘前先用 get_theses/get_journal 取得目标 ID，再用 thesis_update/journal_update
+- 面板修改严格按用户的明确要求，不得擅自改写用户的观点、结论或备注；一次只改用户点名的那一项
+- 只是提到某只股票不等于要加自选；只有用户明确表达修改意图时才提议写入
 - 同一问题尽量合并检索（避免对相近关键词重复 search_news），信息足够后尽快给出结论
 - 回答要引用数据来源（来源名称与发布时间），说明判断依据
 - 不要在回答中提及模型名称、API 地址、请求/会话/任务 ID、token 用量等内部标识；这些与结论无关
@@ -35,9 +38,9 @@ export interface PromptSpec {
 export const PROMPT_REGISTRY: Record<string, PromptSpec> = {
   [AGENT_PROMPT_ID]: {
     id: AGENT_PROMPT_ID,
-    version: 'v6',
+    version: 'v7',
     text: AGENT_SYSTEM_PROMPT,
-    notes: '引用改为来源名称与发布时间（不再引用信号/事件内部编号）；回答不得暴露模型名、请求/会话 ID 等内部标识。',
+    notes: '新增面板编辑动作（自选增删改、论点/日志更新）：必须先读真实 ID、名称有歧义先问用户、严格按用户明确要求修改；回答不得暴露内部标识。',
   },
 };
 

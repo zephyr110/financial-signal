@@ -6,12 +6,26 @@ import crypto from 'crypto'
 import { getDb, getEventThreadById } from '../db'
 import { sanitizeErrorMessage } from '../safe-json'
 import { createNotification } from '../cockpit/notifications'
-import { enqueueTask, scheduleTaskDrain, TASK_TYPES } from '../cockpit/tasks'
+import { normalizeCode } from '../cockpit/codes'
+import { DEMO_JOURNAL_PREFIX, DEMO_THESIS_ID_PREFIX } from '../cockpit/demo-markers'
+import { thesisStatusLabel } from '../cockpit/format'
+import { lookupSymbolName, resolveSymbolName } from '../cockpit/symbol-search'
+import { enqueueMarketBackfill, enqueueTask, scheduleTaskDrain, TASK_TYPES } from '../cockpit/tasks'
 import type { TaskType } from '../cockpit/types'
+import { findAdviceLanguage, validateThesis } from '../cockpit/validators'
 import { upsertAgentMemory, type MemoryScope } from './memory'
 import { addProjectItem, type ProjectItemKind } from './projects'
 
-export type AgentActionType = 'watch_event' | 'create_task' | 'pin_project' | 'save_memory'
+export type AgentActionType =
+  | 'watch_event'
+  | 'create_task'
+  | 'pin_project'
+  | 'save_memory'
+  | 'watchlist_add'
+  | 'watchlist_remove'
+  | 'watchlist_note'
+  | 'thesis_update'
+  | 'journal_update'
 export type AgentActionStatus = 'proposed' | 'confirmed' | 'rejected' | 'expired' | 'failed'
 
 export interface AgentActionView {
@@ -32,9 +46,30 @@ export interface AgentActionView {
 
 type Row = Record<string, unknown>
 
-const ACTION_TYPES: AgentActionType[] = ['watch_event', 'create_task', 'pin_project', 'save_memory']
+const ACTION_TYPES: AgentActionType[] = [
+  'watch_event',
+  'create_task',
+  'pin_project',
+  'save_memory',
+  'watchlist_add',
+  'watchlist_remove',
+  'watchlist_note',
+  'thesis_update',
+  'journal_update',
+]
 const MEMORY_SCOPES: MemoryScope[] = ['user', 'project', 'industry', 'symbol']
 const PROJECT_KINDS: ProjectItemKind[] = ['note', 'evidence', 'judgment', 'document', 'symbol']
+const THESIS_STATUSES = ['active', 'strengthened', 'weakened', 'broken', 'review_due']
+const THESIS_CONFIDENCES = ['低', '中', '高']
+const THESIS_FIELD_LABELS: Record<string, string> = {
+  code: '代码',
+  title: '标题',
+  claim: '主张',
+  horizon: '期限',
+  status: '状态',
+  confidence: '置信度',
+  invalidation: '失效条件',
+}
 const ACTION_TTL_HOURS = 24
 
 function str(value: unknown, fallback = ''): string {
@@ -77,6 +112,73 @@ function sanitizeParams(value: unknown): Record<string, unknown> {
     else if (typeof raw === 'boolean') out[key] = raw
   }
   return out
+}
+
+/** 只接受数字或纯数字字符串：Number() 会把 true/[2]/'0x10' 强转成合法 id。 */
+function parseEntryId(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : null
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const id = Number(value)
+    return Number.isSafeInteger(id) && id > 0 ? id : null
+  }
+  return null
+}
+
+function rejectAdvice(text: string): void {
+  const hits = findAdviceLanguage(text)
+  if (hits.length) throw new Error(`内容包含禁止表述：${hits[0]}`)
+}
+
+/** 论点补丁只接受页面可编辑的字段；证据不开放给 Agent，避免编造。 */
+function validateThesisPatch(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('更新论点需要 patch 对象')
+  const allowed = ['code', 'title', 'claim', 'horizon', 'status', 'confidence', 'invalidation']
+  const patch: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!allowed.includes(key)) throw new Error(`不支持的论点字段：${key}`)
+    if (key === 'code') {
+      const code = normalizeCode(value)
+      if (!code) throw new Error('论点代码格式无效')
+      patch.code = code
+    } else if (key === 'title') {
+      const title = typeof value === 'string' ? value.trim() : ''
+      if (!title || title.length > 80) throw new Error('论点标题需为 1–80 字')
+      rejectAdvice(title)
+      patch.title = title
+    } else if (key === 'claim') {
+      const claim = typeof value === 'string' ? value.trim() : ''
+      if (!claim || claim.length > 300) throw new Error('论点主张需为 1–300 字')
+      rejectAdvice(claim)
+      patch.claim = claim
+    } else if (key === 'horizon') {
+      const horizon = typeof value === 'string' ? value.trim() : ''
+      if (!horizon || horizon.length > 40) throw new Error('论点期限需为 1–40 字')
+      patch.horizon = horizon
+    } else if (key === 'status') {
+      const status = String(value)
+      if (!THESIS_STATUSES.includes(status)) throw new Error('论点状态无效')
+      patch.status = status
+    } else if (key === 'confidence') {
+      const confidence = String(value)
+      if (!THESIS_CONFIDENCES.includes(confidence)) throw new Error('论点置信度应为低、中或高')
+      patch.confidence = confidence
+    } else if (key === 'invalidation') {
+      if (!Array.isArray(value)) throw new Error('失效条件需为数组')
+      const lines = value
+        .filter((line): line is string => typeof line === 'string')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      if (lines.length === 0 || lines.length > 10 || lines.some((line) => line.length > 160)) {
+        throw new Error('失效条件需为 1–10 条，每条不超过 160 字')
+      }
+      for (const line of lines) rejectAdvice(line)
+      patch.invalidation = lines
+    }
+  }
+  if (Object.keys(patch).length === 0) throw new Error('更新论点至少需要一个字段')
+  return patch
 }
 
 /** 只保留白名单字段与长度上限，非法 payload 直接拒绝。 */
@@ -139,6 +241,109 @@ export function validateActionPayload(type: AgentActionType, payload: Record<str
         ...(Number.isFinite(confidence) ? { confidence: Math.max(0, Math.min(0.95, confidence)) } : {}),
       }
     }
+    case 'watchlist_add': {
+      const rawCode = payload.code == null ? '' : String(payload.code).trim()
+      const code = rawCode ? normalizeCode(rawCode) : null
+      if (rawCode && !code) throw new Error('股票代码格式无效')
+      const name = payload.name == null ? '' : String(payload.name).trim().slice(0, 40)
+      if (!code && !name) throw new Error('加入自选需要股票代码或名称')
+      const note = payload.note == null ? '' : String(payload.note).trim()
+      if (note.length > 200) throw new Error('自选备注最多 200 字')
+      return { ...(code ? { code } : {}), ...(name ? { name } : {}), ...(note ? { note } : {}) }
+    }
+    case 'watchlist_remove': {
+      const code = normalizeCode(payload.code)
+      if (!code) throw new Error('移出自选需要有效股票代码')
+      return { code }
+    }
+    case 'watchlist_note': {
+      const code = normalizeCode(payload.code)
+      if (!code) throw new Error('修改自选备注需要有效股票代码')
+      if (typeof payload.note !== 'string') throw new Error('修改自选备注需要 note 文本')
+      const note = payload.note.trim()
+      if (note.length > 200) throw new Error('自选备注最多 200 字')
+      return { code, note }
+    }
+    case 'thesis_update': {
+      const thesisId = payload.thesisId == null ? '' : String(payload.thesisId).trim()
+      if (!thesisId || thesisId.length > 80) throw new Error('更新论点需要有效的论点 ID')
+      return { thesisId, patch: validateThesisPatch(payload.patch) }
+    }
+    case 'journal_update': {
+      const entryId = parseEntryId(payload.entryId)
+      if (entryId == null) throw new Error('更新日志需要有效的记录 ID')
+      if (typeof payload.outcomeNote !== 'string') throw new Error('更新日志需要 outcomeNote 文本')
+      const outcomeNote = payload.outcomeNote.trim()
+      if (outcomeNote.length > 500) throw new Error('复盘备注最多 500 字')
+      return { entryId, outcomeNote }
+    }
+  }
+}
+
+/**
+ * 提案阶段补齐展示信息并提前检查目标：确认卡要可读，注定失败的动作不应进队列。
+ * 执行时会再校验一次，防止确认前目标被删除或修改。
+ */
+async function preparePanelAction(
+  type: AgentActionType,
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const db = await getDb()
+  switch (type) {
+    case 'watchlist_add': {
+      let code = str(payload.code)
+      const requestedName = str(payload.name)
+      if (!code && requestedName) {
+        const direct = normalizeCode(requestedName)
+        if (direct) {
+          code = direct
+        } else {
+          const resolved = await resolveSymbolName(requestedName)
+          if (!resolved) {
+            throw new Error(`未找到「${requestedName}」，请用 search_symbols 确认名称或改用股票代码`)
+          }
+          if (Array.isArray(resolved)) {
+            const options = resolved.slice(0, 5).map((item) => `${item.code} ${item.name}`).join('、')
+            throw new Error(`「${requestedName}」匹配到多只标的：${options}；请让用户用代码确认`)
+          }
+          code = resolved.code
+        }
+      }
+      const name = await lookupSymbolName(code)
+      return {
+        code,
+        ...(name ? { name } : {}),
+        ...(str(payload.note) ? { note: str(payload.note) } : {}),
+      }
+    }
+    case 'watchlist_remove':
+    case 'watchlist_note': {
+      const code = str(payload.code)
+      const exists = await db.execute({ sql: 'SELECT 1 FROM watchlist_items WHERE code = ?', args: [code] })
+      if (!exists.rows[0]) throw new Error('该股票不在自选中')
+      const name = await lookupSymbolName(code)
+      return { ...payload, ...(name ? { name } : {}) }
+    }
+    case 'thesis_update': {
+      const thesisId = str(payload.thesisId)
+      if (thesisId.startsWith(DEMO_THESIS_ID_PREFIX)) throw new Error('示例论点只读')
+      const row = (await db.execute({ sql: 'SELECT title FROM theses WHERE id = ?', args: [thesisId] })).rows[0]
+      if (!row) throw new Error('研究论点不存在')
+      return { ...payload, label: str(row.title).slice(0, 80) }
+    }
+    case 'journal_update': {
+      const entryId = Number(payload.entryId)
+      const row = (await db.execute({
+        sql: 'SELECT entry_date, code, reason FROM journal_entries WHERE id = ?',
+        args: [entryId],
+      })).rows[0]
+      if (!row) throw new Error('研究日志不存在')
+      if (str(row.reason).startsWith(DEMO_JOURNAL_PREFIX)) throw new Error('示例日志只读')
+      const label = `${str(row.entry_date)}${row.code ? ` ${str(row.code)}` : ''}`
+      return { ...payload, ...(label ? { label } : {}) }
+    }
+    default:
+      return payload
   }
 }
 
@@ -149,7 +354,7 @@ export async function proposeAgentAction(input: {
   turnId?: string | null
   userId?: number | null
 }): Promise<AgentActionView> {
-  const payload = validateActionPayload(input.type, input.payload)
+  let payload = validateActionPayload(input.type, input.payload)
   // 通知标题必须有可读名称：事件线程 id 无法辨认，提案时补出线程标题。
   if (input.type === 'watch_event' && !payload.title && payload.eventId) {
     const threadId = Number(payload.eventId)
@@ -158,6 +363,7 @@ export async function proposeAgentAction(input: {
       if (thread?.title) payload.title = String(thread.title).slice(0, 200)
     }
   }
+  payload = await preparePanelAction(input.type, payload)
   const db = await getDb()
   const payloadJson = JSON.stringify(payload)
   const owner = input.userId == null ? 'user_id IS NULL' : 'user_id = ?'
@@ -232,6 +438,25 @@ export async function listAgentActions(opts: {
   return (res.rows as unknown as Row[]).map(mapAction)
 }
 
+/** 摘要通知是辅助信息：写通知失败不能让已落库的编辑变成“执行失败”。 */
+async function notifyAction(
+  action: AgentActionView,
+  input: { title: string; body?: string | null; deepLink: string },
+): Promise<void> {
+  try {
+    await createNotification({
+      id: `agent-action:${action.id}`,
+      kind: 'agent_action',
+      severity: 'info',
+      title: input.title.slice(0, 200),
+      body: input.body ? input.body.slice(0, 1000) : null,
+      deepLink: input.deepLink,
+    })
+  } catch (err) {
+    console.error('[agent/action] notify', err instanceof Error ? err.message : err)
+  }
+}
+
 async function executeAction(action: AgentActionView): Promise<Record<string, unknown>> {
   const payload = action.payload
   switch (action.type) {
@@ -296,6 +521,166 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
         userId: action.userId ?? null,
       })
       return { memoryId: memory.id, scope: memory.scope, key: memory.key }
+    }
+    case 'watchlist_add': {
+      const code = str(payload.code)
+      if (!code) throw new Error('缺少股票代码')
+      const name = str(payload.name)
+      const note = str(payload.note).trim()
+      const db = await getDb()
+      const existing = await db.execute({ sql: 'SELECT note FROM watchlist_items WHERE code = ?', args: [code] })
+      const existed = Boolean(existing.rows[0])
+      // 不传 note 时保留用户已写的备注；显式 note 才覆盖。
+      await db.execute({
+        sql: `INSERT INTO watchlist_items (code, note, created_at) VALUES (?, ?, ?)
+              ON CONFLICT(code) DO UPDATE SET note =
+                CASE WHEN excluded.note IS NOT NULL AND excluded.note <> ''
+                     THEN excluded.note ELSE watchlist_items.note END`,
+        args: [code, note || null, new Date().toISOString()],
+      })
+      try {
+        await enqueueMarketBackfill(code)
+      } catch (err) {
+        // 补库排队失败不影响自选写入；下次行情入库会再扫一遍漏项。
+        console.error('[agent/action] backfill', err instanceof Error ? err.message : err)
+      }
+      const label = name ? `${code} ${name}` : code
+      await notifyAction(action, {
+        title: existed
+          ? (note ? `已更新自选备注：${label}` : `自选已包含：${label}`)
+          : `已加入自选：${label}`,
+        body: note
+          ? `备注：${note}`
+          : (existed ? '该股票原本已在自选中，未覆盖原备注。' : '研究 Agent 提议的自选变更已确认。'),
+        deepLink: '/watchlist',
+      })
+      return { added: !existed, existed, code, name: name || null, note: note || null }
+    }
+    case 'watchlist_remove': {
+      const code = str(payload.code)
+      const db = await getDb()
+      const existing = await db.execute({ sql: 'SELECT note FROM watchlist_items WHERE code = ?', args: [code] })
+      if (!existing.rows[0]) throw new Error('该股票不在自选中')
+      const previousNote = existing.rows[0].note == null ? null : String(existing.rows[0].note)
+      await db.execute({ sql: 'DELETE FROM watchlist_items WHERE code = ?', args: [code] })
+      const name = str(payload.name)
+      const label = name ? `${code} ${name}` : code
+      await notifyAction(action, {
+        title: `已移出自选：${label}`,
+        body: previousNote ? `原备注：${previousNote}` : '研究 Agent 提议的移出自选已确认。',
+        deepLink: '/watchlist',
+      })
+      return { removed: true, code, name: name || null, previousNote }
+    }
+    case 'watchlist_note': {
+      const code = str(payload.code)
+      const note = str(payload.note).trim()
+      const db = await getDb()
+      const existing = await db.execute({ sql: 'SELECT note FROM watchlist_items WHERE code = ?', args: [code] })
+      if (!existing.rows[0]) throw new Error('该股票不在自选中')
+      const previousNote = existing.rows[0].note == null ? null : String(existing.rows[0].note)
+      await db.execute({ sql: 'UPDATE watchlist_items SET note = ? WHERE code = ?', args: [note || null, code] })
+      const name = str(payload.name)
+      const label = name ? `${code} ${name}` : code
+      await notifyAction(action, {
+        title: note ? `已更新自选备注：${label}` : `已清除自选备注：${label}`,
+        body: note ? `新备注：${note}` : '该自选备注已清空。',
+        deepLink: '/watchlist',
+      })
+      return { updated: true, code, name: name || null, previousNote, note: note || null }
+    }
+    case 'thesis_update': {
+      const thesisId = str(payload.thesisId)
+      if (thesisId.startsWith(DEMO_THESIS_ID_PREFIX)) throw new Error('示例论点只读')
+      // 字段名会拼进 SET，执行时再走一次白名单，不能只依赖提案时的校验。
+      const patch = validateThesisPatch(payload.patch)
+      const db = await getDb()
+      const currentRes = await db.execute({ sql: 'SELECT * FROM theses WHERE id = ?', args: [thesisId] })
+      const current = currentRes.rows[0] as unknown as Row | undefined
+      if (!current) throw new Error('研究论点不存在')
+      const next: Record<string, string | string[]> = {
+        code: patch.code === undefined ? str(current.code) : str(patch.code),
+        title: patch.title === undefined ? str(current.title) : str(patch.title),
+        claim: patch.claim === undefined ? str(current.claim) : str(patch.claim),
+        horizon: patch.horizon === undefined ? str(current.horizon) : str(patch.horizon),
+        status: patch.status === undefined ? str(current.status) : str(patch.status),
+        confidence: patch.confidence === undefined ? str(current.confidence) : str(patch.confidence),
+        invalidation: patch.invalidation === undefined
+          ? parseJson<string[]>(current.invalidation_json, [])
+          : patch.invalidation as string[],
+      }
+      const normalizedCode = normalizeCode(next.code)
+      if (!normalizedCode) throw new Error('论点代码无效')
+      next.code = normalizedCode
+      // 单字段合法不代表合并后合法，按最终值再跑一次论点校验。
+      const validation = validateThesis({
+        title: str(next.title),
+        claim: str(next.claim),
+        invalidation: Array.isArray(next.invalidation) ? next.invalidation : [],
+      })
+      if (!validation.ok) {
+        const first = validation.issues.find((item) => item.severity === 'fail')
+        throw new Error(`论点未通过校验：${first ? first.message : '内容不完整'}`)
+      }
+      if (!THESIS_STATUSES.includes(str(next.status))) throw new Error('论点状态无效')
+      if (!THESIS_CONFIDENCES.includes(str(next.confidence))) throw new Error('论点置信度无效')
+
+      const sets: string[] = []
+      const args: unknown[] = []
+      const previous: Record<string, unknown> = {}
+      for (const key of Object.keys(patch)) {
+        if (key === 'invalidation') {
+          sets.push('invalidation_json = ?')
+          args.push(JSON.stringify(next.invalidation))
+          previous.invalidation = parseJson<string[]>(current.invalidation_json, [])
+        } else {
+          sets.push(`${key} = ?`)
+          args.push(next[key])
+          previous[key] = current[key] == null ? null : String(current[key])
+        }
+      }
+      sets.push('updated_at = ?')
+      args.push(new Date().toISOString())
+      args.push(thesisId)
+      await db.execute({ sql: `UPDATE theses SET ${sets.join(', ')} WHERE id = ?`, args })
+
+      const summary = Object.keys(patch).map((key) => {
+        if (key === 'status') return `状态→${thesisStatusLabel(str(next.status))}`
+        if (key === 'confidence') return `置信度→${str(next.confidence)}`
+        if (key === 'code') return `代码→${str(next.code)}`
+        if (key === 'title') return `标题→${str(next.title)}`
+        if (key === 'horizon') return `期限→${str(next.horizon)}`
+        return `${THESIS_FIELD_LABELS[key] || key}已更新`
+      }).join('；')
+      await notifyAction(action, {
+        title: `已更新研究论点：${str(current.title)}`,
+        body: summary,
+        deepLink: '/research',
+      })
+      return { updated: true, thesisId, label: str(current.title), fields: Object.keys(patch), previous }
+    }
+    case 'journal_update': {
+      const entryId = Number(payload.entryId)
+      const outcomeNote = str(payload.outcomeNote).trim()
+      const db = await getDb()
+      const row = (await db.execute({
+        sql: 'SELECT entry_date, code, reason, outcome_note FROM journal_entries WHERE id = ?',
+        args: [entryId],
+      })).rows[0]
+      if (!row) throw new Error('研究日志不存在')
+      if (str(row.reason).startsWith(DEMO_JOURNAL_PREFIX)) throw new Error('示例日志只读')
+      const previousNote = row.outcome_note == null ? null : String(row.outcome_note)
+      await db.execute({
+        sql: 'UPDATE journal_entries SET outcome_note = ? WHERE id = ?',
+        args: [outcomeNote || null, entryId],
+      })
+      const label = `${str(row.entry_date)}${row.code ? ` ${str(row.code)}` : ''}`
+      await notifyAction(action, {
+        title: outcomeNote ? `已更新研究日志复盘：${label}` : `已清除研究日志复盘：${label}`,
+        body: outcomeNote ? `复盘：${outcomeNote.slice(0, 300)}` : '已清除该条日志的复盘备注。',
+        deepLink: '/research',
+      })
+      return { updated: true, entryId, label, previousNote, outcomeNote: outcomeNote || null }
     }
   }
 }

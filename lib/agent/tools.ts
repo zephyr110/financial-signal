@@ -379,13 +379,23 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
   {
     name: 'propose_action',
     description:
-      '提交一个需要用户确认的安全动作提案（关注事件/创建任务/加入研究项目/保存记忆）。' +
-      '工具只创建提案，不会执行；必须在回答中明确告诉用户"待确认"，不得声称已完成。',
+      '提交一个需要用户确认的写操作提案（关注事件/创建任务/加入研究项目/保存记忆/编辑自选/更新研究笔记）。' +
+      '工具只创建提案，不会执行；必须在回答中明确告诉用户"待确认"，不得声称已完成。' +
+      '用户没有明确表达修改意图时不要提议。',
     parameters: {
       type: 'object',
       properties: {
-        type: { type: 'string', description: 'watch_event | create_task | pin_project | save_memory' },
-        payload: { type: 'object', description: '动作参数，按动作类型填写' },
+        type: {
+          type: 'string',
+          description: 'watch_event | create_task | pin_project | save_memory | watchlist_add | watchlist_remove | watchlist_note | thesis_update | journal_update',
+        },
+        payload: {
+          type: 'object',
+          description:
+            '按类型填写：watchlist_add {code 或 name, note≤200}；watchlist_remove {code}；' +
+            'watchlist_note {code, note（空串清除）}；thesis_update {thesisId, patch{title|claim|horizon|status|confidence|invalidation|code}}；' +
+            'journal_update {entryId, outcomeNote≤500（空串清除）}；其余类型保持原有参数。',
+        },
       },
       required: ['type', 'payload'],
     },

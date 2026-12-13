@@ -11,6 +11,7 @@ export const TOOL_LABELS: Record<string, string> = {
   get_investigation: "预警深挖",
   get_today_brief: "今日简报",
   search_documents: "检索公告原文",
+  search_symbols: "查询股票代码",
   get_watchlist: "读取自选",
   get_portfolio: "读取持仓",
   get_theses: "研究论点",

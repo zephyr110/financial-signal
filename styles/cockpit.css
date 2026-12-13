@@ -2102,6 +2102,49 @@ a.ck-chip:hover {
   font-size: 12px;
 }
 
+/* 排序与分组并排；窄屏换行而不是压扁分段控件 */
+.ck-watch-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+
+.ck-watch-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ck-watch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ck-watch-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.ck-watch-group-title {
+  margin: 0;
+  color: var(--ck-ink);
+  font-family: var(--ck-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ck-watch-group-count {
+  color: var(--ck-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* 三选一常驻可见，用滑块分段控件替代下拉：少一次点击，当前排序一眼可见 */
 .ck-segmented {
   position: relative;

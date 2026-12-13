@@ -6,7 +6,7 @@ import type { SourceHealth, WatchlistItem } from '@/lib/cockpit/types'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { getSourceHealth, getWatchlist } from '@/lib/cockpit/repo'
 import { serializable } from '@/lib/cockpit/page-data'
-import { sortWatchlistItems, type WatchlistSort } from '@/lib/cockpit/watchlist-sort'
+import { groupWatchlistItems, sortWatchlistItems, type WatchlistSort } from '@/lib/cockpit/watchlist-sort'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { WatchlistEditor } from '@/components/cockpit/watchlist-editor'
 import { WatchlistRow } from '@/components/cockpit/watchlist-row'
@@ -99,7 +99,9 @@ export const getServerSideProps: GetServerSideProps<WatchlistProps> = async () =
 
 export default function WatchlistPage({ items, sourceHealth, liveQuotes = false, loadError }: WatchlistProps) {
   const [sort, setSort] = useState<WatchlistSort>('default')
+  const [groupByIndustry, setGroupByIndustry] = useState(false)
   const sortedItems = useMemo(() => sortWatchlistItems(items, sort), [items, sort])
+  const industryGroups = useMemo(() => groupWatchlistItems(sortedItems), [sortedItems])
   const sortIndex = Math.max(0, SORT_OPTIONS.findIndex((option) => option.value === sort))
   const isDemo = items.some((item) => item.source?.id.startsWith('demo-'))
   const backfillActive = items.some(backfillPending)
@@ -136,30 +138,63 @@ export default function WatchlistPage({ items, sourceHealth, liveQuotes = false,
             detail="按最新价展示：盘中优先实时快照并标注行情时间，其余用最近收盘价；点击整行展开证据，或进入完整个股页。"
             actionClassName="ck-section-action-plain"
             action={items.length > 1 ? (
-              <div className="ck-watch-sort" role="group" aria-label="自选个股排序">
-                <span className="ck-watch-sort-label" aria-hidden="true">排序</span>
-                <div className="ck-segmented">
-                  <span
-                    className="ck-segmented-thumb"
-                    aria-hidden="true"
-                    style={{
-                      // 滑块宽度跟随选项数，新增排序项时不会停在 1/3 处
-                      width: `calc((100% - 4px) / ${SORT_OPTIONS.length})`,
-                      transform: `translateX(${sortIndex * 100}%)`,
-                    }}
-                  />
-                  {SORT_OPTIONS.map((option) => (
+              <div className="ck-watch-tools">
+                <div className="ck-watch-sort" role="group" aria-label="自选个股排序">
+                  <span className="ck-watch-sort-label" aria-hidden="true">排序</span>
+                  <div className="ck-segmented">
+                    <span
+                      className="ck-segmented-thumb"
+                      aria-hidden="true"
+                      style={{
+                        // 滑块宽度跟随选项数，新增排序项时不会停在 1/3 处
+                        width: `calc((100% - 4px) / ${SORT_OPTIONS.length})`,
+                        transform: `translateX(${sortIndex * 100}%)`,
+                      }}
+                    />
+                    {SORT_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className="ck-segmented-item"
+                        aria-pressed={sort === option.value}
+                        aria-label={option.ariaLabel}
+                        onClick={() => setSort(option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="ck-watch-sort" role="group" aria-label="自选个股分组">
+                  <span className="ck-watch-sort-label" aria-hidden="true">分组</span>
+                  <div className="ck-segmented">
+                    <span
+                      className="ck-segmented-thumb"
+                      aria-hidden="true"
+                      style={{
+                        width: 'calc((100% - 4px) / 2)',
+                        transform: `translateX(${groupByIndustry ? 100 : 0}%)`,
+                      }}
+                    />
                     <button
-                      key={option.value}
                       type="button"
                       className="ck-segmented-item"
-                      aria-pressed={sort === option.value}
-                      aria-label={option.ariaLabel}
-                      onClick={() => setSort(option.value)}
+                      aria-pressed={!groupByIndustry}
+                      aria-label="平铺展示，不分组"
+                      onClick={() => setGroupByIndustry(false)}
                     >
-                      {option.label}
+                      列表
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      className="ck-segmented-item"
+                      aria-pressed={groupByIndustry}
+                      aria-label="按行业板块分组"
+                      onClick={() => setGroupByIndustry(true)}
+                    >
+                      行业
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : undefined}
@@ -168,6 +203,28 @@ export default function WatchlistPage({ items, sourceHealth, liveQuotes = false,
             <EmptyState title="还没有自选个股">
               展开上方“添加自选个股”登记代码。加入后不会自动生成价格或结论，需等行情与公告入库。
             </EmptyState>
+          ) : groupByIndustry ? (
+            <div className="ck-watch-groups">
+              {industryGroups.map((group, index) => (
+                <section
+                  className="ck-watch-group"
+                  key={group.industry}
+                  aria-labelledby={`watch-group-title-${index}`}
+                >
+                  <div className="ck-watch-group-head">
+                    <h3 className="ck-watch-group-title" id={`watch-group-title-${index}`}>
+                      {group.industry}
+                    </h3>
+                    <span className="ck-watch-group-count">{group.items.length} 只</span>
+                  </div>
+                  <div className="ck-card ck-list-stack">
+                    {group.items.map((item) => (
+                      <WatchlistRow item={item} key={item.code} />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
           ) : (
             <div className="ck-card ck-list-stack">
               {sortedItems.map((item) => (

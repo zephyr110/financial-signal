@@ -189,6 +189,8 @@ export interface TodayPayload {
 export interface WatchlistItem {
   code: string
   name: string
+  /** symbols.industry_l1；未入库的代码没有行业，界面归入“未分类”。 */
+  industry?: string
   price: number | null
   changePct: number | null
   sparkline: number[]

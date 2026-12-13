@@ -96,7 +96,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(23)
+    expect(Number(r.rows[0].v)).toBe(24)
 
     const tables = await db.execute({
       sql: "SELECT name FROM sqlite_master WHERE type='table'",
@@ -141,7 +141,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(23)
+    expect(Number(r.rows[0].v)).toBe(24)
 
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
     expect(newsCols.rows.some((c) => c.name === 'docurl')).toBe(true)
@@ -177,7 +177,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
 
     // v2/v3 列保持(不重跑);v4 补 user_id 列
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
@@ -201,7 +201,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
   })
 
   it('迁移幂等:已是最新版本时再次加载不报错、不改动数据', async () => {
@@ -218,10 +218,61 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await import('../lib/db')
     const db2 = await mod2.getDb()
     const r = await db2.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(23)
+    expect(Number(r.rows[0].v)).toBe(24)
 
     const rows = await db2.execute({ sql: 'SELECT COUNT(*) as n FROM event_threads', args: [] })
     expect(Number(rows.rows[0].n)).toBe(1)
+  })
+
+  it('v24 重建 agent_action:老 CHECK 库保留历史动作并允许面板编辑类型', async () => {
+    const file = path.join(dir, 'agent-action-v24.db')
+    const { getDb } = await loadDb(file)
+    const db = await getDb()
+    await db.execute({
+      sql: "INSERT INTO agent_action (id, type, payload_json, status, created_at, user_id) VALUES ('old-1', 'save_memory', '{}', 'proposed', '2026-01-01T00:00:00Z', 7)",
+      args: [],
+    })
+    // 还原 v14 时期的旧 CHECK 并抹掉 v24 记录，模拟升级前老库
+    await db.executeMultiple(`
+      ALTER TABLE agent_action RENAME TO agent_action_keep;
+      CREATE TABLE agent_action (
+        id TEXT PRIMARY KEY, session_id TEXT, turn_id TEXT,
+        type TEXT NOT NULL CHECK (type IN ('watch_event','create_task','pin_project','save_memory')),
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','rejected','expired','failed')),
+        result_json TEXT, error_message TEXT, created_at TEXT NOT NULL, expires_at TEXT, resolved_at TEXT,
+        user_id INTEGER
+      );
+      INSERT INTO agent_action
+        (id, session_id, turn_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at, user_id)
+        SELECT id, session_id, turn_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at, user_id
+        FROM agent_action_keep;
+      DROP TABLE agent_action_keep;
+      DELETE FROM schema_migrations WHERE version = 24;
+    `)
+    await db.close()
+
+    const mod2 = await loadDb(file)
+    const db2 = await mod2.getDb()
+    const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
+    expect(Number(version.rows[0].v)).toBe(24)
+
+    const kept = await db2.execute({ sql: "SELECT user_id FROM agent_action WHERE id = 'old-1'", args: [] })
+    expect(kept.rows).toHaveLength(1)
+    expect(Number(kept.rows[0].user_id)).toBe(7)
+    // 重建后新类型可写入，两个索引都回来了
+    await db2.execute({
+      sql: "INSERT INTO agent_action (id, type, payload_json, status, created_at) VALUES ('new-1', 'watchlist_add', '{}', 'proposed', '2026-01-01T00:00:00Z')",
+      args: [],
+    })
+    const indexes = await db2.execute({
+      sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agent_action'",
+      args: [],
+    })
+    const names = indexes.rows.map((r) => String(r.name))
+    expect(names).toContain('idx_agent_action_status')
+    expect(names).toContain('idx_agent_action_user')
+    await db2.close?.()
   })
 
   afterAll(() => {

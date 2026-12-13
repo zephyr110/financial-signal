@@ -35,6 +35,7 @@ import {
 } from '../cockpit/format';
 import { getJournal, getPortfolio, getSourceHealth, getStockDetail, getTheses, getTodayPayload, getWatchlist } from '../cockpit/repo';
 import { liveQuotesAvailable } from '../cockpit/live-mode';
+import { searchSymbols } from '../cockpit/symbol-search';
 import { listNotifications } from '../cockpit/notifications';
 import { getTask, getTaskEvents, listTasks } from '../cockpit/tasks';
 import { searchSourceDocuments } from '../search/fts';
@@ -218,9 +219,32 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'search_symbols',
+    description:
+      '按名称或代码检索股票/指数。把用户提到的名称解析为代码时先用本工具，' +
+      '名称有歧义时会返回多个候选，必须让用户确认后再提议写入动作。',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: '股票名称或代码片段，如"宁德时代""300750"' },
+        limit: { type: 'number', description: '返回条数，默认8，最大20' },
+      },
+      required: ['query'],
+    },
+    async execute(args) {
+      const query = String(args.query || '').trim();
+      if (!query) return '请提供股票名称或代码。';
+      const rows = await searchSymbols(query, intArg(args.limit, 8, 1, 20));
+      if (rows.length === 0) return `没有找到与“${query}”匹配的标的。`;
+      return rows
+        .map((row) => `- ${row.code} ${row.name}${row.industry ? `（${row.industry}）` : ''}`)
+        .join('\n');
+    },
+  },
+  {
     name: 'get_watchlist',
     description:
-      '读取用户自选股：代码、名称、最新价与涨跌幅、备注、研究论点状态与行情补库状态。' +
+      '读取用户自选股：代码、名称、行业板块、最新价与涨跌幅、备注、研究论点状态与行情补库状态。' +
       '用于回答"我的自选表现如何""自选里有哪些标的"类问题。',
     parameters: { type: 'object', properties: {} },
     async execute() {
@@ -234,12 +258,13 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           const stamp = it.priceAt
             ? `｜行情 ${formatTimeWithDate(it.priceAt)}`
             : it.priceDate ? `｜收盘 ${formatShortDate(it.priceDate)}` : '';
+          const industry = it.industry ? `｜行业：${it.industry}` : '';
           const note = it.note ? `｜备注：${it.note}` : '';
           const thesis = it.thesisStatus ? `｜论点：${thesisStatusLabel(it.thesisStatus)}` : '';
           const nextEvent = it.nextEvent ? `｜事件：${it.nextEvent}` : '';
           const backfill = it.backfill ? `｜行情补库：${it.backfill}` : '';
           const source = it.source?.name ? `｜来源 ${it.source.name}` : '';
-          return `- ${it.code} ${it.name}：${formatPrice(it.price)}（${pct(it.changePct)}）${stamp}${note}${thesis}${nextEvent}${backfill}${source}`;
+          return `- ${it.code} ${it.name}：${formatPrice(it.price)}（${pct(it.changePct)}）${stamp}${industry}${note}${thesis}${nextEvent}${backfill}${source}`;
         }),
       ].join('\n');
     },
@@ -431,8 +456,9 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
   {
     name: 'get_journal',
     description:
-      '读取研究日志（用户自己记录的决定、理由与复盘）：日期、动作、标的、理由、复盘备注。' +
-      '可按股票代码过滤。用于回答"我之前怎么决定的""当时的理由/复盘是什么"类问题。',
+      '读取研究日志（用户自己记录的决定、理由与复盘）：记录 id、日期、动作、标的、理由、复盘备注。' +
+      '可按股票代码过滤。用于回答"我之前怎么决定的""当时的理由/复盘是什么"类问题；' +
+      '更新复盘备注前先用本工具取得记录 id。',
     parameters: {
       type: 'object',
       properties: {
@@ -455,7 +481,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           const action = JOURNAL_ACTION_LABELS[e.action] || e.action;
           const created = e.createdAt ? `｜录入 ${dateShanghai(e.createdAt)} ${formatTime(e.createdAt)}` : '';
           const outcome = e.outcomeNote ? `\n  复盘：${clip(e.outcomeNote, 300)}` : '';
-          return `- ${e.entryDate} [${action}]${e.code ? ` ${e.code}` : ''}${created}\n  理由：${clip(e.reason, 500)}${outcome}`;
+          return `- #${e.id} ${e.entryDate} [${action}]${e.code ? ` ${e.code}` : ''}${created}\n  理由：${clip(e.reason, 500)}${outcome}`;
         }),
       ].join('\n');
     },
