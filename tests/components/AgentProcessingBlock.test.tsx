@@ -23,23 +23,29 @@ const completedTool: ProcessingBlock = {
 const toolLabel = getToolLabel("search_news");
 
 describe("AgentProcessingBlock", () => {
-  it("进行中默认展开，只显示稳定的单行状态（没有跳动圆点）", () => {
+  it("进行中默认折叠，并带思考动效（不自动展开）", () => {
     const { container } = render(<AgentProcessingBlock processing={thinkingOnly} />);
     expect(screen.getByText("思考中")).toBeInTheDocument();
-    expect(screen.getByText("正在分析并规划下一步")).toBeInTheDocument();
+    expect(screen.queryByText("正在分析并规划下一步")).not.toBeInTheDocument();
+    expect(container.querySelector(".agent-think-active")).not.toBeNull();
     expect(container.querySelector(".animate-bounce")).toBeNull();
   });
 
-  it("进行中直接显示工具步骤，无需点击", () => {
-    render(<AgentProcessingBlock processing={runningTool} />);
+  it("进行中点击摘要行才显示工具步骤", () => {
+    const { container } = render(<AgentProcessingBlock processing={runningTool} />);
     expect(screen.getByText("正在调用工具")).toBeInTheDocument();
+    expect(screen.queryByText(toolLabel)).not.toBeInTheDocument();
+    expect(container.querySelector(".agent-think-active")).not.toBeNull();
+
+    fireEvent.click(screen.getByText("正在调用工具"));
     expect(screen.getByText(toolLabel)).toBeInTheDocument();
   });
 
-  it("历史（已完成）轮次默认折叠", () => {
-    render(<AgentProcessingBlock processing={completedTool} />);
+  it("历史（已完成）轮次默认折叠，且不再显示思考动效", () => {
+    const { container } = render(<AgentProcessingBlock processing={completedTool} />);
     expect(screen.getByText("已调用 1 个工具")).toBeInTheDocument();
     expect(screen.queryByText(toolLabel)).not.toBeInTheDocument();
+    expect(container.querySelector(".agent-think-active")).toBeNull();
   });
 
   it("点击摘要行可手动展开查看详情", () => {
@@ -51,22 +57,22 @@ describe("AgentProcessingBlock", () => {
     expect(screen.getByText("3 条结果")).toBeInTheDocument();
   });
 
-  it("未手动操作时，轮次结束自动收起为摘要行", () => {
+  it("未手动操作时，轮次结束保持折叠", () => {
     const { rerender } = render(<AgentProcessingBlock processing={runningTool} />);
-    expect(screen.getByText(toolLabel)).toBeInTheDocument();
+    expect(screen.queryByText(toolLabel)).not.toBeInTheDocument();
 
     rerender(<AgentProcessingBlock processing={completedTool} />);
     expect(screen.getByText("已调用 1 个工具")).toBeInTheDocument();
     expect(screen.queryByText(toolLabel)).not.toBeInTheDocument();
   });
 
-  it("用户手动收起后，轮次结束不会再自动展开", () => {
+  it("用户手动展开后，轮次结束不会自动收起", () => {
     const { rerender } = render(<AgentProcessingBlock processing={runningTool} />);
     fireEvent.click(screen.getByText("正在调用工具"));
-    expect(screen.queryByText(toolLabel)).not.toBeInTheDocument();
+    expect(screen.getByText(toolLabel)).toBeInTheDocument();
 
     rerender(<AgentProcessingBlock processing={completedTool} />);
     expect(screen.getByText("已调用 1 个工具")).toBeInTheDocument();
-    expect(screen.queryByText(toolLabel)).not.toBeInTheDocument();
+    expect(screen.getByText(toolLabel)).toBeInTheDocument();
   });
 });

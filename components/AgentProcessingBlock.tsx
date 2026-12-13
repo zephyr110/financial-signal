@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Sparkles,
   Wrench,
@@ -54,24 +54,13 @@ function StatusBadge({ tool }: { tool: ToolCallInfo }) {
 }
 
 /**
- * 单轮思考 + 工具调用。参考 DeepSeek chat-demo：标题行定高、活动时文字流光而非跳动圆点，
- * 展开态默认跟随轮次（进行中展开、完成后收起），用户手动操作后不再自动切换。
+ * 单轮思考 + 工具调用。始终默认折叠，避免步骤区挤占对话；活动时标题流光 + 顶部扫描线，
+ * 折叠状态下也能看出正在思考。用户手动展开可查看步骤。
  */
 export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) {
   const { tools, active, compaction } = processing;
-  const [open, setOpen] = useState(active);
-  const [userToggled, setUserToggled] = useState(false);
+  const [open, setOpen] = useState(false);
   const [compactOpen, setCompactOpen] = useState(false);
-
-  // 未手动干预时跟随轮次状态：进行中展开看步骤，完成后收起为一行摘要
-  useEffect(() => {
-    if (!userToggled) setOpen(active);
-  }, [active, userToggled]);
-
-  const handleOpenChange = (next: boolean) => {
-    setUserToggled(true);
-    setOpen(next);
-  };
 
   const doneCount = tools.filter((t) => t.status === "done").length;
   const errorCount = tools.filter((t) => t.status === "error").length;
@@ -95,11 +84,11 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
 
   return (
     <div className="w-full min-w-0">
-      <Collapsible open={open} onOpenChange={handleOpenChange}>
+      <Collapsible open={open} onOpenChange={setOpen}>
         <div
           className={cn(
             "overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 transition-[box-shadow,ring-color] duration-300",
-            active && "ring-primary/20 shadow-sm",
+            active && "agent-think-active ring-primary/20 shadow-sm",
             open && !active && "shadow-xs"
           )}
         >

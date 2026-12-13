@@ -218,4 +218,12 @@ describe('盘中价覆盖', () => {
     expect(closed?.price).toBe(12.5)
     expect(closed?.priceSource).toBeUndefined()
   })
+
+  it('6 位裸代码自动补齐市场后缀（Agent 常按名称直接给代码）', async () => {
+    const detail = await repo.getStockDetail('600519')
+    expect(detail?.code).toBe('600519.SH')
+    expect(detail?.name).toBe('贵州茅台')
+
+    expect(await repo.getStockDetail('不是代码')).toBeNull()
+  })
 })

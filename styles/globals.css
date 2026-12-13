@@ -270,10 +270,50 @@
   animation: agent-think-shimmer 2s linear infinite;
 }
 
+/* 折叠状态下也要能看出“正在思考”：卡片顶部一条来回扫描的光带 */
+@keyframes agent-think-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%);
+  }
+  12%,
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(340%);
+  }
+}
+
+.agent-think-active {
+  position: relative;
+}
+
+.agent-think-active::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  content: "";
+  pointer-events: none;
+  animation: agent-think-sweep 1.8s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .agent-think-shimmer {
     animation: none;
     background: none;
     color: var(--foreground);
+  }
+
+  /* 减少动态：保留静态进度线，不用移动 */
+  .agent-think-active::after {
+    width: 100%;
+    opacity: 0.35;
+    animation: none;
+    transform: none;
   }
 }

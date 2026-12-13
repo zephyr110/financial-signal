@@ -143,6 +143,74 @@ describe('runAgentTurn', () => {
     expect(result.reply).toBe('海光信息与国产CPU近期均有信号。');
   });
 
+  it('一次输出多个 JSON 工具调用 → 全部执行并逐条回喂', async () => {
+    const batch =
+      '{"tool":"search_news","args":{"query":"铜"}}' +
+      '{"tool":"search_news","args":{"query":"AI 算力"}}';
+    llm.chatCompletion
+      .mockResolvedValueOnce({ content: batch })
+      .mockResolvedValueOnce({ content: '铜与 AI 算力均有信号。' });
+
+    const result = await runAgentTurn({ userMessage: '批量查铜和 AI 算力' });
+
+    expect(result.steps).toBe(2);
+    expect(result.toolLog.map((t) => t.name)).toEqual(['search_news', 'search_news']);
+    expect(result.toolLog.every((t) => t.ok)).toBe(true);
+    // 每个调用单独落库，不能把整批原文挂到每条结果上
+    const stored = db.appendAgentMessage.mock.calls.map((c) => c[2]);
+    expect(stored.filter((c) => c === batch)).toHaveLength(0);
+    expect(stored.filter((c) => typeof c === 'string' && c.startsWith('{"tool":"search_news"'))).toHaveLength(2);
+    expect(stored.filter((c) => typeof c === 'string' && c.includes('结果】'))).toHaveLength(2);
+  });
+
+  it('触顶总结含交易指令 → 先合规改写并使用改写结果', async () => {
+    process.env.AGENT_MAX_STEPS = '4';
+    const toolJson = '{"tool":"search_news","args":{"query":"铜"}}';
+    llm.chatCompletion
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: '铜板块景气向上，建议买入紫金矿业，目标价 28 元。' })
+      .mockResolvedValueOnce({ content: '铜板块处于景气验证阶段；关注加工费与库存，若加工费继续下行则逻辑走弱。' });
+
+    try {
+      const result = await runAgentTurn({ userMessage: '分析铜' });
+
+      expect(result.truncated).toBe(true);
+      expect(result.toolLog).toHaveLength(4);
+      expect(result.steps).toBe(7);
+      expect(result.reply).toContain('景气验证阶段');
+      expect(result.reply).not.toContain('建议买入');
+    } finally {
+      delete process.env.AGENT_MAX_STEPS;
+    }
+  });
+
+  it('合规改写后仍有交易指令 → 使用固定拦截文案', async () => {
+    process.env.AGENT_MAX_STEPS = '4';
+    const toolJson = '{"tool":"search_news","args":{"query":"铜"}}';
+    llm.chatCompletion
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: '建议加仓铜板块，止损 8%。' })
+      .mockResolvedValueOnce({ content: '建议加仓铜板块，止损 8%。' });
+
+    try {
+      const result = await runAgentTurn({ userMessage: '分析铜' });
+
+      expect(result.truncated).toBe(true);
+      expect(result.reply).toContain('模型总结包含交易动作指令，已拦截');
+      expect(result.reply).not.toContain('建议加仓');
+    } finally {
+      delete process.env.AGENT_MAX_STEPS;
+    }
+  });
+
   it('未知工具名 → 告知模型重试 → 模型给出最终回答', async () => {
     llm.chatCompletion
       .mockResolvedValueOnce({ content: '{"tool":"nonexistent","args":{}}' })
