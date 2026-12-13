@@ -28,6 +28,7 @@ const ACTION_LABEL: Record<AgentActionView['type'], string> = {
   journal_update: '更新研究日志',
   research_watch_add: '添加研究值守',
   research_watch_remove: '删除研究值守',
+  research_play_add: '开始研究任务',
 }
 
 const SCOPE_LABEL: Record<MemoryScope, string> = {
@@ -86,6 +87,8 @@ function actionSummary(action: AgentActionView): string {
       return `创建研究值守：${String(payload.name || '未命名')} · ${String(payload.triggerType || '')}`
     case 'research_watch_remove':
       return `删除研究值守：${String(payload.name || payload.watchId || '未命名')}`
+    case 'research_play_add':
+      return `开始研究任务：${String(payload.title || [payload.code, payload.industry].filter(Boolean).map(String).join(' ') || '未指定')}${payload.focus ? ` · ${String(payload.focus)}` : ''}`
     default:
       return '待确认动作'
   }

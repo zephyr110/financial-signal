@@ -14,6 +14,7 @@ import { JournalComposer } from '@/components/cockpit/journal-composer'
 import { JournalEntryActions } from '@/components/cockpit/journal-actions'
 import { ThesisAuditPanel } from '@/components/cockpit/thesis-audit-panel'
 import { ResearchWatchPanel } from '@/components/cockpit/research-watch-panel'
+import { ResearchPlayPanel } from '@/components/cockpit/research-play-panel'
 import { Badge } from '@/components/ui/badge'
 import { Disclosure, EmptyState, SectionHeader, SectionLink } from '@/components/cockpit/bits'
 
@@ -147,6 +148,8 @@ export default function ResearchPage({
         </section>
 
         <ThesisAuditPanel />
+
+        <ResearchPlayPanel />
 
         <section className="ck-section" aria-labelledby="journal-list-title">
           <SectionHeader

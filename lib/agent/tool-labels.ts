@@ -26,6 +26,8 @@ export const TOOL_LABELS: Record<string, string> = {
   run_thesis_audit: "排队论点巡检",
   get_research_watches: "研究值守规则",
   scan_research_watches: "扫描研究值守",
+  plan_research: "生成研究计划",
+  get_research_plays: "研究任务",
   propose_action: "提交待确认动作",
   format_markdown: "整理 Markdown",
   fix_json: "修复 JSON",

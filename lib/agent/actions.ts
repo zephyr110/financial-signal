@@ -24,6 +24,12 @@ import {
   getResearchWatch,
   validateResearchWatchRule,
 } from '../desk/research-watch'
+import {
+  buildResearchPlan,
+  createResearchPlay,
+  RESEARCH_PLAY_TEMPLATES,
+} from '../desk/research-play'
+import type { ResearchPlayTemplate } from '../desk/types'
 
 export type { AgentActionType } from './action-types'
 export type AgentActionStatus = 'proposed' | 'confirmed' | 'rejected' | 'expired' | 'failed'
@@ -284,6 +290,26 @@ export function validateActionPayload(type: AgentActionType, payload: Record<str
       if (!watchId || watchId.length > 80) throw new Error('删除值守需要有效的规则 ID')
       return { watchId }
     }
+    case 'research_play_add': {
+      const template = String(payload.template || '') as ResearchPlayTemplate
+      if (!RESEARCH_PLAY_TEMPLATES.includes(template)) {
+        throw new Error('研究模板无效；可选：个股季度跟踪（symbol_track）、行业事件追踪（industry_event）')
+      }
+      const code = payload.code == null ? '' : String(payload.code).trim()
+      if (code.length > 20) throw new Error('股票代码无效')
+      const industry = payload.industry == null ? '' : String(payload.industry).trim()
+      if (industry.length > 40) throw new Error('行业名称最多 40 字')
+      const focus = payload.focus == null ? '' : String(payload.focus).trim()
+      if (focus.length > 120) throw new Error('补充关注最多 120 字')
+      if (template === 'symbol_track' && !code) throw new Error('个股跟踪需要股票代码')
+      if (template === 'industry_event' && !industry) throw new Error('行业事件追踪需要行业名称')
+      return {
+        template,
+        ...(code ? { code } : {}),
+        ...(industry ? { industry } : {}),
+        ...(focus ? { focus } : {}),
+      }
+    }
   }
 }
 
@@ -356,6 +382,11 @@ async function preparePanelAction(
       const watch = await getResearchWatch(str(payload.watchId), userId)
       if (!watch) throw new Error('研究值守规则不存在或无权访问')
       return { ...payload, name: watch.name, label: watch.name }
+    }
+    case 'research_play_add': {
+      // 生成计划会校验标的/行业已收录；确认卡直接展示问题清单与预算。
+      const plan = await buildResearchPlan(payload)
+      return { ...payload, title: plan.title, questions: plan.questions, estimate: plan.estimate, label: plan.title }
     }
     default:
       return payload
@@ -701,6 +732,33 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
         deepLink: '/research',
       })
       return { removed, watchId, name: name || null }
+    }
+    case 'research_play_add': {
+      // 执行时重新生成计划：只认模板/标的/关注点，不信任确认卡里的派生字段。
+      const { plan, investigation, created } = await createResearchPlay(payload)
+      let taskId: string | null = null
+      if (created && investigation.status === 'queued') {
+        const task = await enqueueTask({
+          type: 'desk_investigation',
+          params: { investigationId: investigation.id },
+        })
+        if (task.status === 'queued' || task.status === 'running') scheduleTaskDrain()
+        taskId = task.id
+      }
+      await notifyAction(action, {
+        title: `已开始研究任务：${plan.title}`,
+        body: created
+          ? `问题 ${plan.questions.length} 条；执行最多 ${plan.estimate.maxTurns} 轮工具调用、${plan.estimate.timeoutSeconds} 秒，结论需逐条回答计划问题。`
+          : '今天已有相同目标与关注点的研究任务，直接沿用已有记录。',
+        deepLink: '/research',
+      })
+      return {
+        investigationId: investigation.id,
+        taskId,
+        created,
+        title: plan.title,
+        status: investigation.status,
+      }
     }
   }
 }

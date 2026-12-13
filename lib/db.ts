@@ -197,6 +197,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 23, name: '场内基金交易：板别扩围与基金基础信息', up: migrationPaperFundTrading },
   { version: 24, name: '安全动作扩围到驾驶舱面板编辑', up: migrationAgentActionPanelEditTypes },
   { version: 25, name: '论点巡检与研究值守', up: migrationResearchDesk },
+  { version: 26, name: '研究任务计划（Playbook）', up: migrationResearchPlay },
 ];
 
 /** agent_action.type 的 CHECK 值列表；与 TS 联合共用 AGENT_ACTION_TYPES。 */
@@ -1081,6 +1082,64 @@ async function migrationAgentActionResearchWatchTypes(db) {
   } else {
     try {
       await db.execute('ALTER TABLE agent_action_v25 RENAME TO agent_action')
+    } catch (err) {
+      if (!(await tableExists(db, 'agent_action'))) throw err
+    }
+  }
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_status ON agent_action(status, created_at DESC)')
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_agent_action_user ON agent_action(user_id, status, created_at DESC)')
+}
+
+/** v26：研究任务计划复用深挖调查表。approved_at 是计划行的确认门：
+ *  只有计划行（plan_json 非空）未确认时拒绝执行；旧调查与报警深挖创建即视为已确认。 */
+async function migrationResearchPlay(db) {
+  await addColumnIfMissing(db, 'desk_investigations', 'symbol_code', 'TEXT')
+  await addColumnIfMissing(db, 'desk_investigations', 'industry', 'TEXT')
+  await addColumnIfMissing(db, 'desk_investigations', 'plan_json', 'TEXT')
+  await addColumnIfMissing(db, 'desk_investigations', 'approved_at', 'TEXT')
+  await db.execute(
+    'UPDATE desk_investigations SET approved_at = created_at WHERE approved_at IS NULL AND plan_json IS NULL',
+  )
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_investigations_symbol ON desk_investigations(symbol_code, created_at DESC)',
+  )
+  await migrationAgentActionResearchPlayTypes(db)
+}
+
+async function migrationAgentActionResearchPlayTypes(db) {
+  const hasMain = await tableExists(db, 'agent_action')
+  const hasTmp = await tableExists(db, 'agent_action_v26')
+  if (!hasMain && !hasTmp) {
+    await db.execute(agentActionTableSql('agent_action'))
+  } else if (hasMain) {
+    const def = await db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+    if (String(def.rows[0]?.sql || '').includes('research_play_add')) {
+      if (hasTmp) await db.execute('DROP TABLE agent_action_v26')
+    } else {
+      const tx = await db.transaction('write')
+      try {
+        const current = await tx.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'agent_action'")
+        if (!String(current.rows[0]?.sql || '').includes('research_play_add')) {
+          await tx.executeMultiple(`DROP TABLE IF EXISTS agent_action_v26;
+            ${agentActionTableSql('agent_action_v26')};
+            INSERT INTO agent_action_v26
+              (id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at)
+              SELECT id, session_id, turn_id, user_id, type, payload_json, status, result_json, error_message, created_at, expires_at, resolved_at
+              FROM agent_action;
+            DROP TABLE agent_action;
+            ALTER TABLE agent_action_v26 RENAME TO agent_action;`)
+        } else if (await tableExists(tx, 'agent_action_v26')) {
+          await tx.execute('DROP TABLE agent_action_v26')
+        }
+        await tx.commit()
+      } catch (err) {
+        try { await tx.rollback() } catch { /* tx already closed */ }
+        throw err
+      }
+    }
+  } else {
+    try {
+      await db.execute('ALTER TABLE agent_action_v26 RENAME TO agent_action')
     } catch (err) {
       if (!(await tableExists(db, 'agent_action'))) throw err
     }

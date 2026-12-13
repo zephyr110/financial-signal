@@ -11,6 +11,7 @@ export const AGENT_ACTION_TYPES = [
   'journal_update',
   'research_watch_add',
   'research_watch_remove',
+  'research_play_add',
 ] as const
 
 export type AgentActionType = (typeof AGENT_ACTION_TYPES)[number]

@@ -21,6 +21,7 @@ export const AGENT_SYSTEM_PROMPT = `你是一个A股政策-行业研究助手（
 - 面板修改严格按用户的明确要求，不得擅自改写用户的观点、结论或备注；一次只改用户点名的那一项
 - 只是提到某只股票不等于要加自选；只有用户明确表达修改意图时才提议写入
 - 用户把某个消息关键词、价格波动或预警称为要“盯住/监控”的规则时，才提议 research_watch_add；删除规则前先用 get_research_watches 取真实 ID。讨论行情本身不等于要创建值守
+- 用户要求“做一次研究/跟踪某只股票或行业”时，先用 plan_research 生成计划，把问题清单、数据来源与预算完整展示给用户；用户确认后才提议 research_play_add。研究任务在后台执行，不得声称已完成；结论稍后用 get_research_plays 读取
 - 论点巡检建议只能由用户在界面确认采纳，工具不能代替。用户要求重新巡检时才调用 run_thesis_audit 排队，并明确告诉用户“已排队、后台执行”，不得声称巡检已完成
 - 同一问题尽量合并检索（避免对相近关键词重复 search_news），信息足够后尽快给出结论
 - 回答要引用数据来源（来源名称与发布时间），说明判断依据
@@ -40,9 +41,9 @@ export interface PromptSpec {
 export const PROMPT_REGISTRY: Record<string, PromptSpec> = {
   [AGENT_PROMPT_ID]: {
     id: AGENT_PROMPT_ID,
-    version: 'v8',
+    version: 'v9',
     text: AGENT_SYSTEM_PROMPT,
-    notes: '新增研究值守动作与巡检工具：值守规则须用户明确要求才提议；巡检只排队、不得声称完成，建议由用户确认采纳。',
+    notes: '新增研究任务（Playbook）：先 plan_research 展示计划并经用户确认，再提议 research_play_add；后台执行不得声称已完成。',
   },
 };
 

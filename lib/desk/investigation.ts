@@ -21,6 +21,7 @@ import type {
   InvestigationStatus,
   InvestigationStepView,
   InvestigationView,
+  ResearchPlayPlan,
 } from './types'
 
 type Row = Record<string, unknown>
@@ -185,6 +186,53 @@ export async function collectEvidence(input: {
     }
   }
 
+  // 个股研究任务需要价格行为与关联新闻；只在有代码时查询，避免无目标全表扫。
+  if (input.symbolCode) {
+    const bars = await db.execute({
+      sql: `SELECT trade_date, close FROM market_bars
+            WHERE code = ? AND adjust_type = 'raw' AND close > 0
+            ORDER BY trade_date DESC LIMIT 20`,
+      args: [input.symbolCode],
+    })
+    const closes = bars.rows as unknown as Row[]
+    if (closes.length >= 2) {
+      const latest = num(closes[0].close)
+      const first = num(closes[closes.length - 1].close)
+      const fiveDayBase = num(closes[Math.min(4, closes.length - 1)].close)
+      const totalPct = first > 0 ? ((latest - first) / first) * 100 : 0
+      const fiveDayPct = fiveDayBase > 0 ? ((latest - fiveDayBase) / fiveDayBase) * 100 : 0
+      const latestDate = str(closes[0].trade_date)
+      refs.push({
+        ref: `price:${input.symbolCode}:${latestDate}`,
+        kind: 'price',
+        label: `${input.symbolCode} 行情`,
+        value: `${latestDate} 收盘 ${latest}｜${closes.length} 日 ${totalPct.toFixed(2)}%｜5 日 ${fiveDayPct.toFixed(2)}%`,
+      })
+      lines.push(`行情：${latestDate} 收盘 ${latest}｜近 ${closes.length} 个交易日 ${totalPct.toFixed(2)}%｜近 5 日 ${fiveDayPct.toFixed(2)}%`)
+    } else {
+      lines.push('行情：日线不足两条，无法计算阶段涨跌。')
+    }
+
+    const news = await db.execute({
+      sql: `SELECT n.title, n.published_at, a.sentiment, a.impact_level
+            FROM analysis_result a
+            JOIN news_archive n ON n.id = a.news_id
+            WHERE a.companies LIKE ?
+              AND n.published_at >= datetime('now', '-30 days')
+            ORDER BY n.published_at DESC LIMIT 8`,
+      args: [`%${input.symbolCode}%`],
+    })
+    for (const row of news.rows as unknown as Row[]) {
+      refs.push({
+        ref: `news:${input.symbolCode}:${str(row.published_at)}:${refs.length}`,
+        kind: 'news',
+        label: str(row.title),
+        value: `${str(row.published_at)}｜情绪 ${str(row.sentiment) || '—'}｜影响 ${str(row.impact_level) || '—'}`,
+      })
+      lines.push(`${str(row.published_at)}｜${str(row.title)}｜情绪 ${str(row.sentiment) || '—'}`)
+    }
+  }
+
   if (refs.some((ref) => ref.kind === 'industry')) {
     const freshOverseas = partitionOverseasQuotes(await getOverseasQuotes()).fresh
     for (const quote of freshOverseas.slice(0, 4)) {
@@ -346,10 +394,13 @@ const TOOLS: Record<string, (args: Record<string, unknown>) => Promise<ToolResul
   get_overseas_quotes: overseasQuotes,
 }
 
-function buildSystemPrompt(budget: InvestigationBudget): string {
+function buildSystemPrompt(budget: InvestigationBudget, plan?: ResearchPlayPlan | null): string {
+  const playRules = plan
+    ? `\n本次是结构化研究任务：最终结论必须按研究计划的问题逐条回答（保留编号），每条结论写来源与日期；无法回答的条目写明数据缺口，不得跳过。`
+    : ''
   return `你是A股预警深挖分析师。只做事实核查与条件推演，不给交易指令。
 
-预算：最多 ${budget.maxSteps} 次工具调用，最长 ${Math.round(budget.timeoutMs / 1000)} 秒。
+预算：最多 ${budget.maxSteps} 次工具调用，最长 ${Math.round(budget.timeoutMs / 1000)} 秒。${playRules}
 
 工具调用协议（需要信息时只输出 JSON；不要输出任何 XML/工具调用标签）：
 {"tool":"<工具名>","args":{...}}
@@ -393,6 +444,9 @@ export async function runInvestigation(
   const rowRes = await db.execute({ sql: 'SELECT * FROM desk_investigations WHERE id = ?', args: [investigationId] })
   const row = rowRes.rows[0] as Row | undefined
   if (!row) throw new Error('调查不存在')
+  const plan = parseJson<ResearchPlayPlan | null>(row.plan_json, null)
+  // 计划行只有确认后才允许执行；报警深挖没有计划，不受此门约束。
+  if (plan && !str(row.approved_at)) throw new Error('研究计划尚未确认，不能执行')
   if (str(row.status) === 'succeeded') return getInvestigation(investigationId) as Promise<InvestigationView>
 
   const budget = parseJson<InvestigationBudget>(row.budget_json, MANUAL_BUDGET)
@@ -461,17 +515,29 @@ export async function runInvestigation(
   await mark(5, '读取预警与判断')
 
   try {
-    // 行业上下文从预警/判断本身取：创建时不再另存副本
-    let industry = ''
-    let symbolCode = ''
+    // 行业上下文从预警/判断本身取；研究任务在创建时已把标的写入调查行。
+    let industry = str(row.industry)
+    let symbolCode = str(row.symbol_code)
     if (str(row.alert_id)) {
       const alert = await db.execute({ sql: 'SELECT industry, symbol_code FROM alerts WHERE id = ?', args: [str(row.alert_id)] })
-      industry = str(alert.rows[0]?.industry)
-      symbolCode = str(alert.rows[0]?.symbol_code)
+      if (!industry) industry = str(alert.rows[0]?.industry)
+      if (!symbolCode) symbolCode = str(alert.rows[0]?.symbol_code)
     }
     if (!industry && str(row.judgment_id)) {
       const judgment = await db.execute({ sql: 'SELECT industry FROM judgments WHERE id = ?', args: [str(row.judgment_id)] })
       industry = str(judgment.rows[0]?.industry)
+    }
+
+    if (plan) {
+      await addStep({
+        kind: 'plan',
+        digest: [
+          `研究任务：${plan.title}`,
+          '研究问题：',
+          ...plan.questions.map((question, index) => `${index + 1}. ${question}`),
+          `数据来源：${plan.sources.join('；')}`,
+        ].join('\n'),
+      })
     }
 
     const bundle = await collectEvidence({
@@ -494,11 +560,14 @@ export async function runInvestigation(
     const deadline = Date.now() + budget.timeoutMs
 
     if (cfg.apiKey && bundle.refs.length > 0) {
+      const planBlock = plan
+        ? `\n\n研究计划（必须逐条回答）：\n${plan.questions.map((question, index) => `${index + 1}. ${question}`).join('\n')}\n`
+        : ''
       const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
-        { role: 'system', content: buildSystemPrompt(budget) },
+        { role: 'system', content: buildSystemPrompt(budget, plan) },
         {
           role: 'user',
-          content: `深挖问题：${str(row.question)}\n\n初始证据：\n${bundle.digest}\n\n${counter.digest}`,
+          content: `深挖问题：${str(row.question)}${planBlock}\n\n初始证据：\n${bundle.digest}\n\n${counter.digest}`,
         },
       ]
       try {
@@ -755,6 +824,10 @@ function mapInvestigation(row: Row, steps: InvestigationStepView[]): Investigati
     id: str(row.id),
     alertId: str(row.alert_id) || undefined,
     judgmentId: str(row.judgment_id) || undefined,
+    symbolCode: str(row.symbol_code) || undefined,
+    industry: str(row.industry) || undefined,
+    plan: parseJson<ResearchPlayPlan | null>(row.plan_json, null) || undefined,
+    approvedAt: str(row.approved_at) || undefined,
     status: str(row.status) as InvestigationStatus,
     triggerReason: str(row.trigger_reason),
     question: str(row.question),
@@ -787,7 +860,7 @@ export async function getInvestigation(id: string): Promise<InvestigationView | 
 }
 
 export async function listInvestigations(
-  opts: { status?: string; alertId?: string; judgmentId?: string; limit?: number } = {},
+  opts: { status?: string; alertId?: string; judgmentId?: string; plannedOnly?: boolean; limit?: number } = {},
 ): Promise<InvestigationView[]> {
   const db = await getDb()
   const limit = Math.max(1, Math.min(50, opts.limit ?? 20))
@@ -804,6 +877,9 @@ export async function listInvestigations(
   if (opts.judgmentId) {
     where.push('judgment_id = ?')
     args.push(opts.judgmentId)
+  }
+  if (opts.plannedOnly) {
+    where.push('plan_json IS NOT NULL')
   }
   const res = await db.execute({
     sql: `SELECT * FROM desk_investigations ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

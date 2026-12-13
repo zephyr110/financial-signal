@@ -39,6 +39,21 @@ const TYPE_LABEL: Record<string, string> = {
   symbol_deep_dive: '个股深挖',
   desk_tick: '投研台刷新',
   desk_investigation: '预警深挖',
+  news_pipeline: '新闻入库',
+  market_snapshot: '盘中快照',
+  thesis_audit: '论点巡检',
+  research_watch_scan: '研究值守扫描',
+  paper_preopen_check: '模拟盘盘前检查',
+  paper_cutoff: '模拟盘截单',
+  paper_settle: '模拟盘结算',
+  paper_position_scan: '模拟盘持仓扫描',
+  paper_reconcile: '模拟盘对账',
+  paper_review_daily: '模拟盘日复盘',
+  paper_cards_next_day: '模拟盘次日卡片',
+  paper_review_weekly: '模拟盘周复盘',
+  paper_evaluate_outcomes: '模拟盘效果评估',
+  paper_agent_plan: '模拟盘 Agent 计划',
+  paper_agent_outcomes: '模拟盘 Agent 跟踪',
 }
 
 const QUICK_ACTIONS: Array<{

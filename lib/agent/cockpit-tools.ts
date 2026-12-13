@@ -40,7 +40,9 @@ import { listNotifications } from '../cockpit/notifications';
 import { enqueueTask, getTask, getTaskEvents, listTasks, scheduleTaskDrain } from '../cockpit/tasks';
 import { listThesisAudits } from '../desk/thesis-audit';
 import { listResearchWatches, scanResearchWatches } from '../desk/research-watch';
+import { buildResearchPlan, listResearchPlays, RESEARCH_PLAY_LABELS } from '../desk/research-play';
 import type { ResearchWatchView, ThesisAuditView } from '../cockpit/types';
+import type { InvestigationView } from '../desk/types';
 import { searchSourceDocuments } from '../search/fts';
 import { CATEGORY_LABELS, SENTIMENT_LABELS } from '../constants';
 import { aggregateSentimentRows } from '../sentiment';
@@ -107,6 +109,28 @@ function watchLine(watch: ResearchWatchView): string {
     `- ${watch.id}｜${watch.name}｜${WATCH_TRIGGER_LABELS[watch.triggerType] || watch.triggerType}｜${watch.enabled ? '启用' : '停用'}｜${target}${threshold}`,
     `  冷却 ${watch.cooldownMinutes} 分钟｜每日最多 ${watch.dailyLimit} 条${watch.lastScanAt ? `｜上次扫描 ${dateShanghai(watch.lastScanAt)} ${formatTime(watch.lastScanAt)}` : ''}${hits}`,
   ].join('\n');
+}
+
+const PLAY_STATUS_LABELS: Record<string, string> = {
+  queued: '排队中',
+  running: '执行中',
+  succeeded: '已完成',
+  failed: '失败',
+};
+
+function playLine(play: InvestigationView): string {
+  const title = play.plan?.title || play.question;
+  const kind = play.plan ? RESEARCH_PLAY_LABELS[play.plan.template] : '研究任务';
+  const meta = [
+    kind,
+    PLAY_STATUS_LABELS[play.status] || play.status,
+    `进度 ${Math.round(play.progress)}%`,
+    `${play.stepsUsed} 步`,
+    `${dateShanghai(play.createdAt)} ${formatTime(play.createdAt)}`,
+  ].join('｜');
+  const conclusion = play.conclusion ? `\n  结论：${clip(play.conclusion, 400)}` : '';
+  const error = play.errorMessage ? `\n  错误：${sanitizeErrorMessage(play.errorMessage)}` : '';
+  return `- ${play.id}｜${title}｜${meta}${conclusion}${error}`;
 }
 
 function pct(value: number | null | undefined): string {
@@ -866,6 +890,76 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
         return '暂无研究值守规则。只有用户明确要求“盯住/监控”某新闻、价格或预警时才提议 research_watch_add。';
       }
       return [`研究值守（${watches.length} 条）：`, ...watches.map(watchLine)].join('\n');
+    },
+  },
+  {
+    name: 'plan_research',
+    description:
+      '生成结构化研究计划（研究任务 Playbook）：问题清单、数据来源与预算。只读，不写库、不执行、不调用模型。' +
+      '用户要求“做一次研究/跟踪某只股票或行业”时先用本工具，把计划展示给用户确认；' +
+      '确认后再提议 research_play_add。工具返回的计划尚未执行，不得声称研究已完成。',
+    parameters: {
+      type: 'object',
+      properties: {
+        template: { type: 'string', description: 'symbol_track（个股季度跟踪）或 industry_event（行业事件追踪）' },
+        code: { type: 'string', description: '股票代码，symbol_track 必填，如 600519 或 600519.SH' },
+        industry: { type: 'string', description: '行业名称，industry_event 必填，如 白酒' },
+        focus: { type: 'string', description: '可选：用户补充关注的问题，最多 120 字' },
+      },
+      required: ['template'],
+    },
+    async execute(args) {
+      const template = String(args.template || '').trim();
+      if (template !== 'symbol_track' && template !== 'industry_event') {
+        return 'template 仅支持 symbol_track（个股季度跟踪）或 industry_event（行业事件追踪）。';
+      }
+      try {
+        const plan = await buildResearchPlan({
+          template,
+          code: args.code,
+          industry: args.industry,
+          focus: args.focus,
+        });
+        return [
+          `研究计划：${plan.title}`,
+          `模板：${RESEARCH_PLAY_LABELS[plan.template]}`,
+          `问题清单：\n${plan.questions.map((question, index) => `${index + 1}. ${question}`).join('\n')}`,
+          `数据来源：${plan.sources.join('；')}`,
+          `预算：${plan.estimate.note}`,
+          '（这是只读预览，尚未创建或执行研究任务。把计划展示给用户；用户确认后再提议 research_play_add。）',
+        ].join('\n');
+      } catch (err) {
+        return `无法生成研究计划：${sanitizeErrorMessage(err instanceof Error ? err.message : String(err))}`;
+      }
+    },
+  },
+  {
+    name: 'get_research_plays',
+    description:
+      '读取最近的研究任务（Playbook）：计划标题、状态、进度、步数与结论摘要、失败原因。只读。' +
+      '用于回答“研究任务跑到哪了/结论是什么”类问题；要发起新研究先用 plan_research。',
+    parameters: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', description: '可选：queued|running|succeeded|failed' },
+        limit: { type: 'number', description: '返回条数，默认5，最大20' },
+      },
+    },
+    async execute(args) {
+      const limit = intArg(args.limit, 5, 1, 20);
+      const status = args.status ? String(args.status).trim() : '';
+      const all = await listResearchPlays(50);
+      const filtered = status ? all.filter((play) => play.status === status) : all;
+      if (filtered.length === 0) {
+        return status
+          ? `没有状态为 ${status} 的研究任务。`
+          : '还没有研究任务。用户要求做研究或跟踪时，先用 plan_research 生成计划并让用户确认。';
+      }
+      const shown = filtered.slice(0, limit);
+      return [
+        `研究任务 ${filtered.length} 条${filtered.length > shown.length ? `（显示前${shown.length}条）` : ''}：`,
+        ...shown.map(playLine),
+      ].join('\n');
     },
   },
   {
