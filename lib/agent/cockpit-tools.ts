@@ -450,7 +450,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
 
       return [
         `${detail.code} ${detail.name}（${detail.exchange}/${detail.industry}）${detail.isDemo ? '（示例数据）' : ''}`,
-        `现价 ${formatPrice(detail.price)}（${pct(detail.changePct)}）｜近5日 ${changeOver(5)}｜近20日 ${changeOver(20)}` +
+        `现价 ${formatPrice(detail.price)}（${pct(detail.changePct)}）｜近5个交易日 ${changeOver(5)}｜近20个交易日 ${changeOver(20)}` +
           `｜数据截至 ${detail.priceSource ? `${formatTimeWithDate(detail.asOf)} 盘中快照` : detail.asOf || '—'}`,
         detail.bars.length > 0
           ? `日线 ${detail.bars.length} 条：${first?.date} ~ ${last?.date}｜区间 ${formatPrice(low)} ~ ${formatPrice(high)}`
@@ -748,7 +748,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
     description:
       '读取任务中心的最近任务：类型、状态、进度、当前步骤、失败原因与时间。' +
       '传 taskId 可读单个任务的参数、结果与最近事件日志。' +
-      '用于回答"今日简报为什么没生成""任务跑到哪了"类问题。',
+      '用于回答"收盘简报为什么没生成""任务跑到哪了"类问题。',
     parameters: {
       type: 'object',
       properties: {

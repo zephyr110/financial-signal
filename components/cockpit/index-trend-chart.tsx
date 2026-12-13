@@ -15,9 +15,9 @@ import { cn } from '@/lib/utils'
 const SERIES_COLORS = ['var(--chart-1)', 'var(--chart-5)', 'var(--chart-4)'] as const
 
 const RANGES = [
-  { key: 20, label: '近20日' },
-  { key: 10, label: '近10日' },
-  { key: 5, label: '近5日' },
+  { key: 20, label: '近20个交易日' },
+  { key: 10, label: '近10个交易日' },
+  { key: 5, label: '近5个交易日' },
 ] as const
 
 type RangeKey = (typeof RANGES)[number]['key']

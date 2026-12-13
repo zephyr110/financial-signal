@@ -77,12 +77,12 @@ describe('IndexTrendChart', () => {
     })
     const { container } = render(<IndexTrendChart indices={[long, longDeep]} />)
 
-    const near20 = screen.getByRole('button', { name: '近20日' })
+    const near20 = screen.getByRole('button', { name: '近20个交易日' })
     expect(near20).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getAllByText('11/01').length).toBeGreaterThan(0)
 
-    fireEvent.click(screen.getByRole('button', { name: '近5日' }))
-    expect(screen.getByRole('button', { name: '近5日' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '近5个交易日' }))
+    expect(screen.getByRole('button', { name: '近5个交易日' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByText('11/01')).toBeNull()
     expect(screen.getAllByText('11/16').length).toBeGreaterThan(0)
 

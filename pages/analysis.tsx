@@ -26,6 +26,7 @@ import SignalSearchResults from "../components/SignalSearchResults";
 import WatchlistPanel from "../components/WatchlistPanel";
 import { getAnalyzedNews, getAnalysisStats, getIndustryHeatmap, getIndustryTrend, getEventThreads, getCompanyHeatmap, getSentimentBreakdown } from "../lib/db";
 import { getTodayMarketData } from "../lib/market";
+import { formatDate } from "../lib/format";
 import { aggregateSentimentRows } from "@/lib/sentiment";
 import { useWatchedIndustries } from "../lib/useWatchedIndustries";
 import { industryDisplayName } from "@/lib/constants";
@@ -635,7 +636,11 @@ export default function Analysis({
                       <div className="flex items-center justify-between mb-1.5">
                         {/* 数据为 MAX(trade_date)(非交易日/未刷新时是上一交易日),如实标注避免「今日」误导 */}
                         <span className="text-xs text-muted-foreground">板块涨跌</span>
-                        <span className="text-xs text-muted-foreground">最近交易日收盘</span>
+                        <span className="text-xs text-muted-foreground">
+                          {marketToday[0]?.trade_date
+                            ? `最近交易日 ${formatDate(marketToday[0].trade_date)} 收盘`
+                            : "最近交易日收盘"}
+                        </span>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1">
                         {marketToday.map((m: any) => {

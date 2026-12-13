@@ -99,7 +99,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
     },
     max: {
       value: stats?.max_score ?? 0,
-      sub: "今日峰值",
+      sub: "近 24 小时峰值",
       trendCurrent: stats?.max_score ?? 0,
       trendPrevious: prev?.max_score ?? null,
     },

@@ -191,24 +191,27 @@ export async function collectEvidence(input: {
     const bars = await db.execute({
       sql: `SELECT trade_date, close FROM market_bars
             WHERE code = ? AND adjust_type = 'raw' AND close > 0
-            ORDER BY trade_date DESC LIMIT 20`,
+            ORDER BY trade_date DESC LIMIT 21`,
       args: [input.symbolCode],
     })
     const closes = bars.rows as unknown as Row[]
     if (closes.length >= 2) {
       const latest = num(closes[0].close)
-      const first = num(closes[closes.length - 1].close)
-      const fiveDayBase = num(closes[Math.min(4, closes.length - 1)].close)
-      const totalPct = first > 0 ? ((latest - first) / first) * 100 : 0
-      const fiveDayPct = fiveDayBase > 0 ? ((latest - fiveDayBase) / fiveDayBase) * 100 : 0
+      // N 个交易日的涨跌要 N+1 根收盘价；少一根就少标一个交易日，不能把 4 个间隔写成“近5日”。
+      const totalIntervals = Math.min(20, closes.length - 1)
+      const totalBase = num(closes[totalIntervals].close)
+      const totalPct = totalBase > 0 ? ((latest - totalBase) / totalBase) * 100 : 0
+      const fiveDayBase = closes.length > 5 ? num(closes[5].close) : null
+      const fiveDayPct = fiveDayBase !== null && fiveDayBase > 0 ? ((latest - fiveDayBase) / fiveDayBase) * 100 : null
+      const fiveDayText = fiveDayPct === null ? '' : `｜近 5 个交易日 ${fiveDayPct.toFixed(2)}%`
       const latestDate = str(closes[0].trade_date)
       refs.push({
         ref: `price:${input.symbolCode}:${latestDate}`,
         kind: 'price',
         label: `${input.symbolCode} 行情`,
-        value: `${latestDate} 收盘 ${latest}｜${closes.length} 日 ${totalPct.toFixed(2)}%｜5 日 ${fiveDayPct.toFixed(2)}%`,
+        value: `${latestDate} 收盘 ${latest}｜近 ${totalIntervals} 个交易日 ${totalPct.toFixed(2)}%${fiveDayText}`,
       })
-      lines.push(`行情：${latestDate} 收盘 ${latest}｜近 ${closes.length} 个交易日 ${totalPct.toFixed(2)}%｜近 5 日 ${fiveDayPct.toFixed(2)}%`)
+      lines.push(`行情：${latestDate} 收盘 ${latest}｜近 ${totalIntervals} 个交易日 ${totalPct.toFixed(2)}%${fiveDayText}`)
     } else {
       lines.push('行情：日线不足两条，无法计算阶段涨跌。')
     }

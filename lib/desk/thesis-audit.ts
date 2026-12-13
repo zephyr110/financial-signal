@@ -232,7 +232,7 @@ async function gatherEvidence(db, thesis: ThesisRow, now: Date): Promise<Evidenc
       ref: '',
       kind: 'price',
       label: `行情·${latest.date}`,
-      detail: `收盘 ${close.toFixed(2)}；近 5 日 ${pct(change(5))}；近 20 日 ${pct(change(20))}`,
+      detail: `收盘 ${close.toFixed(2)}；近 5 个交易日 ${pct(change(5))}；近 20 个交易日 ${pct(change(20))}`,
       observedAt: `${latest.date}T00:00:00+08:00`,
       refId: thesis.code,
     })

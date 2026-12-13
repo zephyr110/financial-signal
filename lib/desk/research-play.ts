@@ -130,7 +130,7 @@ export async function buildResearchPlan(input: ResearchPlayInput): Promise<Resea
     questions,
     sources: [
       '公告与政策文档（近 30 天）',
-      `${industry}行业聚合（近 5 日）`,
+      `${industry}行业聚合（近 5 个交易日）`,
       '外盘行情与相关标的',
       '反方证据核查',
     ],

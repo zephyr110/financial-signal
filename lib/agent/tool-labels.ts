@@ -9,7 +9,7 @@ export const TOOL_LABELS: Record<string, string> = {
   get_open_alerts: "未处理预警",
   get_judgments: "判断台账",
   get_investigation: "预警深挖",
-  get_today_brief: "今日简报",
+  get_today_brief: "收盘简报",
   search_documents: "检索公告原文",
   search_symbols: "查询股票代码",
   get_watchlist: "读取自选",

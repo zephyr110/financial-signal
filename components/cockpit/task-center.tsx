@@ -40,7 +40,7 @@ const TYPE_LABEL: Record<string, string> = {
   desk_tick: '投研台刷新',
   desk_investigation: '预警深挖',
   news_pipeline: '新闻入库',
-  market_snapshot: '盘中快照',
+  market_snapshot: '板块行情快照',
   thesis_audit: '论点巡检',
   research_watch_scan: '研究值守扫描',
   paper_preopen_check: '模拟盘盘前检查',
@@ -66,7 +66,7 @@ const QUICK_ACTIONS: Array<{
   {
     type: 'daily_brief',
     params: {},
-    title: '生成今日简报',
+    title: '生成收盘简报',
     hint: '收盘后生成 · 事实→校验',
     icon: FileText,
   },

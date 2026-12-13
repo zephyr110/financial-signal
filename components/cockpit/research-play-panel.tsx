@@ -16,7 +16,7 @@ const TEMPLATE_OPTIONS: Array<{ value: ResearchPlayTemplate; label: string }> = 
 
 const TEMPLATE_HINT: Record<ResearchPlayTemplate, string> = {
   symbol_track: '围绕一只已收录的个股，核查经营指引、价格位置与行业相对强弱。',
-  industry_event: '围绕一个行业，核查事件时间线、近 5 日广度动量与产业链影响。',
+  industry_event: '围绕一个行业，核查事件时间线、近 5 个交易日广度动量与产业链影响。',
 }
 
 const STATUS_LABEL: Record<InvestigationView['status'], string> = {
