@@ -15,6 +15,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       experimentId: id,
       name: typeof body.name === 'string' ? body.name : undefined,
       initialCashCents: body.initialCashCents == null ? undefined : Number(body.initialCashCents),
+      riskTier: body.riskTier === 'standard' || body.riskTier === 'conservative' ? body.riskTier : undefined,
+      consentVersion: typeof body.consentVersion === 'string' ? body.consentVersion : undefined,
       adoptLatestPolicy: body.adoptLatestPolicy === true,
     })
     return sendPaperData(res, 200, result)

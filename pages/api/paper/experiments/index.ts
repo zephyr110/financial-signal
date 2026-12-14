@@ -58,6 +58,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       name: typeof body.name === 'string' ? body.name : undefined,
       initialCashCents: body.initialCashCents == null ? undefined : Number(body.initialCashCents),
       benchmarkCode: typeof body.benchmarkCode === 'string' ? body.benchmarkCode : undefined,
+      riskTier: body.riskTier === 'standard' || body.riskTier === 'conservative' ? body.riskTier : undefined,
+      consentVersion: typeof body.consentVersion === 'string' ? body.consentVersion : undefined,
       plannedTradingDays: body.plannedTradingDays == null ? undefined : Number(body.plannedTradingDays),
       protocolVersion: typeof body.protocolVersion === 'string' ? body.protocolVersion : undefined,
       protocolNote: typeof body.protocolNote === 'string' ? body.protocolNote : undefined,

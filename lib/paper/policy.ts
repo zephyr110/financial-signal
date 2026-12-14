@@ -69,6 +69,46 @@ function deepFreeze<T>(value: T): T {
 
 deepFreeze(DEFAULT_PAPER_POLICY)
 
+/** 风险档位：标准沿用 paper-v3；保守只收紧，不允许放宽到标准之上。 */
+export type PaperRiskTier = 'standard' | 'conservative'
+
+export const PAPER_RISK_TIERS: readonly PaperRiskTier[] = ['standard', 'conservative']
+
+export function isPaperRiskTier(value: unknown): value is PaperRiskTier {
+  return value === 'standard' || value === 'conservative'
+}
+
+export const CONSERVATIVE_PAPER_POLICY: PaperPolicy = deepFreeze({
+  ...DEFAULT_PAPER_POLICY,
+  version: 'paper-v3-conservative',
+  risk: {
+    ...DEFAULT_PAPER_POLICY.risk,
+    maxSingleStockBp: 1_000,
+    maxIndustryBp: 2_000,
+    maxPositions: 3,
+    maxNewPositionsPerDay: 1,
+    maxOrdersPerDay: 2,
+    minCashBufferBp: 1_000,
+    maxLossPerTradeBp: 100,
+    maxDailyLossBp: 100,
+    maxDrawdownBp: 600,
+    minConfidenceForBuy: 60,
+    sleeve: {
+      satelliteBp: 2_000,
+      singleStockBp: 400,
+      industryBp: 800,
+    },
+  },
+})
+
+export function paperPolicyForTier(tier: PaperRiskTier): PaperPolicy {
+  return tier === 'conservative' ? CONSERVATIVE_PAPER_POLICY : DEFAULT_PAPER_POLICY
+}
+
+export function paperRiskTierOfPolicy(policy: PaperPolicy): PaperRiskTier {
+  return policy.version === CONSERVATIVE_PAPER_POLICY.version ? 'conservative' : 'standard'
+}
+
 function sortValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortValue)
   if (value && typeof value === 'object') {

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { DEFAULT_PAPER_POLICY, policyHash } from '../lib/paper/policy'
 
 /**
- * 实验生命周期：暂停必须写原因、恢复沿用原计时、重置新开 -v2 并关闭旧实验。
+ * 实验生命周期：暂停吊销授权并沿用原计时恢复、重置新开 -v2 并关闭旧实验。
  * 在途委托会阻止重置，防止旧账本留下无法解释的状态。
  */
 
@@ -51,10 +51,7 @@ afterAll(async () => {
 })
 
 describe('实验生命周期', () => {
-  it('暂停必须写原因，暂停后账户同步只读', async () => {
-    await expect(lifecycle.pausePaperExperiment({ experimentId, reason: '  ' }))
-      .rejects.toMatchObject({ code: 'INVALID_INPUT' })
-
+  it('暂停吊销授权，账户同步只读', async () => {
     const paused = await lifecycle.pausePaperExperiment({
       experimentId,
       reason: '数据源中断',
@@ -62,6 +59,12 @@ describe('实验生命周期', () => {
     })
     expect(paused.status).toBe('paused')
     expect(paused.pauseReason).toBe('数据源中断')
+    expect(paused.revokedAuthorizations).toBe(1)
+    expect(paused.canceledOrders).toEqual([])
+    expect(await repo.getActivePaperAuthorization(experimentId)).toBeNull()
+    const latest = await repo.getLatestPaperAuthorization(experimentId)
+    expect(latest?.revokedAt).toBe(PAUSE_AT)
+
     const accounts = await repo.listPaperAccounts(experimentId)
     expect(accounts.map((a) => a.status)).toEqual(['paused', 'paused'])
 
@@ -73,7 +76,7 @@ describe('实验生命周期', () => {
     expect(JSON.parse(auditRows.rows[0].payload_json).reason).toBe('数据源中断')
   })
 
-  it('恢复沿用原开始时间，不清空已累计的有效天数', async () => {
+  it('恢复重新授权，沿用原开始时间与已累计有效天数', async () => {
     const before = await repo.getPaperExperiment(experimentId)
     await db.execute({
       sql: 'UPDATE paper_experiments SET valid_days = 7 WHERE id = ?',
@@ -85,6 +88,10 @@ describe('实验生命周期', () => {
     expect(resumed.validDays).toBe(7)
     expect(resumed.pauseReason).toBeNull()
     expect(resumed.protocolJson).toBe(before!.protocolJson)
+    const auth = await repo.getActivePaperAuthorization(experimentId)
+    expect(auth?.revokedAt).toBeNull()
+    expect(auth?.grantedAt).toBe(RESUME_AT)
+    expect(auth?.policyHash).toBe(policyHash(DEFAULT_PAPER_POLICY))
     const accounts = await repo.listPaperAccounts(experimentId)
     expect(accounts.map((a) => a.status)).toEqual(['active', 'active'])
   })
@@ -112,9 +119,8 @@ describe('实验生命周期', () => {
     })
   })
 
-  it('重置关闭旧实验并新建 -v2，协议与政策原样锁定', async () => {
+  it('重置关闭旧实验并新建 -v2，基准统一为上证指数', async () => {
     const before = await repo.getPaperExperiment(experimentId)
-    const protocolHash = lifecycle.paperProtocolHash(before!.protocolJson)
     const result = await lifecycle.resetPaperExperiment({ experimentId, now: RESET_AT })
 
     expect(result.previous.status).toBe('closed')
@@ -126,14 +132,18 @@ describe('实验生命周期', () => {
     expect(next.name).toBe('生命周期测试-v2')
     expect(next.resetOf).toBe(experimentId)
     expect(next.resetCount).toBe(1)
-    expect(next.protocolJson).toBe(before!.protocolJson)
     expect(next.protocolVersion).toBe(before!.protocolVersion)
     expect(next.policyVersion).toBe(before!.policyVersion)
-    expect(next.benchmarkCode).toBe(before!.benchmarkCode)
+    expect(next.benchmarkCode).toBe('000001.SH')
     expect(next.initialCashCents).toBe(before!.initialCashCents)
     expect(next.startedAt).toBe(RESET_AT)
     expect(next.plannedEndAt).toBe('2026-12-08T00:00:00.000Z')
-    expect(lifecycle.paperProtocolHash(next.protocolJson)).toBe(protocolHash)
+    const protocol = JSON.parse(next.protocolJson)
+    expect(protocol.benchmark).toMatchObject({ code: '000001.SH', basis: 'price_index' })
+    expect(protocol.rules).toBe('v1')
+    expect(protocol.note).toBe('冻结协议')
+    // 旧实验的协议保持原样，不因重置回写。
+    expect(JSON.parse(before!.protocolJson).benchmark).toBeUndefined()
 
     const oldAccounts = await repo.listPaperAccounts(experimentId)
     expect(oldAccounts.every((a) => a.status === 'closed')).toBe(true)

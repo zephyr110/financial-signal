@@ -47,7 +47,12 @@ export function PaperActions({
     setBusy(true)
     setError(null)
     try {
-      await postAction(`/api/paper/experiments/${encodeURIComponent(experimentId)}/${action}`,
+      const url = action === 'start'
+        ? '/api/paper/auto-trading/resume'
+        : action === 'pause'
+          ? '/api/paper/auto-trading/pause'
+          : `/api/paper/experiments/${encodeURIComponent(experimentId)}/reset`
+      await postAction(url,
         action === 'pause'
           ? { reason: reason.trim() }
           : action === 'reset'

@@ -23,6 +23,7 @@ import { confirmPaperOrder } from './orders'
 import {
   getPaperExperiment,
   getPaperExperimentPolicy,
+  hasActivePaperAuthorization,
   listPaperAccounts,
   loadClosePriceCents,
   loadLatestClosePriceCents,
@@ -1156,6 +1157,9 @@ export async function runPaperAgentPlan(input: {
   }
   const experiment = await activeExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', barsDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', barsDate, detail: {} }
+  }
   if (!(await isPaperTradingDay(barsDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', barsDate, detail: {} }
   }
@@ -1381,6 +1385,9 @@ export async function runPaperAgentExecute(input: {
   const now = isoNow(input.now)
   const experiment = await activeExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', barsDate: tradeDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', barsDate: tradeDate, detail: {} }
+  }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', barsDate: tradeDate, detail: {} }
   }

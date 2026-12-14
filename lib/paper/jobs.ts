@@ -30,6 +30,7 @@ import {
   getPaperExperimentPolicy,
   getPaperNavCents,
   getPaperRiskState,
+  hasActivePaperAuthorization,
   listPaperAccounts,
   loadClosePriceCents,
   loadLatestClosePriceCents,
@@ -471,6 +472,9 @@ export async function runPaperPreopen(input: {
   const now = input.now ?? new Date().toISOString()
   const experiment = await activeExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', tradeDate, detail: {} }
+  }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', tradeDate, detail: {} }
   }
@@ -609,6 +613,9 @@ export async function runPaperShadowExecution(input: {
   const now = input.now ?? new Date().toISOString()
   const experiment = await activeExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', tradeDate, detail: {} }
+  }
   // 补跑不得在 09:15 之后补造影子成交。
   if (Date.parse(now) >= Date.parse(`${tradeDate}T09:15:00+08:00`)) {
     return { skipped: true, reason: 'PAST_CUTOFF', tradeDate, detail: {} }
