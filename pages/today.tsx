@@ -285,7 +285,7 @@ export default function TodayPage({
             id="impact-title"
             title="对你的影响"
             detail="按简报交易日的涨跌幅绝对值取持仓与自选的前 3 个标的；只描述影响，不给出买卖建议。"
-            action={<SectionLink href="/portfolio">持仓详情</SectionLink>}
+            action={<SectionLink href="/watchlist?tab=portfolio">持仓详情</SectionLink>}
           />
           {impacts.length === 0 ? (
             <EmptyState title="没有可计算的持仓或自选行情">
