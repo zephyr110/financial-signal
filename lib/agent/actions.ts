@@ -521,8 +521,8 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
       }
       await notifyAction(action, {
         title: `已关注：${title}`,
-        body: note || '研究 Agent 提议的关注项已确认，后续可在研究台查看。',
-        deepLink: '/analysis',
+        body: note || '研究 Agent 提议的关注项已确认，后续可在自选与持仓查看。',
+        deepLink: '/watchlist',
       })
       return { watched: true, code: code || null, eventId: str(payload.eventId) || null }
     }

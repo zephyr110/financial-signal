@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ArrowRight, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -39,11 +38,8 @@ export default function TodaySignalSummary({ items, totalNews: totalNewsProp }: 
   const truncated = totalNews > loadedNews;
 
   return (
-    <Link
-      href="/analysis"
-      className="block mb-6 pl-6 no-underline"
-    >
-      <div className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-all hover:shadow-md hover:ring-primary/40">
+    <div className="block mb-6 pl-6">
+      <div className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <Zap className="h-4 w-4" />
         </span>
@@ -80,11 +76,7 @@ export default function TodaySignalSummary({ items, totalNews: totalNewsProp }: 
             </Badge>
           )}
         </div>
-        <span className="inline-flex items-center gap-1 text-primary text-xs ml-auto shrink-0 transition-transform group-hover:translate-x-0.5">
-          查看分析
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </span>
       </div>
-    </Link>
+    </div>
   );
 }
