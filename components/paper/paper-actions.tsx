@@ -17,7 +17,7 @@ async function postAction(url: string, body: Record<string, unknown> = {}): Prom
   if (!res.ok) throw new Error(json?.error?.message || '操作失败，请稍后重试。')
 }
 
-/** 实验生命周期按钮：暂停需原因，重置先二次确认并可改本金，恢复沿用原计时。 */
+/** 实验生命周期按钮：暂停需原因，重置先二次确认并可改本金，恢复沿用原计时。compact 供状态条使用，仅保留暂停/恢复。 */
 export function PaperActions({
   experimentId,
   status,
@@ -25,6 +25,7 @@ export function PaperActions({
   policyVersion,
   latestPolicyVersion,
   onChanged,
+  compact = false,
 }: {
   experimentId: string
   status: string
@@ -32,6 +33,7 @@ export function PaperActions({
   policyVersion: string
   latestPolicyVersion: string
   onChanged: () => Promise<void> | void
+  compact?: boolean
 }) {
   const [mode, setMode] = useState<'idle' | 'pause' | 'reset'>('idle')
   const [reason, setReason] = useState('')
@@ -78,16 +80,16 @@ export function PaperActions({
         {(status === 'paused' || status === 'planned') && (
           <Button size="sm" disabled={busy} onClick={() => void run('start')}>
             <Play aria-hidden="true" />
-            {status === 'planned' ? '开始实验' : '恢复实验'}
+            {compact ? (status === 'planned' ? '开始' : '恢复') : status === 'planned' ? '开始实验' : '恢复实验'}
           </Button>
         )}
         {status === 'active' && mode !== 'pause' && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => setMode('pause')}>
             <Pause aria-hidden="true" />
-            暂停实验
+            {compact ? '暂停' : '暂停实验'}
           </Button>
         )}
-        {(status === 'active' || status === 'paused') && mode !== 'reset' && (
+        {!compact && (status === 'active' || status === 'paused') && mode !== 'reset' && (
           <Button
             variant="ghost"
             size="sm"

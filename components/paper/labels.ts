@@ -13,7 +13,6 @@ export const ACTION_LABEL: Record<PaperSummaryAction, string> = {
   setup: '先建实验',
   start: '开始实验',
   resume: '恢复实验',
-  review_cards: '确认决策卡',
   wait_settlement: '等待结算',
   hold: '保持观察',
   blocked: '暂停操作',

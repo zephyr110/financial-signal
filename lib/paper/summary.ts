@@ -49,6 +49,15 @@ function clockTime(minutes: number): string {
   return clockMinutesToTime(minutes)
 }
 
+/** 证据类 JSON 列：容忍脏值，只保留非空文本。 */
+function textList(value: unknown): string[] {
+  const parsed = parseJsonColumn<unknown>(value, [])
+  if (!Array.isArray(parsed)) return []
+  return parsed
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .map((item) => localizeAgentCopy(item))
+}
+
 const DEFAULT_CONFIRM_CUTOFF = '09:15'
 
 /** 展示读实验协议里的确认截止；协议异常时回落到默认时刻。 */
@@ -80,7 +89,6 @@ export type PaperSummaryAction =
   | 'setup'
   | 'start'
   | 'resume'
-  | 'review_cards'
   | 'wait_settlement'
   | 'hold'
   | 'blocked'
@@ -197,9 +205,14 @@ export interface PaperSummaryAgentDecision {
   action: string
   conviction: number
   plannedQty: number | null
+  plannedPriceCents: number | null
+  stopPriceCents: number | null
   status: string
   statusReason: string | null
   thesis: string
+  evidence: string[]
+  counterEvidence: string[]
+  invalidation: string | null
   /** 已执行的决策带上成交明细；仅记录的决策为 null。 */
   fill: PaperSummaryAgentFill | null
 }
@@ -295,6 +308,13 @@ export interface PaperSummary {
       drawdownBp: number | null
       /** 同日基准收盘价；净值行里已存的上证指数快照。 */
       benchmarkCloseCents: number | null
+    }>
+    /** 影子账户净值序列，即规则引擎基线；没有影子账户时为空。 */
+    shadowSeries: Array<{
+      tradeDate: string
+      totalEquityCents: number
+      dailyReturnBp: number | null
+      drawdownBp: number | null
     }>
   }
   agent: PaperSummaryAgent
@@ -657,7 +677,8 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
     }),
     db.execute({
       sql: `SELECT id, decided_for_date, symbol_code, symbol_name, action, conviction,
-                   planned_qty, status, status_reason, thesis, order_id
+                   planned_qty, planned_price_cents, stop_price_cents, status, status_reason,
+                   thesis, evidence_json, counter_evidence_json, invalidation, order_id
             FROM paper_agent_decisions WHERE experiment_id = ?
             ORDER BY decided_for_date DESC, seq ASC, created_at DESC LIMIT 14`,
       args: [experimentId],
@@ -701,9 +722,14 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
       action: str(row.action),
       conviction: num(row.conviction),
       plannedQty: nullableNum(row.planned_qty),
+      plannedPriceCents: nullableNum(row.planned_price_cents),
+      stopPriceCents: nullableNum(row.stop_price_cents),
       status: str(row.status),
-      statusReason: nullableStr(row.status_reason),
+      statusReason: localizeAgentCopy(nullableStr(row.status_reason)),
       thesis: localizeAgentCopy(str(row.thesis)),
+      evidence: textList(row.evidence_json),
+      counterEvidence: textList(row.counter_evidence_json),
+      invalidation: localizeAgentCopy(nullableStr(row.invalidation)),
       fill: fillsByOrder.get(nullableStr(row.order_id) ?? '') ?? null,
     })),
   }
@@ -787,8 +813,8 @@ function buildTodos(input: {
   const shadowBlocked = Boolean(shadow && riskBlocking(shadow.risk))
 
   if (input.experiment.status === 'planned') {
-    todos.push({ kind: 'action', label: '实验尚未开始', detail: '开始后按交易日累计有效天数，暂停不会重开计时。' })
-    return { action: 'start', headline: '实验还没开始：确认协议后点开始', todos }
+    todos.push({ kind: 'action', label: '投资经理尚未启动', detail: '确认授权后开始；按交易日累计有效天数，暂停不会重开计时。' })
+    return { action: 'start', headline: '投资经理还没启动：确认授权后点开始', todos }
   }
   if (input.experiment.status === 'paused') {
     todos.push({
@@ -844,14 +870,14 @@ function buildTodos(input: {
   if (pendingToday > 0) {
     todos.push(input.beforeCutoff
       ? {
-          kind: 'action',
-          label: `${pendingToday} 张决策卡待确认`,
-          detail: `${input.cutoffAt} 前决定是否按开盘条件买入；不确认就不会成交。`,
+          kind: 'info',
+          label: `今天有 ${pendingToday} 张规则候选卡`,
+          detail: `影子账户在 ${input.cutoffAt} 前完成盘前复核并自动转委托；主账户按投资经理计划执行，无需你确认。`,
         }
       : {
           kind: 'warning',
-          label: '今日确认已截止',
-          detail: `${input.cutoffAt} 后未确认的卡不会再成交，继续留着只作观察。`,
+          label: '今日盘前复核已截止',
+          detail: '未转委托的候选卡不会再成交，继续留着只作观察。',
         })
   }
   const futureDates = input.cards.items
@@ -863,11 +889,11 @@ function buildTodos(input: {
     todos.push({
       kind: 'info',
       label: `${futureWhen}有 ${input.cards.pendingFuture} 张候选卡`,
-      detail: `在 ${input.cutoffAt} 前确认；今天收盘后再看复盘。`,
+      detail: `影子账户会在 ${input.cutoffAt} 前自动复核并转委托；今天收盘后再看复盘。`,
     })
   }
   if (user?.risk.dataQuality === 'warn') {
-    todos.push({ kind: 'warning', label: '数据质量为 warn', detail: '卡上会标注警告；确认前先看缺失项。' })
+    todos.push({ kind: 'warning', label: '数据质量为 warn', detail: '风险规则会在转委托时检查缺失项，必要时自动放弃。' })
   }
   if (input.fills.todayCount > 0) {
     todos.push({
@@ -879,19 +905,19 @@ function buildTodos(input: {
 
   if (pendingToday > 0 && input.beforeCutoff) {
     return {
-      action: 'review_cards',
-      headline: `今天有 ${pendingToday} 张卡等你决定（${input.cutoffAt} 截止）`,
+      action: 'hold',
+      headline: `今天有 ${pendingToday} 张候选卡，等待 ${input.cutoffAt} 前的自动复核`,
       todos,
     }
   }
   if (input.orders.openCount > 0) {
-    return { action: 'wait_settlement', headline: '今天不用再加新单：等收盘结算', todos }
+    return { action: 'wait_settlement', headline: '今天不用操作：等收盘自动结算', todos }
   }
-  // 截止后仍未确认时，不能落回“没有待确认卡”的兜底文案。
+  // 截止后仍未转委托时，不能落回“没有候选卡”的兜底文案。
   if (pendingToday > 0) {
     return {
       action: 'hold',
-      headline: `今天确认已截止：${pendingToday} 张卡未确认，只作观察`,
+      headline: `今日盘前复核已截止：${pendingToday} 张候选卡只作观察`,
       todos,
     }
   }
@@ -906,9 +932,9 @@ function buildTodos(input: {
     }
   }
   if (!todos.length) {
-    todos.push({ kind: 'info', label: '收盘后看复盘', detail: '今天没有成交或待处理事项；明日候选会在收盘后生成。' })
+    todos.push({ kind: 'info', label: '收盘后看复盘', detail: '投资经理已按计划执行；今天没有需要你处理的异常。' })
   }
-  return { action: 'hold', headline: '今天不用动：没有待确认的卡或在途委托', todos }
+  return { action: 'hold', headline: '今天不用操作：投资经理按计划自动执行', todos }
 }
 
 /** live 为真时持仓按最新实时快照估值；调用方按部署是否有快照写入决定。 */
@@ -940,7 +966,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
       accounts: [],
       sleeve: null,
       latestPolicyVersion: DEFAULT_PAPER_POLICY.version,
-      nav: { latest: null, series: [] },
+      nav: { latest: null, series: [], shadowSeries: [] },
       agent: { latestRun: null, decisions: [] },
       metrics: null,
       metricsError: null,
@@ -960,7 +986,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
     metricsError = err instanceof Error ? err.message : '指标计算失败'
   }
 
-  const { accounts, user } = await loadAccounts(experiment.id, today, input.live === true)
+  const { accounts, user, shadow } = await loadAccounts(experiment.id, today, input.live === true)
   // 政策哈希异常不应让整页不可用：结算侧会拒绝篡改，这里只决定是否展示分账。
   let policy: PaperPolicy | null = null
   try {
@@ -984,8 +1010,9 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
       overBp: Math.max(0, usedBp - spec.satelliteBp),
     }
   }
-  const [navSeries, agent, cards, orders, fills, reconciliation, reviews] = await Promise.all([
+  const [navSeries, shadowNavSeries, agent, cards, orders, fills, reconciliation, reviews] = await Promise.all([
     user ? loadNavSeries(user.id) : Promise.resolve([]),
+    shadow ? loadNavSeries(shadow.id) : Promise.resolve([]),
     loadAgent(experiment.id),
     loadCards(experiment.id, today),
     user ? loadOrders(user.id) : Promise.resolve({ recent: [], openCount: 0, counts: {} }),
@@ -1022,7 +1049,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
     accounts,
     sleeve,
     latestPolicyVersion: latestPolicyVersionFor(experiment),
-    nav: { latest: user?.nav ?? null, series: navSeries },
+    nav: { latest: user?.nav ?? null, series: navSeries, shadowSeries: shadowNavSeries },
     agent,
     metrics,
     metricsError,

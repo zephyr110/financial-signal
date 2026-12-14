@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, Info } from 'lucide-react'
+import { ArrowRight, ChevronDown, Info } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -166,31 +166,98 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
   )
 }
 
+function TextList({ title, items, fallback }: { title: string; items: string[]; fallback: string }) {
+  return (
+    <div className="grid gap-1">
+      <p className="font-medium">{title}</p>
+      {items.length ? (
+        <ul className="grid gap-0.5 pl-4 text-muted-foreground">
+          {items.map((item, index) => (
+            <li className="list-disc" key={`${index}-${item}`}>{item}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">{fallback}</p>
+      )}
+    </div>
+  )
+}
+
+function DecisionDetails({ decision }: { decision: PaperDecision }) {
+  const fill = decision.fill
+  const planned = decision.plannedPriceCents
+  const stop = decision.stopPriceCents
+  // 只有买入类决策且止损低于计划价时，「最多亏多少」才有意义。
+  const maxLossCents =
+    decision.plannedQty != null &&
+    decision.plannedQty > 0 &&
+    planned != null &&
+    stop != null &&
+    planned > stop &&
+    (decision.action === 'buy' || decision.action === 'add')
+      ? (planned - stop) * decision.plannedQty
+      : null
+  const planBits = [
+    decision.plannedQty != null ? `${formatNumber(decision.plannedQty)} 股` : null,
+    planned != null ? `计划价 ¥${formatPrice(planned / 100)}` : null,
+    stop != null ? `止损 ¥${formatPrice(stop / 100)}` : null,
+  ].filter((bit): bit is string => bit !== null)
+  // 成交明细已在摘要行展示，这里只回答「是否被执行、为什么」。
+  const outcome = fill
+    ? '已执行，成交明细见上方。'
+    : `执行状态：${agentDecisionStatusLabel(decision.status, false)}${decision.statusReason ? ` · ${reasonLabel(decision.statusReason)}` : ''}`
+
+  return (
+    <div className="grid gap-2.5 border-t bg-muted/25 px-4 py-3 text-[12px] leading-5">
+      <TextList title="证据" items={decision.evidence} fallback="没有留下证据条目。" />
+      <TextList title="反证" items={decision.counterEvidence} fallback="没有记录反证。" />
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <span>何时复核：<span className="text-muted-foreground">{decision.invalidation || '未记录证伪条件。'}</span></span>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <span>计划：<span className="text-muted-foreground">{planBits.length ? planBits.join(' · ') : '没有下单计划'}</span></span>
+        {maxLossCents != null && (
+          <span>按计划最多亏：<b className="tabular-nums">{formatCny(maxLossCents)}</b></span>
+        )}
+      </div>
+      <div>执行：<span className="text-muted-foreground">{outcome}</span></div>
+    </div>
+  )
+}
+
 function DecisionRow({ decision }: { decision: PaperDecision }) {
   const fill = decision.fill
   return (
-    <li className="grid gap-1.5 border-t px-4 py-3 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] tabular-nums text-muted-foreground">{formatShortDate(decision.decidedForDate)}</span>
-        <span className="text-sm font-semibold">{decision.symbolName || decision.symbolCode}</span>
-        <code className="text-[11px] text-muted-foreground">{decision.symbolCode}</code>
-        <Tag tone={agentActionTone(decision.action)}>{AGENT_ACTION[decision.action] ?? decision.action}</Tag>
-        <Tag tone={decisionStatusTone(decision.status)}>
-          {agentDecisionStatusLabel(decision.status, decision.fill != null)}
-        </Tag>
-        <span className="ml-auto text-[11px] text-muted-foreground">置信 {decision.conviction}</span>
-      </div>
-      {decision.thesis && (
-        <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground">{decision.thesis}</p>
-      )}
-      {fill ? (
-        <p className="text-[11px] tabular-nums text-muted-foreground">
-          成交 {formatNumber(fill.qty)} 股 × ¥{formatPrice(fill.priceCents / 100)} · 成交额 {formatCny(fill.grossCents)} · 费用 {formatCny(fill.totalFeesCents)}
-          {decision.plannedQty != null && decision.plannedQty !== fill.qty ? ` · 计划 ${formatNumber(decision.plannedQty)} 股` : ''}
-        </p>
-      ) : decision.statusReason ? (
-        <p className="text-[11px] text-muted-foreground">未成交：{reasonLabel(decision.statusReason)}</p>
-      ) : null}
+    <li className="border-t first:border-t-0">
+      <details className="group">
+        <summary className="grid cursor-pointer list-none gap-1.5 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] tabular-nums text-muted-foreground">{formatShortDate(decision.decidedForDate)}</span>
+            <span className="text-sm font-semibold">{decision.symbolName || decision.symbolCode}</span>
+            <code className="text-[11px] text-muted-foreground">{decision.symbolCode}</code>
+            <Tag tone={agentActionTone(decision.action)}>{AGENT_ACTION[decision.action] ?? decision.action}</Tag>
+            <Tag tone={decisionStatusTone(decision.status)}>
+              {agentDecisionStatusLabel(decision.status, decision.fill != null)}
+            </Tag>
+            <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              置信 {decision.conviction}
+              <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </span>
+          </div>
+          {decision.thesis && (
+            <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground group-open:line-clamp-none">{decision.thesis}</p>
+          )}
+          {fill ? (
+            <p className="text-[11px] tabular-nums text-muted-foreground">
+              成交 {formatNumber(fill.qty)} 股 × ¥{formatPrice(fill.priceCents / 100)} · 成交额 {formatCny(fill.grossCents)} · 费用 {formatCny(fill.totalFeesCents)}
+              {decision.plannedQty != null && decision.plannedQty !== fill.qty ? ` · 计划 ${formatNumber(decision.plannedQty)} 股` : ''}
+            </p>
+          ) : decision.statusReason ? (
+            <p className="text-[11px] text-muted-foreground">未成交：{reasonLabel(decision.statusReason)}</p>
+          ) : null}
+        </summary>
+        <DecisionDetails decision={decision} />
+      </details>
     </li>
   )
 }
@@ -682,6 +749,89 @@ function ExperimentLedger({
   )
 }
 
+/** 顶部固定状态条：一句风险声明 + 运行状态 + 净值/超额 + 暂停/恢复。 */
+function PaperStatusBar({
+  summary,
+  experiment,
+  onChanged,
+}: {
+  summary: PaperSummary
+  experiment: PaperExperiment
+  onChanged: () => Promise<void> | void
+}) {
+  const { accounts, nav, metrics } = summary
+  const user = accounts.find((account) => account.kind === 'user') ?? null
+  const userMetrics = metrics?.accounts.user ?? null
+  const totalCents = nav.latest?.totalEquityCents ?? user?.nav?.totalEquityCents ?? user?.cashCents ?? experiment.initialCashCents
+  const returnBp = userMetrics?.returnBp ?? user?.cumulativeReturnBp ?? null
+  const benchmarkCode = metrics?.benchmark.code ?? experiment.benchmarkCode
+  const benchmarkName = BENCHMARK_LABEL[benchmarkCode] ?? (benchmarkCode || '基准')
+  const running = experiment.status === 'active'
+  return (
+    <div className="sticky top-0 z-20 -mx-1 mb-2 border-b border-border/70 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <Info className="size-3" aria-hidden="true" />
+          虚拟资金 · 不构成投资建议
+        </span>
+        <Tag tone={running ? 'ok' : experiment.status === 'planned' ? 'neutral' : 'warning'}>
+          {running ? '运行中' : accountStatusLabel(experiment.status)}
+        </Tag>
+        <span className="text-[12px] text-muted-foreground">
+          净值{' '}
+          <b className="tabular-nums text-foreground">{formatCny(totalCents)}</b>{' '}
+          <span className={cn('tabular-nums', positiveTone(returnBp))}>{formatBpPct(returnBp)}</span>
+        </span>
+        <span className="hidden text-[12px] text-muted-foreground sm:inline">
+          较{benchmarkName}{' '}
+          <b className={cn('tabular-nums', positiveTone(metrics?.excessBp.user))}>{formatBpPct(metrics?.excessBp.user)}</b>
+        </span>
+        <div className="ml-auto">
+          <PaperActions
+            compact
+            experimentId={experiment.id}
+            status={experiment.status}
+            initialCashCents={experiment.initialCashCents}
+            policyVersion={experiment.policyVersion}
+            latestPolicyVersion={summary.latestPolicyVersion}
+            onChanged={onChanged}
+          />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 今日计划：投资经理当天会做什么、有什么异常，全部自动执行，不需要用户操作。 */
+function TodayPlanSection({ summary }: { summary: PaperSummary }) {
+  const { today } = summary
+  const toneFor = (kind: PaperSummary['today']['todos'][number]['kind']): Tone =>
+    kind === 'warning' ? 'warning' : kind === 'action' ? 'accent' : 'neutral'
+  return (
+    <section className="ck-section" aria-labelledby="paper-today-title">
+      <SectionHeader
+        id="paper-today-title"
+        title="今日计划"
+        detail={`${today.isTradingDay ? '交易日' : '休市'} · 盘前复核截止 ${today.cutoffAt} · 全部操作由投资经理自主执行`}
+      />
+      <div className="ck-card ck-card-pad">
+        <p className="text-sm font-semibold">{today.headline}</p>
+        {today.todos.length > 0 && (
+          <ul className="mt-2 grid gap-1.5">
+            {today.todos.map((todo, index) => (
+              <li className="flex flex-wrap items-baseline gap-x-2 text-[12px] leading-5" key={`${todo.label}-${index}`}>
+                <Tag tone={toneFor(todo.kind)}>{todo.kind === 'warning' ? '注意' : todo.kind === 'action' ? '待办' : '信息'}</Tag>
+                <span className="font-medium">{todo.label}</span>
+                {todo.detail && <span className="text-muted-foreground">{todo.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function PaperOverview({
   summary,
   onChanged,
@@ -705,6 +855,8 @@ export function PaperOverview({
 
   return (
     <div className="grid gap-1">
+      <PaperStatusBar summary={summary} experiment={experiment} onChanged={onChanged} />
+
       {summary.metricsError && (
         <div className="ck-error-banner">指标暂不可用：{summary.metricsError}</div>
       )}
@@ -738,17 +890,20 @@ export function PaperOverview({
 
       <Scorecard summary={summary} experiment={experiment} />
 
+      <TodayPlanSection summary={summary} />
+
       {user && <PositionsSection account={user} sleeve={summary.sleeve} livePricing={livePricing} />}
 
       <section className="ck-section" aria-labelledby="paper-nav-title">
         <SectionHeader
           id="paper-nav-title"
           title="净值走势"
-          detail="投资经理净值与上证指数（按初始资金折算）同期对比；悬停或聚焦图表查看逐日明细。"
+          detail="投资经理、规则基线与上证指数（后两者按初始资金折算）同期对比；规则基线是只执行规则引擎候选卡的影子账户。悬停或聚焦图表查看逐日明细。"
         />
         <div className="ck-card ck-card-pad">
           <NavChart
             series={summary.nav.series}
+            shadowSeries={summary.nav.shadowSeries}
             benchmarkName={BENCHMARK_LABEL[summary.metrics?.benchmark.code ?? experiment.benchmarkCode]
               ?? (summary.metrics?.benchmark.code ?? experiment.benchmarkCode)}
           />

@@ -104,9 +104,14 @@ function decision(overrides: Partial<PaperSummaryAgentDecision> = {}): PaperSumm
     action: 'buy',
     conviction: 72,
     plannedQty: 1_100,
+    plannedPriceCents: 8_200,
+    stopPriceCents: 8_000,
     status: 'executed',
     statusReason: null,
     thesis: '唯一同时站上 MA20 与 MA60 的算力标的',
+    evidence: ['收盘站上 MA20 与 MA60', '行业资金净流入连续 3 日'],
+    counterEvidence: ['成交量低于 20 日均量'],
+    invalidation: '收盘跌破 MA20 或量能继续萎缩',
     fill: { priceCents: 8_170, qty: 1_100, grossCents: 8_987_000, totalFeesCents: 2_337 },
     ...overrides,
   }
@@ -224,6 +229,10 @@ function summary(): PaperSummary {
         { tradeDate: '2026-11-23', totalEquityCents: 50_000_000, dailyReturnBp: 0, drawdownBp: 0, benchmarkCloseCents: 353_895 },
         { tradeDate: '2026-12-03', totalEquityCents: 50_052_663, dailyReturnBp: 11, drawdownBp: 0, benchmarkCloseCents: 366_402 },
       ],
+      shadowSeries: [
+        { tradeDate: '2026-11-23', totalEquityCents: 50_000_000, dailyReturnBp: 0, drawdownBp: 0 },
+        { tradeDate: '2026-12-03', totalEquityCents: 50_000_000, dailyReturnBp: 0, drawdownBp: 0 },
+      ],
     },
     agent: {
       latestRun: {
@@ -252,7 +261,8 @@ describe('PaperOverview', () => {
     expect(screen.getByRole('heading', { name: /¥500,526\.63/ })).toBeInTheDocument()
     expect(screen.getAllByText('+0.11%').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('相对上证指数')).toBeInTheDocument()
-    expect(screen.getByText('-3.42%')).toBeInTheDocument()
+    // 状态条与记分卡都显示相对基准，取首个即可
+    expect(screen.getAllByText('-3.42%').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('价格指数 · 不含股息')).toBeInTheDocument()
     expect(screen.getByText('实验以来')).toBeInTheDocument()
     expect(screen.getByText('满 252 个交易日才计算')).toBeInTheDocument()
@@ -262,8 +272,17 @@ describe('PaperOverview', () => {
     expect(screen.getByRole('link', { name: /最近决策 · 未下单/ })).toHaveAttribute('href', '#paper-agent')
 
     expect(screen.queryByText(/确认决策卡/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/09:15/)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /确认/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/等你决定/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^确认/ })).not.toBeInTheDocument()
+  })
+
+  it('今日计划说明全天由投资经理自主执行，不需要用户操作', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: '今日计划' })).toBeInTheDocument()
+    expect(screen.getByText('今天不用动')).toBeInTheDocument()
+    expect(screen.getByText(/全部操作由投资经理自主执行/)).toBeInTheDocument()
+    expect(screen.getByText(/盘前复核截止 09:15/)).toBeInTheDocument()
   })
 
   it('净值走势带坐标轴刻度、区间筛选与表格视图', () => {
@@ -290,6 +309,26 @@ describe('PaperOverview', () => {
     expect(within(table).getByText('2026-12-03')).toBeInTheDocument()
     expect(within(table).getByText('¥500,526.63')).toBeInTheDocument()
     expect(within(table).getByRole('columnheader', { name: '上证指数折算' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: '规则基线' })).toBeInTheDocument()
+  })
+
+  it('顶部状态条声明虚拟资金，并提供暂停入口', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
+
+    expect(screen.getByText('虚拟资金 · 不构成投资建议')).toBeInTheDocument()
+    expect(screen.getByText('运行中')).toBeInTheDocument()
+    expect(screen.getByText(/较上证指数/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '暂停' })).toBeInTheDocument()
+  })
+
+  it('暂停后状态条提供恢复入口', () => {
+    const data = summary()
+    data.experiment = { ...data.experiment!, status: 'paused', pauseReason: '数据源缺失' }
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    // 状态条与记分卡各有一个状态标签
+    expect(screen.getAllByText('已暂停').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByRole('button', { name: '恢复' })).toBeInTheDocument()
   })
 
   it('当前持仓位于净值走势上方', () => {
@@ -311,6 +350,22 @@ describe('PaperOverview', () => {
     expect(screen.getByText(/成交 1,100 股 × ¥81.70/)).toBeInTheDocument()
     expect(screen.getByText(/成交额 ¥89,870.00/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /完整战绩/ })).toHaveAttribute('href', '/paper/agent')
+  })
+
+  it('决策依据在页内展开：证据、反证、复核条件、计划与最多亏损', () => {
+    render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
+
+    expect(screen.getByText('证据')).toBeInTheDocument()
+    expect(screen.getByText('收盘站上 MA20 与 MA60')).toBeInTheDocument()
+    expect(screen.getByText('成交量低于 20 日均量')).toBeInTheDocument()
+    expect(screen.getByText(/收盘跌破 MA20/)).toBeInTheDocument()
+    expect(screen.getByText(/计划价 ¥82\.00/)).toBeInTheDocument()
+    expect(screen.getByText(/止损 ¥80\.00/)).toBeInTheDocument()
+    // (82.00 - 80.00) × 1,100 股 = ¥2,200.00
+    expect(screen.getByText('¥2,200.00')).toBeInTheDocument()
+    expect(screen.getByText('已执行，成交明细见上方。')).toBeInTheDocument()
+    // 页内展开，不出现独立路由入口
+    expect(screen.queryByRole('link', { name: /决策详情/ })).not.toBeInTheDocument()
   })
 
   it('委托已下达但尚未结算的决策显示已委托，不冒充成交', () => {
