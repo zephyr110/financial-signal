@@ -4,6 +4,7 @@ import type { GetServerSideProps } from 'next'
 import { useRouter } from 'next/router'
 import { CloudSun, Gauge, Loader2, Radar, RefreshCw, ShieldAlert, Timer, TrendingUp } from 'lucide-react'
 import AppShell from '@/components/app-shell'
+import { TodayTabs } from '@/components/TodayTabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InvestigationSheet, type InvestigationTarget } from '@/components/desk/investigation-sheet'
@@ -323,10 +324,13 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
         subtitle="市场判断、行业台账与风险预警"
         scrollable={false}
         actions={(
-          <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
-            {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-            {refreshing ? '刷新中' : '刷新数据'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <TodayTabs />
+            <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
+              {refreshing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+              {refreshing ? '刷新中' : '刷新数据'}
+            </Button>
+          </div>
         )}
       >
         <div className="flex min-h-0 flex-1 flex-col">

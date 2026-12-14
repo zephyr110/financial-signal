@@ -23,45 +23,49 @@ beforeEach(() => {
 })
 
 describe('侧栏信息架构', () => {
-  it('日常、研究、系统三组各自收纳对应入口', () => {
+  it('日常、研究、系统三组收敛为五个一级入口', () => {
     expect(SIDEBAR_GROUPS.map((group) => group.label)).toEqual(['日常', '研究', '系统'])
-    expect(SIDEBAR_GROUPS[0].items.map((item) => item.label)).toEqual(['今日', '自选', '持仓', '模拟盘'])
-    expect(SIDEBAR_GROUPS[1].items.map((item) => item.label)).toEqual([
-      '投研台',
-      '研究笔记',
-      '信号分析',
-      '研究助手',
-    ])
+    expect(SIDEBAR_GROUPS[0].items.map((item) => item.label)).toEqual(['今日', '投资经理', '自选与持仓'])
+    expect(SIDEBAR_GROUPS[1].items.map((item) => item.label)).toEqual(['研究'])
     expect(SIDEBAR_GROUPS[2].items.map((item) => item.label)).toEqual(['任务中心'])
   })
 
-  it('今日入口同时覆盖收盘简报与新闻线索两个视图', () => {
+  it('今日入口覆盖收盘简报、新闻线索与投研台三个视图', () => {
     const today = SIDEBAR_GROUPS[0].items[0]
     expect(today.href).toBe('/today')
     expect(today.match('/today')).toBe(true)
     expect(today.match('/')).toBe(true)
+    expect(today.match('/desk')).toBe(true)
     expect(today.match('/watchlist')).toBe(false)
   })
 
-  it('个股、信号、线索详情归属各自的一级入口', () => {
-    const watchlist = SIDEBAR_GROUPS[0].items[1]
-    const analysis = SIDEBAR_GROUPS[1].items[2]
-    expect(watchlist.match('/stock/600519')).toBe(true)
-    const paper = SIDEBAR_GROUPS[0].items[3]
-    expect(paper.match('/paper')).toBe(true)
-    expect(paper.match('/paper/abc')).toBe(true)
-    expect(SIDEBAR_GROUPS[1].items[0].match('/desk')).toBe(true)
-    expect(analysis.match('/signal/42')).toBe(true)
-    expect(analysis.match('/thread/42')).toBe(true)
-    expect(analysis.match('/analytics/value')).toBe(true)
+  it('自选与持仓、研究分别覆盖合并后的子路由', () => {
+    const holdings = SIDEBAR_GROUPS[0].items[2]
+    expect(holdings.href).toBe('/watchlist')
+    expect(holdings.match('/watchlist')).toBe(true)
+    expect(holdings.match('/portfolio')).toBe(true)
+    expect(holdings.match('/stock/600519')).toBe(true)
+
+    const research = SIDEBAR_GROUPS[1].items[0]
+    expect(research.href).toBe('/agent')
+    expect(research.match('/agent')).toBe(true)
+    expect(research.match('/research')).toBe(true)
+    expect(research.match('/analysis')).toBe(false)
   })
 
-  it('手机底栏固定五个主入口', () => {
+  it('投资经理入口覆盖总览与复盘页', () => {
+    const paper = SIDEBAR_GROUPS[0].items[1]
+    expect(paper.href).toBe('/paper')
+    expect(paper.match('/paper')).toBe(true)
+    expect(paper.match('/paper/agent')).toBe(true)
+  })
+
+  it('手机底栏固定五个一级入口', () => {
     expect(MOBILE_ITEMS.map((item) => item.href)).toEqual([
       '/today',
       '/paper',
       '/watchlist',
-      '/portfolio',
+      '/agent',
       '/tasks',
     ])
   })
@@ -81,10 +85,14 @@ describe('手机底栏', () => {
     expect(screen.getByRole('link', { name: /今日/ }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('新闻线索视图不额外占底栏位', () => {
+  it('新闻线索与投研台视图不额外占底栏位', () => {
     routerState.pathname = '/'
     render(<MobileBottomNav />)
     expect(screen.queryByRole('link', { name: /新闻线索/ })).toBeNull()
+    cleanup()
+    routerState.pathname = '/desk'
+    render(<MobileBottomNav />)
+    expect(screen.queryByRole('link', { name: /投研台/ })).toBeNull()
   })
 })
 
@@ -94,6 +102,7 @@ describe('今日视图切换', () => {
     render(<TodayTabs />)
     expect(screen.getByRole('link', { name: /收盘简报/ }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: /新闻线索/ }).getAttribute('aria-current')).toBeNull()
+    expect(screen.getByRole('link', { name: /投研台/ }).getAttribute('aria-current')).toBeNull()
   })
 
   it('新闻线索为当前视图时指回根路径', () => {
@@ -102,5 +111,13 @@ describe('今日视图切换', () => {
     const news = screen.getByRole('link', { name: /新闻线索/ })
     expect(news.getAttribute('aria-current')).toBe('page')
     expect(news.getAttribute('href')).toBe('/')
+  })
+
+  it('投研台为当前视图时指向 /desk', () => {
+    routerState.pathname = '/desk'
+    render(<TodayTabs />)
+    const desk = screen.getByRole('link', { name: /投研台/ })
+    expect(desk.getAttribute('aria-current')).toBe('page')
+    expect(desk.getAttribute('href')).toBe('/desk')
   })
 })

@@ -3,7 +3,7 @@ import { useRouter } from 'next/router'
 import { MOBILE_ITEMS } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
-/** 手机端常驻五个主入口；新闻线索在“今日”页内切换。 */
+/** 手机端常驻五个一级入口；今日的新闻线索与投研台在页内切换。 */
 export function MobileBottomNav() {
   const router = useRouter()
   return (
