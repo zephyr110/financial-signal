@@ -566,6 +566,28 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     </div>
                   </div>
 
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-4">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-sm font-medium">
+                        <Wallet className="size-4 text-muted-foreground" />
+                        投资经理引导
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">重看本金、授权与风控档位的四步说明；不会改动当前实验。</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() => {
+                        onOpenChange(false);
+                        void router.push("/paper?onboard=1");
+                      }}
+                    >
+                      重看
+                    </Button>
+                  </div>
+
                   <div className="space-y-3 rounded-lg bg-muted p-4">
                     <div className="space-y-2">
                       <label htmlFor="account-username" className="text-sm font-medium">登录名</label>
