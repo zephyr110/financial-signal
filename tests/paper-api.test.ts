@@ -276,15 +276,15 @@ describe('授权接口', () => {
   })
 
   it('重复授权幂等返回同一条记录', async () => {
-    const first = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'standard' } }))
+    const first = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'standard', consentVersion: 'paper-consent-v1' } }))
     expect(first.status).toBe(201)
-    const again = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'standard' } }))
+    const again = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'standard', consentVersion: 'paper-consent-v1' } }))
     expect(again.status).toBe(201)
     expect(again.body.data.authorization.id).toBe(first.body.data.authorization.id)
   })
 
   it('换档位必须走重置', async () => {
-    const out = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'conservative' } }))
+    const out = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'conservative', consentVersion: 'paper-consent-v1' } }))
     expect(out.status).toBe(400)
   })
 })
@@ -297,7 +297,7 @@ describe('暂停与恢复', () => {
     expect(paused.body.data.revokedAuthorizations).toBe(1)
     expect(paused.body.data.canceledOrders).toHaveLength(1)
 
-    const resumed = await call(handlers.autoResume, makeReq({ method: 'POST', body: {} }))
+    const resumed = await call(handlers.autoResume, makeReq({ method: 'POST', body: { consentVersion: 'paper-consent-v1' } }))
     expect(resumed.status).toBe(200)
     expect(resumed.body.data.experiment.status).toBe('active')
 

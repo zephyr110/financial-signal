@@ -11,6 +11,7 @@ import {
   type LedgerReservation,
 } from './ledger'
 import { averageDailyTurnoverCents } from './market'
+import { PAPER_CONSENT_VERSION } from './consent'
 import { paperRiskTierOfPolicy, policyHash, validatePaperPolicy, type PaperRiskTier } from './policy'
 import type { RiskPosition } from './risk'
 import type {
@@ -228,7 +229,7 @@ export interface CreatePaperExperimentInput {
   now?: string
 }
 
-export const PAPER_CONSENT_VERSION = 'paper-consent-v1'
+export { PAPER_CONSENT_VERSION } from './consent'
 
 export interface PaperAuthorizationRow {
   id: string
@@ -349,15 +350,16 @@ export async function insertPaperExperiment(
 
   const riskTier = input.riskTier ?? paperRiskTierOfPolicy(input.policy)
   const consentVersion = input.consentVersion ?? PAPER_CONSENT_VERSION
-  await conn.execute({
-    sql: `INSERT INTO paper_authorizations
-      (id, experiment_id, account_id, principal_cents, risk_tier, policy_version,
-       policy_hash, consent_version, granted_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [
-      `auth-${crypto.randomUUID()}`, experimentId, userId, input.initialCashCents,
-      riskTier, input.policy.version, hash, consentVersion, startedAt, now,
-    ],
+  await insertPaperAuthorization(conn, {
+    experimentId,
+    accountId: userId,
+    principalCents: input.initialCashCents,
+    riskTier,
+    policyVersion: input.policy.version,
+    policyHash: hash,
+    consentVersion,
+    grantedAt: startedAt,
+    now,
   })
 
   await writePaperAudit(conn, {
@@ -423,6 +425,42 @@ export async function getCurrentPaperExperiment(): Promise<PaperExperimentRow | 
     args: [],
   })
   return r.rows.length ? mapExperiment(r.rows[0]) : null
+}
+
+/** 只取进行中的实验：新增决策/计划/委托的入口用它；暂停的实验必须返回 null。 */
+export async function getActivePaperExperiment(
+  experimentId?: string | null,
+): Promise<PaperExperimentRow | null> {
+  if (experimentId) {
+    const experiment = await getPaperExperiment(experimentId)
+    return experiment && experiment.status === 'active' ? experiment : null
+  }
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT * FROM paper_experiments WHERE status = 'active'
+          ORDER BY created_at DESC LIMIT 1`,
+    args: [],
+  })
+  return r.rows.length ? mapExperiment(r.rows[0]) : null
+}
+
+/** 需要继续跑“估值/对账/复盘/结算”的实验：暂停后这些仍照常运行。 */
+export async function getPaperOperationalExperiment(
+  experimentId?: string | null,
+): Promise<PaperExperimentRow | null> {
+  if (experimentId) {
+    const experiment = await getPaperExperiment(experimentId)
+    return experiment && (experiment.status === 'active' || experiment.status === 'paused')
+      ? experiment
+      : null
+  }
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT id FROM paper_experiments WHERE status IN ('active','paused')
+          ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 1`,
+    args: [],
+  })
+  return r.rows.length ? getPaperExperiment(str(r.rows[0].id)) : null
 }
 
 export async function getPaperAccount(id: string): Promise<PaperAccountRow | null> {

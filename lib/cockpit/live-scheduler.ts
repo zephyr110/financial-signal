@@ -4,12 +4,15 @@ import { liveSchedulerEnabled, localDbReady } from './live-mode'
 import { refreshOverseasQuotes } from '../desk/overseas'
 import {
   livePlan,
+  opsStepsDue,
   paperStepKey,
   paperStepsDue,
   shanghaiClock,
   shouldQueueDailyClose,
+  type OpsDueStep,
   type PaperDueStep,
 } from './market-hours'
+import { checkPaperSettleDeadman, SETTLE_DEADLINE_MINUTES, writeSchedulerHeartbeat } from '../ops/health'
 import { ingestMarginIfPublished } from './sources/margin'
 import { refreshLiveQuotes } from './sources/live-quotes'
 import { enqueueTask, scheduleTaskDrain } from './tasks'
@@ -18,7 +21,8 @@ import { enqueueNewsPipeline } from './news-pipeline'
 /**
  * 进程内调度器：随 Next 服务启动，30 秒一次 tick。
  * 白天抓 A 股快照，美股时段刷新外盘；08:40 起抓前一交易日两融；
- * 15:35 排队收盘、简报、板块行情与驾驶舱分析；本地 SQLite 下每 30 分钟跑新闻抓取/分析。
+ * 15:35 排队收盘、简报、板块行情与驾驶舱分析；本地 SQLite 下每 30 分钟跑新闻抓取/分析；
+ * 18:05 入队每日数据库备份，18:10 起检查月度恢复演练；16:40 后检查当日模拟盘结算是否完成。
  * 桌面端由 Electron 调度器调同一入队端点，避免重复又保持同一套逻辑。
  */
 
@@ -33,6 +37,8 @@ const MARGIN_END_MINUTES = 9 * 60 + 30
 const MARGIN_RETRY_MS = 5 * 60_000
 const NEWS_INTERVAL_MS = 30 * 60_000
 const SINGLETON_KEY = '__cockpitLiveScheduler'
+/** 调度器心跳：60 秒写一次，超过 5 分钟未更新由数据健康页判为过期。 */
+const HEARTBEAT_INTERVAL_MS = 60_000
 
 export { liveSchedulerEnabled }
 
@@ -111,6 +117,66 @@ async function queuePaperRhythm(steps: PaperDueStep[], at: Date): Promise<void> 
   }
 }
 
+const OPS_RETRY_MS = 10 * 60_000
+const OPS_MAX_RETRIES = 3
+/** 运维步骤失败退避；按上海日期分桶，跨天后当天失败的步骤重新获得重试额度。 */
+const opsRetry = new Map<string, { failures: number; nextAt: number; date: string }>()
+
+/** 每日备份/月度演练按日期或月份幂等入队；失败任务 10 分钟后再试，当天最多 3 次。 */
+async function queueOpsRhythm(steps: OpsDueStep[], at: Date): Promise<void> {
+  if (!steps.length) return
+  const db = await getDb()
+  const today = shanghaiClock(at).date
+  for (const step of steps) {
+    const existing = await db.execute({
+      sql: 'SELECT status FROM tasks WHERE idempotency_key = ? LIMIT 1',
+      args: [step.key],
+    })
+    const status = existing.rows.length ? String(existing.rows[0].status) : ''
+    if (status === 'succeeded' || status === 'queued' || status === 'running') continue
+    if (status === 'failed' || status === 'canceled') {
+      const state = opsRetry.get(step.key)
+      const sameDay = state?.date === today
+      const failures = sameDay ? state.failures : 0
+      if (failures >= OPS_MAX_RETRIES) continue
+      if (sameDay && at.getTime() < state.nextAt) continue
+      opsRetry.set(step.key, { failures: failures + 1, nextAt: at.getTime() + OPS_RETRY_MS, date: today })
+    }
+    const task = await enqueueTask({
+      type: step.type,
+      params: {},
+      idempotencyKey: step.key,
+    })
+    if (task.status === 'queued' || task.status === 'running') scheduleTaskDrain()
+  }
+}
+
+type ReportKind =
+  | 'quote'
+  | 'overseas'
+  | 'margin'
+  | 'daily'
+  | 'paper'
+  | 'news'
+  | 'calendar'
+  | 'heartbeat'
+  | 'ops'
+  | 'deadman'
+  | 'tick'
+const REPORT_LABEL: Record<ReportKind, string> = {
+  quote: 'A 股快照失败',
+  overseas: '外盘快照失败',
+  margin: '两融数据更新失败',
+  daily: '收盘分析入队失败',
+  paper: '模拟盘任务入队失败',
+  news: '新闻管线入队失败',
+  calendar: '交易日历检查失败',
+  heartbeat: '调度器心跳写入失败',
+  ops: '运维任务入队失败',
+  deadman: 'dead-man 结算检查失败',
+  tick: '调度器异常',
+}
+
 export interface LiveSchedulerDeps {
   now?: () => Date
   dbReady?: () => boolean | Promise<boolean>
@@ -122,6 +188,9 @@ export interface LiveSchedulerDeps {
   closeTasksFailed?: (tradeDate: string) => Promise<boolean>
   queuePaper?: (steps: PaperDueStep[], at: Date) => Promise<unknown>
   queueNews?: (at: Date) => Promise<unknown>
+  recordHeartbeat?: (at: Date) => Promise<unknown>
+  queueOps?: (steps: OpsDueStep[], at: Date) => Promise<unknown>
+  checkSettleDeadman?: (date: string, at: Date) => Promise<unknown>
   /** 是否由本进程跑新闻管线；桌面端交给 Electron，避免双跑。 */
   newsAutomation?: boolean
   log?: (message: string) => void
@@ -153,11 +222,16 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
   const closeFailed = overrides.closeTasksFailed || closeTasksFailed
   const queuePaper = overrides.queuePaper || queuePaperRhythm
   const queueNews = overrides.queueNews || ((at: Date) => enqueueNewsPipeline(at))
+  const recordHeartbeat = overrides.recordHeartbeat || ((at: Date) => writeSchedulerHeartbeat(at))
+  const queueOps = overrides.queueOps || queueOpsRhythm
+  const checkSettleDeadman = overrides.checkSettleDeadman || ((_date: string, at: Date) => checkPaperSettleDeadman(at))
   const tradingDayAt = overrides.isTradingDay
     || ((date: string) => isChinaMarketOpen(date, { allowNetwork: true }))
   const log = overrides.log || ((message: string) => console.log(`[live] ${message}`))
 
   const lastErrors: Record<string, string> = {}
+  let lastHeartbeatAt = 0
+  let deadmanDoneDate = ''
   let lastQuoteAt = 0
   let lastOverseasAt = 0
   let lastNewsAt = 0
@@ -172,26 +246,11 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
   let timer: ReturnType<typeof setInterval> | null = null
   let kick: ReturnType<typeof setTimeout> | null = null
 
-  function report(kind: 'quote' | 'overseas' | 'margin' | 'daily' | 'paper' | 'news' | 'calendar' | 'tick', err: unknown) {
+  function report(kind: ReportKind, err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
     if (lastErrors[kind] === message) return
     lastErrors[kind] = message
-    const label = kind === 'quote'
-      ? 'A 股快照失败'
-      : kind === 'overseas'
-        ? '外盘快照失败'
-        : kind === 'margin'
-          ? '两融数据更新失败'
-          : kind === 'daily'
-          ? '收盘分析入队失败'
-          : kind === 'paper'
-            ? '模拟盘任务入队失败'
-            : kind === 'news'
-              ? '新闻管线入队失败'
-              : kind === 'calendar'
-              ? '交易日历检查失败'
-              : '调度器异常'
-    log(`${label}：${message}`)
+    log(`${REPORT_LABEL[kind]}：${message}`)
   }
 
   /** 每个交易日只查一次；失败不缓存，下一轮重试。 */
@@ -217,6 +276,18 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
       const stamp = at.getTime()
       const plan = livePlan(at)
       const clock = shanghaiClock(at)
+
+      // 心跳先写：不依赖交易日历（它可能走网络），停摆判定只看这一条。
+      if (stamp - lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
+        lastHeartbeatAt = stamp
+        try {
+          await recordHeartbeat(at)
+          delete lastErrors.heartbeat
+        } catch (err) {
+          report('heartbeat', err)
+        }
+      }
+
       // 节假日与调休补班日不跑行情、收盘与模拟盘；外盘仍按自身时段刷新。
       const tradingDay = await tradingDayOf(clock.date)
 
@@ -320,6 +391,28 @@ export function createLiveScheduler(overrides: LiveSchedulerDeps = {}): LiveSche
           delete lastErrors.paper
         } catch (err) {
           report('paper', err)
+        }
+      }
+
+      // 备份与演练是运维动作，休市日也照常入队；错过当天可在之后任意一天补跑。
+      const opsSteps = opsStepsDue(at)
+      if (opsSteps.length) {
+        try {
+          await queueOps(opsSteps, at)
+          delete lastErrors.ops
+        } catch (err) {
+          report('ops', err)
+        }
+      }
+
+      // dead-man：16:40 后结算任务还没成功就写紧急通知，每日只查一次。
+      if (tradingDay && clock.minutes >= SETTLE_DEADLINE_MINUTES && deadmanDoneDate !== clock.date) {
+        try {
+          await checkSettleDeadman(clock.date, at)
+          deadmanDoneDate = clock.date
+          delete lastErrors.deadman
+        } catch (err) {
+          report('deadman', err)
         }
       }
     } catch (err) {

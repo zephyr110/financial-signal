@@ -10,6 +10,7 @@ import { Badge } from "./ui/badge";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/hint";
+import { DataHealthCard } from "./cockpit/data-health-card";
 import { clearClientCaches, cn } from "@/lib/utils";
 import { http, httpErrorMessage } from "@/lib/http/client";
 import { UI_REFRESH_CHANGED_EVENT, UI_REFRESH_OPTIONS } from "@/lib/desktop-ui-refresh";
@@ -941,6 +942,8 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     <p className="text-xs text-muted-foreground">Tushare 只提供 T1 行情/交易日历；官方公告与政策直接取交易所、巨潮、证监会页面。Token 保存后约 30 秒热生效。</p>
                     {saveButton(saveSettings, settingsUnavailable)}
                   </div>
+
+                  <DataHealthCard active={open && panel === "turso"} />
                 </section>
 
                 {/* ── 自动刷新 ── */}

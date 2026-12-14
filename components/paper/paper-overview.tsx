@@ -59,6 +59,10 @@ function accountStatusLabel(status: string): string {
   return status === 'active' ? '运行中' : status === 'paused' ? '已暂停' : status === 'planned' ? '未开始' : '已关闭'
 }
 
+function benchmarkLabel(code: string): string {
+  return BENCHMARK_LABEL[code] ?? (code || '基准')
+}
+
 function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment: PaperExperiment }) {
   const { accounts, nav, metrics, agent } = summary
   const user = accounts.find((account) => account.kind === 'user') ?? null
@@ -68,7 +72,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
   const drawdownBp = userMetrics?.maxDrawdownBp ?? user?.nav?.drawdownBp ?? null
   const sharpe = userMetrics?.sharpe ?? null
   const benchmarkCode = metrics?.benchmark.code ?? experiment.benchmarkCode
-  const benchmarkName = BENCHMARK_LABEL[benchmarkCode] ?? (benchmarkCode || '基准')
+  const benchmarkName = benchmarkLabel(benchmarkCode)
   const basisNote = metrics?.benchmark.basis === 'price_index' ? '价格指数 · 不含股息' : '基准暂不可用'
   const feesDragBp = userMetrics?.feesDragBp ?? null
   const latestRun = agent.latestRun
@@ -738,6 +742,7 @@ function ExperimentLedger({
                 status={experiment.status}
                 initialCashCents={experiment.initialCashCents}
                 policyVersion={experiment.policyVersion}
+                riskTier={experiment.riskTier}
                 latestPolicyVersion={summary.latestPolicyVersion}
                 onChanged={onChanged}
               />
@@ -765,7 +770,7 @@ function PaperStatusBar({
   const totalCents = nav.latest?.totalEquityCents ?? user?.nav?.totalEquityCents ?? user?.cashCents ?? experiment.initialCashCents
   const returnBp = userMetrics?.returnBp ?? user?.cumulativeReturnBp ?? null
   const benchmarkCode = metrics?.benchmark.code ?? experiment.benchmarkCode
-  const benchmarkName = BENCHMARK_LABEL[benchmarkCode] ?? (benchmarkCode || '基准')
+  const benchmarkName = benchmarkLabel(benchmarkCode)
   const running = experiment.status === 'active'
   return (
     <div className="sticky top-0 z-20 -mx-1 mb-2 border-b border-border/70 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
@@ -786,17 +791,20 @@ function PaperStatusBar({
           较{benchmarkName}{' '}
           <b className={cn('tabular-nums', positiveTone(metrics?.excessBp.user))}>{formatBpPct(metrics?.excessBp.user)}</b>
         </span>
-        <div className="ml-auto">
-          <PaperActions
-            compact
-            experimentId={experiment.id}
-            status={experiment.status}
-            initialCashCents={experiment.initialCashCents}
-            policyVersion={experiment.policyVersion}
-            latestPolicyVersion={summary.latestPolicyVersion}
-            onChanged={onChanged}
-          />
-        </div>
+        {running && (
+          <div className="ml-auto">
+            <PaperActions
+              compact
+              experimentId={experiment.id}
+              status={experiment.status}
+              initialCashCents={experiment.initialCashCents}
+              policyVersion={experiment.policyVersion}
+              riskTier={experiment.riskTier}
+              latestPolicyVersion={summary.latestPolicyVersion}
+              onChanged={onChanged}
+            />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -876,6 +884,7 @@ export function PaperOverview({
             status={experiment.status}
             initialCashCents={experiment.initialCashCents}
             policyVersion={experiment.policyVersion}
+            riskTier={experiment.riskTier}
             latestPolicyVersion={summary.latestPolicyVersion}
             onChanged={onChanged}
           />
@@ -898,14 +907,13 @@ export function PaperOverview({
         <SectionHeader
           id="paper-nav-title"
           title="净值走势"
-          detail="投资经理、规则基线与上证指数（后两者按初始资金折算）同期对比；规则基线是只执行规则引擎候选卡的影子账户。悬停或聚焦图表查看逐日明细。"
+          detail="投资经理、规则基线与上证指数（后两者按区间起点净值折算）同期对比；规则基线是只执行规则引擎候选卡的影子账户。悬停或聚焦图表查看逐日明细。"
         />
         <div className="ck-card ck-card-pad">
           <NavChart
             series={summary.nav.series}
             shadowSeries={summary.nav.shadowSeries}
-            benchmarkName={BENCHMARK_LABEL[summary.metrics?.benchmark.code ?? experiment.benchmarkCode]
-              ?? (summary.metrics?.benchmark.code ?? experiment.benchmarkCode)}
+            benchmarkName={benchmarkLabel(summary.metrics?.benchmark.code ?? experiment.benchmarkCode)}
           />
         </div>
       </section>

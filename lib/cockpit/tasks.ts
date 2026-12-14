@@ -35,6 +35,7 @@ import {
   runPaperWeeklyReview,
   type PaperJobResult,
 } from '../paper/jobs'
+import { createDbBackup, isOpsSkipped, runRestoreDrill } from '../ops/backup'
 import { sanitizeErrorMessage } from '../safe-json'
 import type { TaskEvent, TaskLane, TaskRecord, TaskStatus, TaskType } from './types'
 
@@ -65,6 +66,8 @@ export const TASK_TYPES: TaskType[] = [
   'paper_agent_outcomes',
   'thesis_audit',
   'research_watch_scan',
+  'db_backup',
+  'db_restore_drill',
 ]
 
 /** 核心链路、交互研究与后台管线分 lane：深挖/新闻再慢也不阻塞收盘入库。 */
@@ -74,6 +77,8 @@ const BACKGROUND_TYPES = new Set<TaskType>([
   'market_snapshot',
   'thesis_audit',
   'research_watch_scan',
+  'db_backup',
+  'db_restore_drill',
 ])
 const TASK_LANES: TaskLane[] = ['core', 'interactive', 'background']
 const MAX_ATTEMPTS = 2
@@ -118,6 +123,8 @@ const TASK_LABEL: Record<string, string> = {
   paper_agent_outcomes: '投资经理 agent 决策评估',
   thesis_audit: '论点巡检',
   research_watch_scan: '研究值守扫描',
+  db_backup: '数据库备份',
+  db_restore_drill: '数据库恢复演练',
 }
 
 type Row = Record<string, unknown>
@@ -1087,6 +1094,44 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         evidenceStrength: result.evidenceStrength,
         stepsUsed: result.stepsUsed,
         tokensUsed: result.tokensUsed,
+      }
+    }
+    case 'db_backup': {
+      await setProgress(task.id, 20, 'VACUUM INTO 备份')
+      const reason = typeof params.reason === 'string' && params.reason.trim()
+        ? params.reason.trim().slice(0, 40)
+        : 'scheduled'
+      const result = await createDbBackup({ reason })
+      await setProgress(task.id, 90, result.skipped ? '跳过备份' : '写入校验清单')
+      if (isOpsSkipped(result)) return { skipped: true, reason: result.reason }
+      return {
+        skipped: false,
+        file: result.file,
+        bytes: result.manifest.bytes,
+        sha256: result.manifest.sha256,
+        schemaVersion: result.manifest.schemaVersion,
+        redactedSettings: result.manifest.redactedSettings,
+        removed: result.removed,
+      }
+    }
+    case 'db_restore_drill': {
+      await setProgress(task.id, 20, '复制最新备份到临时目录')
+      const result = await runRestoreDrill()
+      await setProgress(task.id, 90, '汇总演练结果')
+      if (isOpsSkipped(result)) return { skipped: true, reason: result.reason }
+      if (!result.ok) {
+        const failed = result.checks
+          .filter((check) => !check.pass)
+          .map((check) => `${check.label}${check.detail ? `（${check.detail}）` : ''}`)
+        throw new Error(`恢复演练未通过：${failed.join('；')}`)
+      }
+      return {
+        skipped: false,
+        ok: true,
+        backup: result.backup,
+        accounts: result.rebuild.accounts,
+        checks: result.checks.map((check) => check.name),
+        durationMs: result.durationMs,
       }
     }
     default:

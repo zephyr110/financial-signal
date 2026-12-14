@@ -27,7 +27,8 @@ import {
 import { dateShanghai } from '../cockpit/format'
 import { addPaperTradingDays } from './calendar'
 import { DEFAULT_PAPER_CASH_CENTS, paperCashError } from './cash'
-import { cancelPaperOrder } from './orders'
+import { PAPER_BENCHMARK_CODE } from './metrics'
+import { cancelConfirmedOrdersForPause } from './orders'
 
 /**
  * 实验生命周期 = 全权委托的生命周期：
@@ -102,23 +103,14 @@ async function closeOpenCards(
   return closed
 }
 
-/** 暂停前撤销所有尚未截止的委托；已过 09:15 的委托保持冻结，照常结算。 */
-async function cancelConfirmedOrders(experimentId: string, now: string): Promise<string[]> {
-  const db = await getDb()
-  const r = await db.execute({
-    sql: `SELECT id FROM paper_orders WHERE experiment_id = ? AND status = 'confirmed'`,
-    args: [experimentId],
-  })
-  const canceled: string[] = []
-  for (const row of r.rows) {
-    const orderId = String(row.id)
-    try {
-      if (await cancelPaperOrder({ orderId, now })) canceled.push(orderId)
-    } catch (err) {
-      if (!(err instanceof PaperRepoError) || err.code !== 'TOO_LATE') throw err
-    }
+/** 授权文案版本校验：客户端可省略（服务端按当前版本记录），显式传入的旧版本必须拒绝。 */
+function normalizeConsentVersion(value?: string): string {
+  const version = value?.trim()
+  if (!version) return PAPER_CONSENT_VERSION
+  if (version !== PAPER_CONSENT_VERSION) {
+    throw new PaperRepoError('INVALID_INPUT', '授权说明已更新，请刷新页面后重新确认')
   }
-  return canceled
+  return version
 }
 
 export interface PausePaperExperimentResult extends PaperExperimentRow {
@@ -129,13 +121,16 @@ export interface PausePaperExperimentResult extends PaperExperimentRow {
 /**
  * 暂停自动交易：停止新计划与新委托、撤销未截止委托、吊销授权；
  * 持仓、估值、对账与复盘照常，已冻结委托按开盘价结算。
+ * 状态写入与撤单同一事务，避免并发暂停出现“没撤单”或“并发失败却撤了单”。
  */
 export async function pausePaperExperiment(input: {
   experimentId: string
   reason?: string
   now?: string
 }): Promise<PausePaperExperimentResult> {
-  const reason = input.reason?.trim() || '主动暂停自动交易'
+  const reason = input.reason?.trim() ?? ''
+  if (!reason) throw new PaperRepoError('INVALID_INPUT', '暂停必须填写原因')
+  if (reason.length > 300) throw new PaperRepoError('INVALID_INPUT', '暂停原因最多 300 字')
   const experiment = await getPaperExperiment(input.experimentId)
   if (!experiment) throw new PaperRepoError('NOT_FOUND', '实验不存在')
   if (experiment.status !== 'active') {
@@ -143,9 +138,9 @@ export async function pausePaperExperiment(input: {
   }
 
   const now = nowIso(input.now)
-  const canceledOrders = await cancelConfirmedOrders(experiment.id, now)
   const db = await getDb()
   const tx = await db.transaction('write')
+  let canceledOrders: string[] = []
   let revokedAuthorizations = 0
   let expiredCards = 0
   try {
@@ -162,6 +157,7 @@ export async function pausePaperExperiment(input: {
       args: [experiment.id],
     })
     revokedAuthorizations = await revokePaperAuthorizations(tx, experiment.id, now)
+    canceledOrders = await cancelConfirmedOrdersForPause(tx, experiment.id, now)
     expiredCards = await closeOpenCards(tx, experiment.id, now, 'experiment_paused')
     await audit(tx, 'experiment.paused', experiment.id, {
       reason,
@@ -180,7 +176,8 @@ export async function pausePaperExperiment(input: {
 
 /**
  * 恢复自动交易 = 重新授权。政策哈希必须与实验锁定版本一致；
- * 只 allow planned/paused，started_at 沿用原计时，不因暂停重开观察期。
+ * 只 allow planned/paused，started_at 沿用原计时，不因暂停重开观察期；
+ * 每次恢复都吊销残留的有效授权并写入新的授权记录，保证同意版本是最新的。
  */
 export async function startPaperExperiment(input: {
   experimentId: string
@@ -194,6 +191,7 @@ export async function startPaperExperiment(input: {
     throw new PaperRepoError('INVALID_STATE', '只有未开始或已暂停的实验可以恢复')
   }
 
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
   const { policy, hash } = await getPaperExperimentPolicy(experiment.id)
   const riskTier = paperRiskTierOfPolicy(policy)
   const accounts = await listPaperAccounts(experiment.id)
@@ -201,7 +199,6 @@ export async function startPaperExperiment(input: {
   if (!user) throw new PaperRepoError('NOT_FOUND', '主账户不存在')
 
   const now = nowIso(input.now)
-  const consentVersion = input.consentVersion?.trim() || PAPER_CONSENT_VERSION
   const db = await getDb()
   const tx = await db.transaction('write')
   try {
@@ -218,24 +215,18 @@ export async function startPaperExperiment(input: {
             WHERE experiment_id = ? AND status = 'paused'`,
       args: [experiment.id],
     })
-    const existing = await tx.execute({
-      sql: `SELECT id FROM paper_authorizations
-            WHERE experiment_id = ? AND revoked_at IS NULL LIMIT 1`,
-      args: [experiment.id],
+    await revokePaperAuthorizations(tx, experiment.id, now)
+    await insertPaperAuthorization(tx, {
+      experimentId: experiment.id,
+      accountId: user.id,
+      principalCents: experiment.initialCashCents,
+      riskTier,
+      policyVersion: policy.version,
+      policyHash: hash,
+      consentVersion,
+      grantedAt: now,
+      now,
     })
-    if (!existing.rows.length) {
-      await insertPaperAuthorization(tx, {
-        experimentId: experiment.id,
-        accountId: user.id,
-        principalCents: experiment.initialCashCents,
-        riskTier,
-        policyVersion: policy.version,
-        policyHash: hash,
-        consentVersion,
-        grantedAt: now,
-        now,
-      })
-    }
     await audit(tx, 'experiment.started', experiment.id, {
       from: experiment.status,
       policyVersion: policy.version,
@@ -266,6 +257,10 @@ export async function grantPaperAuthorization(input: {
   if (experiment.status === 'closed') {
     throw new PaperRepoError('INVALID_STATE', '已关闭的实验不能授权')
   }
+  if (experiment.status === 'paused') {
+    throw new PaperRepoError('INVALID_STATE', '已暂停的实验请通过恢复入口重新授权')
+  }
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
   const { policy, hash } = await getPaperExperimentPolicy(experiment.id)
   const experimentTier = paperRiskTierOfPolicy(policy)
   const requested = input.riskTier ?? experimentTier
@@ -277,7 +272,6 @@ export async function grantPaperAuthorization(input: {
   }
   const user = (await listPaperAccounts(experiment.id)).find((account) => account.kind === 'user')
   if (!user) throw new PaperRepoError('NOT_FOUND', '主账户不存在')
-  const consentVersion = input.consentVersion?.trim() || PAPER_CONSENT_VERSION
   const now = nowIso(input.now)
   const db = await getDb()
   const tx = await db.transaction('write')
@@ -289,7 +283,9 @@ export async function grantPaperAuthorization(input: {
     })
     if (existingR.rows.length) {
       await tx.rollback()
-      return (await getActivePaperAuthorization(experiment.id)) as PaperAuthorizationRow
+      const current = await getActivePaperAuthorization(experiment.id)
+      if (!current) throw new PaperRepoError('INVALID_STATE', '授权状态已变化，请重试')
+      return current
     }
     const auth = await insertPaperAuthorization(tx, {
       experimentId: experiment.id,
@@ -344,10 +340,11 @@ export async function createDefaultPaperExperiment(
   const cashError = paperCashError(cash)
   if (cashError) throw new PaperRepoError('INVALID_INPUT', cashError)
 
-  const benchmarkCode = '000001.SH'
+  const benchmarkCode = PAPER_BENCHMARK_CODE
   if (input.benchmarkCode && input.benchmarkCode.trim().toUpperCase() !== benchmarkCode) {
-    throw new PaperRepoError('INVALID_INPUT', '基准固定为上证指数 000001.SH')
+    throw new PaperRepoError('INVALID_INPUT', `基准固定为上证指数 ${benchmarkCode}`)
   }
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
   const riskTier = input.riskTier ?? 'standard'
   if (!isPaperRiskTier(riskTier)) {
     throw new PaperRepoError('INVALID_INPUT', '风险档位只能是 standard 或 conservative')
@@ -423,7 +420,7 @@ export async function createDefaultPaperExperiment(
     initialCashCents: cash,
     policy,
     riskTier,
-    consentVersion: input.consentVersion?.trim() || PAPER_CONSENT_VERSION,
+    consentVersion,
     startedAt: now,
     plannedEndAt: `${plannedEndDate}T15:00:00+08:00`,
     protocol,
@@ -494,6 +491,8 @@ export async function resetPaperExperiment(input: {
 
   const generation = old.resetCount + 1
   const name = (input.name?.trim() || nextExperimentName(old.name, generation + 1)).trim()
+  if (name.length > 80) throw new PaperRepoError('INVALID_INPUT', '实验名称最多 80 字')
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
   const protocol = JSON.parse(old.protocolJson || '{}') as Record<string, unknown>
   const baseline = JSON.parse(old.baselineJson || '{}') as Record<string, unknown>
   const config = JSON.parse(old.configJson || '{}') as Record<string, unknown>
@@ -504,7 +503,7 @@ export async function resetPaperExperiment(input: {
     baseline.cashCents = nextCash
     baseline.capturedAt = now
   }
-  const benchmarkCode = '000001.SH'
+  const benchmarkCode = PAPER_BENCHMARK_CODE
   const benchmarkChanged = old.benchmarkCode !== benchmarkCode
   if (benchmarkChanged) {
     protocol.benchmark = { code: benchmarkCode, basis: 'price_index', note: '价格指数，不含股息' }
@@ -537,6 +536,7 @@ export async function resetPaperExperiment(input: {
   }
 
   let openCardsExpired = 0
+  let revokedAuthorizations = 0
   let newExperimentId = ''
   const tx = await db.transaction('write')
   try {
@@ -553,6 +553,7 @@ export async function resetPaperExperiment(input: {
       args: [now, old.id],
     })
     openCardsExpired = await closeOpenCards(tx, old.id, now)
+    revokedAuthorizations = await revokePaperAuthorizations(tx, old.id, now)
 
     const inserted = await insertPaperExperiment(tx, {
       name,
@@ -561,7 +562,7 @@ export async function resetPaperExperiment(input: {
       initialCashCents: nextCash,
       policy,
       riskTier: nextTier,
-      consentVersion: input.consentVersion?.trim() || PAPER_CONSENT_VERSION,
+      consentVersion,
       startedAt: now,
       plannedEndAt: plannedEndAfterReset(old, now),
       protocol,
@@ -585,6 +586,7 @@ export async function resetPaperExperiment(input: {
       newExperimentId,
       generation,
       openCardsExpired,
+      revokedAuthorizations,
       protocolHash: paperProtocolHash(old.protocolJson),
       initialCashCentsFrom: old.initialCashCents,
       initialCashCentsTo: nextCash,

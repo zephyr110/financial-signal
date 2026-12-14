@@ -4,7 +4,6 @@ import {
   getPaperExperiment,
   listPaperAccounts,
   PaperRepoError,
-  type PaperExperimentRow,
 } from './repo'
 
 /**
@@ -145,7 +144,6 @@ function maxDrawdownBp(equities: number[]): number | null {
 }
 
 async function loadBenchmark(
-  _experiment: PaperExperimentRow,
   startDate: string,
   endDate: string,
 ): Promise<PaperBenchmarkMetrics> {
@@ -542,7 +540,7 @@ export async function computePaperMetrics(input: {
   const [shadowMetrics, benchmark] = await Promise.all([
     loadAccountMetrics({ accountId: shadow.id, kind: 'shadow', startDate, endDate }),
     // 基准区间跟账户实际合格 NAV 的首末日期走，而不是实验创建日。
-    loadBenchmark(experiment, userMetrics.startDate ?? startDate, userMetrics.endDate ?? endDate),
+    loadBenchmark(userMetrics.startDate ?? startDate, userMetrics.endDate ?? endDate),
   ])
   const excessBp = {
     user: userMetrics.returnBp != null && benchmark.returnBp != null

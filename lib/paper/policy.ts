@@ -105,8 +105,22 @@ export function paperPolicyForTier(tier: PaperRiskTier): PaperPolicy {
   return tier === 'conservative' ? CONSERVATIVE_PAPER_POLICY : DEFAULT_PAPER_POLICY
 }
 
+/** 政策版本 → 档位；旧版本（v2 及之前）没有档位概念，归标准档。 */
+const POLICY_TIER_BY_VERSION: Record<string, PaperRiskTier> = {
+  'paper-v2': 'standard',
+  [DEFAULT_PAPER_POLICY.version]: 'standard',
+  [CONSERVATIVE_PAPER_POLICY.version]: 'conservative',
+}
+
+export function paperRiskTierOfPolicyVersion(version: string): PaperRiskTier {
+  const known = POLICY_TIER_BY_VERSION[version]
+  if (known) return known
+  // 新版本按命名约定兜底，避免保守档升级后旧实验被误判为标准档而放宽限额。
+  return version.includes('conservative') ? 'conservative' : 'standard'
+}
+
 export function paperRiskTierOfPolicy(policy: PaperPolicy): PaperRiskTier {
-  return policy.version === CONSERVATIVE_PAPER_POLICY.version ? 'conservative' : 'standard'
+  return paperRiskTierOfPolicyVersion(policy.version)
 }
 
 function sortValue(value: unknown): unknown {

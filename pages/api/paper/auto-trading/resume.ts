@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureMethod, ensureSameOrigin, sendError } from '../../../../lib/cockpit/api'
 import { bodyObject, sendPaperData, sendPaperError } from '../../../../lib/paper/api'
+import { PAPER_CONSENT_VERSION } from '../../../../lib/paper/consent'
 import { startPaperExperiment } from '../../../../lib/paper/experiment'
 import { getCurrentPaperExperiment, listPaperAccounts } from '../../../../lib/paper/repo'
 
@@ -15,9 +16,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const current = await getCurrentPaperExperiment()
     if (!current) return sendError(req, res, 404, 'NOT_FOUND', '还没有进行中的实验')
     const body = bodyObject(req.body)
+    if (body.consentVersion !== PAPER_CONSENT_VERSION) {
+      return sendError(req, res, 400, 'INVALID_INPUT', '授权说明已更新，请刷新页面后重新确认')
+    }
     const experiment = await startPaperExperiment({
       experimentId: current.id,
-      consentVersion: typeof body.consentVersion === 'string' ? body.consentVersion : undefined,
+      consentVersion: PAPER_CONSENT_VERSION,
     })
     return sendPaperData(res, 200, {
       experiment,

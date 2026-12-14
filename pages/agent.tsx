@@ -1186,7 +1186,9 @@ interface AgentPageProps {
 
 // 问答 tab 保持纯客户端；只有论点 tab 需要读库，避免每次打开聊天都多一次查询。
 export const getServerSideProps: GetServerSideProps<AgentPageProps> = async (context) => {
-  if (context.query.tab !== "research") {
+  const tabQuery = context.query.tab;
+  const research = tabQuery === "research" || (Array.isArray(tabQuery) && tabQuery.includes("research"));
+  if (!research) {
     return { props: { tab: "chat" } };
   }
   try {

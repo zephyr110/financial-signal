@@ -19,6 +19,15 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // 导航 9→5 删掉的旧入口（收藏、通知 deep_link 仍可能指向旧地址）。
+  async redirects() {
+    return [
+      { source: '/analysis', destination: '/today', permanent: false },
+      { source: '/analytics/value', destination: '/today', permanent: false },
+      { source: '/signal/:id', destination: '/today', permanent: false },
+      { source: '/thread/:id', destination: '/today', permanent: false },
+    ];
+  },
 };
 
 module.exports = nextConfig;

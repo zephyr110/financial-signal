@@ -48,9 +48,11 @@ export function modalOpen(): boolean {
   return Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="sheet-content"]'))
 }
 
-/** desk 用 tick 直接重载快照；agent 是会话流；login 没有数据面板。 */
-function skipsPageRefresh(pathname: string): boolean {
-  return pathname === '/login' || pathname === '/desk' || pathname.startsWith('/agent')
+/** desk 用 tick 直接重载快照；agent 问答是会话流（研究 tab 例外）；login 没有数据面板。 */
+function skipsPageRefresh(pathname: string, asPath: string): boolean {
+  if (pathname === '/login' || pathname === '/desk') return true
+  if (pathname.startsWith('/agent')) return !/(?:[?&])tab=research(?:&|$)/.test(asPath)
+  return false
 }
 
 /**
@@ -108,7 +110,7 @@ export function DesktopRefreshProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState !== 'visible' || editableFocused() || modalOpen()) return
       lastBeatAt = Date.now()
       setTick((value) => value + 1)
-      if (replacing || navigating || skipsPageRefresh(routerRef.current.pathname)) return
+      if (replacing || navigating || skipsPageRefresh(routerRef.current.pathname, routerRef.current.asPath)) return
       replacing = true
       Promise.resolve()
         .then(() => routerRef.current.replace(routerRef.current.asPath, undefined, { scroll: false }))

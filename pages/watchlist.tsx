@@ -82,7 +82,10 @@ function FocusWatchRow() {
 }
 
 export const getServerSideProps: GetServerSideProps<WatchlistProps> = async (context) => {
-  const tab = context.query.tab === 'portfolio' ? 'portfolio' : 'watchlist'
+  const tabQuery = context.query.tab
+  const tab = tabQuery === 'portfolio' || (Array.isArray(tabQuery) && tabQuery.includes('portfolio'))
+    ? 'portfolio'
+    : 'watchlist'
   try {
     if (process.env.COCKPIT_DEMO === '1') await ensureCockpitDemoSeed()
     const liveQuotes = await liveQuotesAvailable()

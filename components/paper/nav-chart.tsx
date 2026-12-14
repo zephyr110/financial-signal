@@ -59,15 +59,21 @@ export function NavChart({
   const agentFinal = points[points.length - 1].totalEquityCents
   const agentFinalPct = (agentFinal / baseCents - 1) * 100
 
-  // 规则基线同为资金账户，按窗口起点折算到主账户基准，区间内比较累计收益。
-  const shadowByDate = new Map(
-    shadowSeries
-      .filter((point) => point.totalEquityCents > 0)
-      .map((point) => [point.tradeDate, point.totalEquityCents]),
-  )
-  const shadowBase = points
-    .map((point) => shadowByDate.get(point.tradeDate) ?? null)
-    .find((value): value is number => value != null) ?? null
+  // 规则基线同为资金账户，按窗口起点（主账户首日）折算，而不是取窗口内首个影子值，
+  // 否则影子晚一天开始或某天缺席时，区间累计会被错位一天。
+  const shadowPoints = shadowSeries.filter((point) => point.totalEquityCents > 0)
+  const shadowByDate = new Map(shadowPoints.map((point) => [point.tradeDate, point.totalEquityCents]))
+  const baseDate = points[0].tradeDate
+  const shadowBase = (() => {
+    let prior: number | null = null
+    for (const point of shadowPoints) {
+      if (point.tradeDate === baseDate) return point.totalEquityCents
+      if (point.tradeDate < baseDate) prior = point.totalEquityCents
+      else break
+    }
+    if (prior != null) return prior
+    return points.map((point) => shadowByDate.get(point.tradeDate)).find((value) => value != null) ?? null
+  })()
 
   const rows = points.map((point) => {
     const bench =
@@ -178,7 +184,7 @@ export function NavChart({
       <ChartContainer
         config={chartConfig}
         role="group"
-        aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），规则基线 ${shadowFinal == null ? '暂无净值' : `${formatCny(shadowFinal)}（${formatBpPct(shadowFinalPct == null ? null : shadowFinalPct * 100)}）`}，${benchmarkName}按初始资金折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
+        aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），规则基线 ${shadowFinal == null ? '暂无净值' : `${formatCny(shadowFinal)}（${formatBpPct(shadowFinalPct == null ? null : shadowFinalPct * 100)}）`}，${benchmarkName}按区间起点折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
         className="aspect-auto mt-2 h-[240px] w-full"
       >
         <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -206,7 +212,7 @@ export function NavChart({
             y={baseCents}
             stroke="var(--border)"
             strokeDasharray="3 3"
-            label={{ value: '初始资金', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 10 }}
+            label={{ value: '区间起点', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 10 }}
           />
           <ChartTooltip
             cursor={{ stroke: 'var(--border)', strokeDasharray: '2 2' }}

@@ -201,6 +201,9 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 27, name: '模拟盘预授权（本金/风险档位/授权哈希）', up: migrationPaperAuthorizations },
 ];
 
+/** 当前代码期望的最新 schema 版本；恢复演练用它对照备份库的版本。 */
+export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
+
 /** agent_action.type 的 CHECK 值列表；与 TS 联合共用 AGENT_ACTION_TYPES。 */
 const AGENT_ACTION_TYPE_LIST = AGENT_ACTION_TYPES.map((type) => `'${type}'`).join(',');
 
@@ -2428,21 +2431,27 @@ export async function getNeedsDeepAnalysis(limit = 30, afterId = 0) {
   return result.rows;
 }
 
-/** Get high-signal news (≥3) from the past N hours for event thread detection. */
-export async function getHighSignalNews(hoursBack = 24, limit = 100) {
+/**
+ * Get high-signal news (≥3) from the past N hours for event thread detection.
+ * 传 asOf 时把窗口锚定到该时点并排除之后发布的新闻（前视审计用）。
+ */
+export async function getHighSignalNews(hoursBack = 24, limit = 100, asOf?: string | Date | null) {
   const db = await getDb();
-  const since = new Date(Date.now() - hoursBack * 60 * 60 * 1000).toISOString();
+  const parsed = asOf ? new Date(asOf) : null;
+  const endMs = parsed && Number.isFinite(parsed.getTime()) ? parsed.getTime() : Date.now();
+  const since = new Date(endMs - hoursBack * 60 * 60 * 1000).toISOString();
+  const until = new Date(endMs).toISOString();
   const result = await db.execute({
     sql: `
       SELECT n.*, a.id as analysis_id, a.signal_score, a.category, a.industries, a.companies,
              a.sentiment, a.summary, a.deep_analysis, a.tags
       FROM news_archive n
       JOIN analysis_result a ON a.news_id = n.id
-      WHERE a.signal_score >= 3 AND n.published_at >= ?
+      WHERE a.signal_score >= 3 AND n.published_at >= ? AND n.published_at <= ?
       ORDER BY n.published_at DESC
       LIMIT ?
     `,
-    args: [since, limit],
+    args: [since, until, limit],
   });
   return result.rows;
 }

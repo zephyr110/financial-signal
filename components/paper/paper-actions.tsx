@@ -1,11 +1,18 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Pause, Play, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { formatCny } from '@/lib/cockpit/format'
 import { centsToYuanInput, paperCashError, yuanToCents } from '@/lib/paper/cash'
+import { PAPER_CONSENT_VERSION } from '@/lib/paper/consent'
+import { PAPER_RISK_TIERS, type PaperRiskTier } from '@/lib/paper/policy'
 import { cn } from '@/lib/utils'
+
+const RISK_TIER_LABEL: Record<PaperRiskTier, string> = {
+  standard: '标准',
+  conservative: '保守',
+}
 
 async function postAction(url: string, body: Record<string, unknown> = {}): Promise<void> {
   const res = await fetch(url, {
@@ -23,6 +30,7 @@ export function PaperActions({
   status,
   initialCashCents,
   policyVersion,
+  riskTier,
   latestPolicyVersion,
   onChanged,
   compact = false,
@@ -31,13 +39,16 @@ export function PaperActions({
   status: string
   initialCashCents: number
   policyVersion: string
+  riskTier: PaperRiskTier
   latestPolicyVersion: string
   onChanged: () => Promise<void> | void
   compact?: boolean
 }) {
+  const pauseReasonId = useId()
   const [mode, setMode] = useState<'idle' | 'pause' | 'reset'>('idle')
   const [reason, setReason] = useState('')
   const [resetCashInput, setResetCashInput] = useState('')
+  const [resetTier, setResetTier] = useState<PaperRiskTier>(riskTier)
   const [adoptLatest, setAdoptLatest] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,9 +71,11 @@ export function PaperActions({
           : action === 'reset'
             ? {
                 initialCashCents: resetCash ?? initialCashCents,
+                riskTier: resetTier,
+                consentVersion: PAPER_CONSENT_VERSION,
                 ...(adoptLatest && canAdoptLatest ? { adoptLatestPolicy: true } : {}),
               }
-            : {})
+            : { consentVersion: PAPER_CONSENT_VERSION })
       setMode('idle')
       setReason('')
       setAdoptLatest(false)
@@ -96,6 +109,7 @@ export function PaperActions({
             disabled={busy}
             onClick={() => {
               setResetCashInput(centsToYuanInput(initialCashCents))
+              setResetTier(riskTier)
               setMode('reset')
             }}
           >
@@ -107,9 +121,9 @@ export function PaperActions({
 
       {mode === 'pause' && (
         <div className="w-full max-w-sm rounded-lg border bg-card p-3 text-left">
-          <label className="ck-label" htmlFor="paper-pause-reason">暂停原因</label>
+          <label className="ck-label" htmlFor={pauseReasonId}>暂停原因</label>
           <Textarea
-            id="paper-pause-reason"
+            id={pauseReasonId}
             className="mt-1 min-h-16 text-sm"
             value={reason}
             maxLength={300}
@@ -129,7 +143,7 @@ export function PaperActions({
         <div className="w-full max-w-sm rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-left">
           <p className="text-[13px] font-semibold">重置会关闭当前实验</p>
           <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
-            旧账户与账本保留只读，新实验从今天重新计时；费用、基准与风控政策沿用当前实验，初始资金可调整。仍有未结束委托时会被拒绝。
+            旧账户与账本保留只读，新实验从今天重新计时并重新授权；初始资金与风险档位可调整。仍有未结束委托时会被拒绝。
           </p>
           {canAdoptLatest && (
             <label className="mt-2 flex items-start gap-2 text-[12px] leading-5">
@@ -144,6 +158,33 @@ export function PaperActions({
               </span>
             </label>
           )}
+          <div className="mt-2">
+            <span className="ck-label">新的风险档位</span>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {PAPER_RISK_TIERS.map((tier) => {
+                const selected = resetTier === tier
+                return (
+                  <button
+                    key={tier}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setResetTier(tier)}
+                    className={cn(
+                      'rounded-lg border px-3 py-2 text-left text-[12px] font-medium transition-colors',
+                      selected
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border bg-card hover:border-foreground/25',
+                    )}
+                  >
+                    {RISK_TIER_LABEL[tier]}
+                    <span className="ml-1 font-normal text-muted-foreground">
+                      {tier === riskTier ? '（当前）' : tier === 'conservative' ? '更严' : '标准'}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
           <div className="mt-2">
             <label className="ck-label" htmlFor="paper-reset-cash">新的初始资金（元）</label>
             <Input

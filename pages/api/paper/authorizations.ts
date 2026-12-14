@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureMethod, ensureSameOrigin, sendError } from '../../../lib/cockpit/api'
 import { bodyObject, sendPaperData, sendPaperError } from '../../../lib/paper/api'
+import { PAPER_CONSENT_VERSION } from '../../../lib/paper/consent'
 import { grantPaperAuthorization } from '../../../lib/paper/experiment'
 import { getCurrentPaperExperiment, getLatestPaperAuthorization, getPaperExperiment } from '../../../lib/paper/repo'
 
@@ -24,10 +25,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     if (!ensureSameOrigin(req)) return sendError(req, res, 403, 'ORIGIN_MISMATCH', '拒绝跨站写入')
     const body = bodyObject(req.body)
+    if (body.consentVersion !== PAPER_CONSENT_VERSION) {
+      return sendError(req, res, 400, 'INVALID_INPUT', '授权说明已更新，请刷新页面后重新确认')
+    }
     const authorization = await grantPaperAuthorization({
       experimentId: typeof body.experimentId === 'string' ? body.experimentId : undefined,
       riskTier: typeof body.riskTier === 'string' ? body.riskTier : undefined,
-      consentVersion: typeof body.consentVersion === 'string' ? body.consentVersion : undefined,
+      consentVersion: PAPER_CONSENT_VERSION,
     })
     return sendPaperData(res, 201, { authorization })
   } catch (err) {

@@ -503,7 +503,7 @@ export async function buildPaperAgentDashboard(input?: {
       id: experiment.id,
       name: experiment.name,
       status: experiment.status,
-      benchmarkCode: experiment.benchmarkCode,
+      benchmarkCode: PAPER_BENCHMARK_CODE,
       initialCashCents: experiment.initialCashCents,
       startedAt: experiment.startedAt,
     },

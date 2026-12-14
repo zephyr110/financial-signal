@@ -10,6 +10,7 @@ import {
   paperCashError,
   yuanToCents,
 } from '@/lib/paper/cash'
+import { PAPER_CONSENT_VERSION } from '@/lib/paper/consent'
 import type { PaperRiskTier } from '@/lib/paper/policy'
 import { cn } from '@/lib/utils'
 
@@ -40,7 +41,7 @@ const TERMS = [
   {
     icon: ShieldCheck,
     title: '风控先于收益',
-    text: '单票、单行业、卫星仓比例与单笔亏损都有上限；触发日亏损或最大回撤即停手。档位只能选得更保守，不能事后放宽。',
+    text: '单票、单行业、卫星仓比例与单笔亏损都有上限；触发日亏损或最大回撤即停手。标准与保守两档在创建或重置实验时选定，保守档整体收紧各项上限。',
   },
   {
     icon: CalendarCheck,
@@ -86,18 +87,27 @@ const RISK_TIERS: Array<{
   },
 ]
 
+export interface PaperSetupInitial {
+  name: string
+  initialCashCents: number
+  riskTier: PaperRiskTier
+}
+
 export function PaperSetup({
   onChanged,
   review = false,
+  initial,
 }: {
   onChanged: () => Promise<void> | void
-  /** 只读重看：隐藏提交与授权勾选，最后一步返回模拟盘。 */
+  /** 只读重看：回显当前实验，隐藏提交与授权勾选，最后一步返回模拟盘。 */
   review?: boolean
+  /** 重看时展示当前实验的设置，而不是写死的默认值。 */
+  initial?: PaperSetupInitial
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
-  const [name, setName] = useState('虚拟投资经理')
-  const [cashInput, setCashInput] = useState(centsToYuanInput(DEFAULT_PAPER_CASH_CENTS))
-  const [riskTier, setRiskTier] = useState<PaperRiskTier>('standard')
+  const [name, setName] = useState(initial?.name ?? '虚拟投资经理')
+  const [cashInput, setCashInput] = useState(centsToYuanInput(initial?.initialCashCents ?? DEFAULT_PAPER_CASH_CENTS))
+  const [riskTier, setRiskTier] = useState<PaperRiskTier>(initial?.riskTier ?? 'standard')
   const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -125,11 +135,12 @@ export function PaperSetup({
           name: name.trim(),
           initialCashCents,
           riskTier,
+          consentVersion: PAPER_CONSENT_VERSION,
         }),
       })
-      const json = await res.json() as { error?: { message?: string } }
+      const json = await res.json().catch(() => null) as { error?: { message?: string } } | null
       if (!res.ok) {
-        setError(json.error?.message || '实验创建失败。')
+        setError(json?.error?.message || '实验创建失败。')
         return
       }
       await onChanged()
@@ -206,6 +217,7 @@ export function PaperSetup({
                   value={name}
                   maxLength={80}
                   required
+                  readOnly={review}
                   onChange={(event) => setName(event.target.value)}
                 />
               </div>
@@ -220,6 +232,7 @@ export function PaperSetup({
                         key={tier.cents}
                         type="button"
                         aria-pressed={selected}
+                        disabled={review}
                         onClick={() => setCashInput(centsToYuanInput(tier.cents))}
                         className={cn(
                           'rounded-lg border px-3 py-3 text-left transition-colors',
@@ -248,6 +261,7 @@ export function PaperSetup({
                     value={cashInput}
                     aria-invalid={Boolean(cashError)}
                     aria-describedby="paper-cash-hint"
+                    readOnly={review}
                     onChange={(event) => setCashInput(event.target.value)}
                   />
                   <p
@@ -302,6 +316,7 @@ export function PaperSetup({
                       key={tier.id}
                       type="button"
                       aria-pressed={selected}
+                      disabled={review}
                       onClick={() => setRiskTier(tier.id)}
                       className={cn(
                         'rounded-lg border p-3 text-left transition-colors',

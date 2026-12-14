@@ -441,6 +441,52 @@ export async function confirmPaperOrder(input: ConfirmPaperOrderInput): Promise<
   return { order, replayed: false }
 }
 
+/** 事务内撤销一笔 confirmed 委托：释放预占、重开卡、刷新现金持仓并留审计。 */
+async function cancelOrderInTx(
+  tx: Conn,
+  order: PaperOrderRow,
+  now: string,
+  extra: { reason?: string } = {},
+): Promise<boolean> {
+  const guard = await tx.execute({
+    sql: `UPDATE paper_orders SET status = 'canceled', updated_at = ?
+          WHERE id = ? AND status = 'confirmed'`,
+    args: [now, order.id],
+  })
+  if (guard.rowsAffected === 0) return false
+  await tx.execute({
+    sql: `UPDATE paper_reservations SET status = 'released', released_at = ?
+          WHERE order_id = ? AND status = 'held'`,
+    args: [now, order.id],
+  })
+  await insertOrderEvent(tx, order.id, 'canceled', 'confirmed', 'canceled',
+    extra.reason ? { reason: extra.reason } : {}, now)
+  if (order.cardId) {
+    const cardGuard = await tx.execute({
+      sql: `UPDATE paper_decision_cards SET status = 'active', updated_at = ?
+            WHERE id = ? AND status = 'confirmed'`,
+      args: [now, order.cardId],
+    })
+    if (cardGuard.rowsAffected > 0) {
+      await insertCardEvent(tx, order.cardId, 'reopened', 'confirmed', 'active',
+        { orderId: order.id }, now)
+    }
+  }
+  await refreshPaperAccountCash(tx, order.accountId)
+  await refreshPaperPositions(tx, order.accountId, order.targetTradeDate)
+  await writePaperAudit(tx, {
+    actor: 'user',
+    action: 'order.canceled',
+    entityType: 'paper_order',
+    entityId: order.id,
+    cardId: order.cardId,
+    orderId: order.id,
+    payload: extra.reason ? { reason: extra.reason } : undefined,
+    createdAt: now,
+  })
+  return true
+}
+
 export async function cancelPaperOrder(input: { orderId: string; now?: string }): Promise<boolean> {
   const order = await getPaperOrder(input.orderId)
   if (!order) throw new PaperRepoError('NOT_FOUND', `委托不存在: ${input.orderId}`)
@@ -451,43 +497,11 @@ export async function cancelPaperOrder(input: { orderId: string; now?: string })
   assertBeforeCutoff(order.targetTradeDate, now)
   const tx = await db.transaction('write')
   try {
-    const guard = await tx.execute({
-      sql: `UPDATE paper_orders SET status = 'canceled', updated_at = ?
-            WHERE id = ? AND status = 'confirmed'`,
-      args: [now, input.orderId],
-    })
-    if (guard.rowsAffected === 0) {
+    const canceled = await cancelOrderInTx(tx, order, now)
+    if (!canceled) {
       await tx.rollback()
       return false
     }
-    await tx.execute({
-      sql: `UPDATE paper_reservations SET status = 'released', released_at = ?
-            WHERE order_id = ? AND status = 'held'`,
-      args: [now, input.orderId],
-    })
-    await insertOrderEvent(tx, input.orderId, 'canceled', 'confirmed', 'canceled', {}, now)
-    if (order.cardId) {
-      const cardGuard = await tx.execute({
-        sql: `UPDATE paper_decision_cards SET status = 'active', updated_at = ?
-              WHERE id = ? AND status = 'confirmed'`,
-        args: [now, order.cardId],
-      })
-      if (cardGuard.rowsAffected > 0) {
-        await insertCardEvent(tx, order.cardId, 'reopened', 'confirmed', 'active',
-          { orderId: input.orderId }, now)
-      }
-    }
-    await refreshPaperAccountCash(tx, order.accountId)
-    await refreshPaperPositions(tx, order.accountId, order.targetTradeDate)
-    await writePaperAudit(tx, {
-      actor: 'user',
-      action: 'order.canceled',
-      entityType: 'paper_order',
-      entityId: input.orderId,
-      cardId: order.cardId,
-      orderId: input.orderId,
-      createdAt: now,
-    })
     await tx.commit()
     return true
   } catch (err) {
@@ -497,6 +511,34 @@ export async function cancelPaperOrder(input: { orderId: string; now?: string })
 }
 
 const CONFIRM_CUTOFF = 'T09:15:00+08:00'
+
+/**
+ * 暂停事务内撤销 09:15 前未截止的 confirmed 委托。
+ * 与暂停状态写入同一事务，避免“暂停成功但委托没撤”或“并发失败却撤了单”的半截状态；
+ * 已过截止的委托保持冻结，由 16:20 照常结算。
+ */
+export async function cancelConfirmedOrdersForPause(
+  tx: Conn,
+  experimentId: string,
+  now: string,
+): Promise<string[]> {
+  const r = await tx.execute({
+    sql: `SELECT * FROM paper_orders
+          WHERE experiment_id = ? AND status = 'confirmed'
+          ORDER BY created_at, id`,
+    args: [experimentId],
+  })
+  const canceled: string[] = []
+  for (const row of r.rows) {
+    const order = mapOrder(row)
+    const cutoffMs = Date.parse(`${order.targetTradeDate}${CONFIRM_CUTOFF}`)
+    if (!Number.isFinite(cutoffMs) || Date.parse(now) >= cutoffMs) continue
+    if (await cancelOrderInTx(tx, order, now, { reason: 'experiment_paused' })) {
+      canceled.push(order.id)
+    }
+  }
+  return canceled
+}
 
 /** 09:15 后不再接受新的确认或撤销；已确认的委托进入冻结，等 16:20 结算。 */
 function assertBeforeCutoff(tradeDate: string, at: string): void {
@@ -652,12 +694,14 @@ export async function settlePaperOrder(input: {
 
   const account = await getPaperAccount(order.accountId)
   if (!account) throw new PaperRepoError('NOT_FOUND', `账户不存在: ${order.accountId}`)
-  if (account.status !== 'active') {
+  // 暂停不等于清仓：已冻结/在途委托在暂停期间照常结算，只有 closed 才拒绝。
+  const settleable = (status: string) => status === 'active' || status === 'paused'
+  if (!settleable(account.status)) {
     return { applied: false, orderId: order.id, reason: 'ACCOUNT_INACTIVE' }
   }
   const experiment = await getPaperExperiment(order.experimentId)
   if (!experiment) throw new PaperRepoError('NOT_FOUND', `实验不存在: ${order.experimentId}`)
-  if (experiment.status !== 'active') {
+  if (!settleable(experiment.status)) {
     return { applied: false, orderId: order.id, reason: 'ACCOUNT_INACTIVE' }
   }
 

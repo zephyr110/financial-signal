@@ -2,7 +2,9 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureMethod, ensureSameOrigin, sendError } from '../../../../lib/cockpit/api'
 import { getDb } from '../../../../lib/db'
 import { bodyObject, sendPaperData, sendPaperError } from '../../../../lib/paper/api'
+import { PAPER_CONSENT_VERSION } from '../../../../lib/paper/consent'
 import { createDefaultPaperExperiment } from '../../../../lib/paper/experiment'
+import { isPaperRiskTier } from '../../../../lib/paper/policy'
 import { getCurrentPaperExperiment } from '../../../../lib/paper/repo'
 
 /** GET /api/paper/experiments —— 实验列表；POST —— 锁定协议并开始新实验。 */
@@ -11,14 +13,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     if (req.method === 'GET') {
       const db = await getDb()
-      const rows = await db.execute({
-        sql: `SELECT id, name, status, protocol_version, policy_version, benchmark_code,
-                     initial_cash_cents, valid_days, reset_count, reset_of, pause_reason,
-                     started_at, planned_end_at, ended_at, created_at, updated_at
-              FROM paper_experiments ORDER BY created_at DESC`,
-        args: [],
-      })
-      const current = await getCurrentPaperExperiment()
+      const [rows, current] = await Promise.all([
+        db.execute({
+          sql: `SELECT id, name, status, protocol_version, policy_version, benchmark_code,
+                       initial_cash_cents, valid_days, reset_count, reset_of, pause_reason,
+                       started_at, planned_end_at, ended_at, created_at, updated_at
+                FROM paper_experiments ORDER BY created_at DESC`,
+          args: [],
+        }),
+        getCurrentPaperExperiment(),
+      ])
       const experiments = rows.rows.map((row) => ({
         id: String(row.id),
         name: String(row.name),
@@ -48,12 +52,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (body.protocol !== undefined) {
       return sendError(req, res, 400, 'INVALID_INPUT', '协议由服务端锁定，不能自带')
     }
+    if (body.riskTier !== undefined && !isPaperRiskTier(body.riskTier)) {
+      return sendError(req, res, 400, 'INVALID_INPUT', '风险档位只能是 standard 或 conservative')
+    }
+    if (body.consentVersion !== PAPER_CONSENT_VERSION) {
+      return sendError(req, res, 400, 'INVALID_INPUT', '授权说明已更新，请刷新页面后重新确认')
+    }
     const created = await createDefaultPaperExperiment({
       name: typeof body.name === 'string' ? body.name : undefined,
       initialCashCents: body.initialCashCents == null ? undefined : Number(body.initialCashCents),
       benchmarkCode: typeof body.benchmarkCode === 'string' ? body.benchmarkCode : undefined,
-      riskTier: body.riskTier === 'standard' || body.riskTier === 'conservative' ? body.riskTier : undefined,
-      consentVersion: typeof body.consentVersion === 'string' ? body.consentVersion : undefined,
+      riskTier: isPaperRiskTier(body.riskTier) ? body.riskTier : undefined,
+      consentVersion: PAPER_CONSENT_VERSION,
       plannedTradingDays: body.plannedTradingDays == null ? undefined : Number(body.plannedTradingDays),
       protocolVersion: typeof body.protocolVersion === 'string' ? body.protocolVersion : undefined,
       protocolNote: typeof body.protocolNote === 'string' ? body.protocolNote : undefined,

@@ -8,7 +8,12 @@ import { localizeAgentCopy } from './copy'
 import { clockMinutesToTime, futureCardWhen, riskBlocking } from './display'
 import { derivePositions } from './ledger'
 import { computePaperMetrics, PAPER_BENCHMARK_CODE, type PaperMetricsReport } from './metrics'
-import { CONSERVATIVE_PAPER_POLICY, DEFAULT_PAPER_POLICY, paperPolicyForTier } from './policy'
+import {
+  DEFAULT_PAPER_POLICY,
+  paperPolicyForTier,
+  paperRiskTierOfPolicyVersion,
+  type PaperRiskTier,
+} from './policy'
 import {
   getCurrentPaperExperiment,
   getPaperExperimentPolicy,
@@ -64,9 +69,9 @@ const DEFAULT_CONFIRM_CUTOFF = '09:15'
 function confirmCutoffAt(protocolJson: string): string {
   const protocol = parseJsonColumn<Record<string, unknown>>(protocolJson, {})
   const rhythm = protocol.dailyRhythm
-  const value = typeof rhythm === 'object' && rhythm !== null
-    ? (rhythm as Record<string, unknown>).confirmCutoff
-    : null
+  const record = typeof rhythm === 'object' && rhythm !== null ? rhythm as Record<string, unknown> : {}
+  // 写入方用 cutoff；兼容旧协议里的 confirmCutoff。
+  const value = record.cutoff ?? record.confirmCutoff
   return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : DEFAULT_CONFIRM_CUTOFF
 }
 
@@ -255,6 +260,7 @@ export interface PaperSummaryExperiment {
   id: string
   name: string
   policyVersion: string
+  riskTier: PaperRiskTier
   benchmarkCode: string
   initialCashCents: number
   status: PaperExperimentRow['status']
@@ -348,6 +354,7 @@ function mapExperiment(row: PaperExperimentRow): PaperSummaryExperiment {
     id: row.id,
     name: row.name,
     policyVersion: row.policyVersion,
+    riskTier: paperRiskTierOfPolicyVersion(row.policyVersion),
     benchmarkCode: PAPER_BENCHMARK_CODE,
     initialCashCents: row.initialCashCents,
     status: row.status,
@@ -364,8 +371,7 @@ function mapExperiment(row: PaperExperimentRow): PaperSummaryExperiment {
 /** 重置面板只展示本档位的最新政策；保守档位不应提示「升级」到标准档。 */
 function latestPolicyVersionFor(row: PaperExperimentRow | null): string {
   if (!row) return DEFAULT_PAPER_POLICY.version
-  const tier = row.policyVersion === CONSERVATIVE_PAPER_POLICY.version ? 'conservative' : 'standard'
-  return paperPolicyForTier(tier).version
+  return paperPolicyForTier(paperRiskTierOfPolicyVersion(row.policyVersion)).version
 }
 
 /** 持仓取价：允许更新的盘中快照覆盖日线，判定与持仓/自选共用 liveQuoteWins。 */

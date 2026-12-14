@@ -191,6 +191,7 @@ function summary(): PaperSummary {
       id: 'exp-1',
       name: '虚拟投资经理',
       policyVersion: 'paper-v3',
+      riskTier: 'standard',
       benchmarkCode: '000001.SH',
       initialCashCents: 50_000_000,
       status: 'active',
@@ -295,7 +296,7 @@ describe('PaperOverview', () => {
     expect(screen.getAllByText('11/23').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('12/03').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText(/^¥\d+\.\d{2}万$/).length).toBeGreaterThanOrEqual(2)
-    expect(screen.getAllByText('初始资金').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('区间起点').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByRole('button', { name: /逐日净值/ })).not.toBeInTheDocument()
 
     const all = screen.getByRole('button', { name: '全部' })
@@ -326,9 +327,10 @@ describe('PaperOverview', () => {
     data.experiment = { ...data.experiment!, status: 'paused', pauseReason: '数据源缺失' }
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
-    // 状态条与记分卡各有一个状态标签
+    // 状态条与记分卡各有一个状态标签；恢复入口只留横幅这一处，避免两份按钮各自触发
     expect(screen.getAllByText('已暂停').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByRole('button', { name: '恢复' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /恢复/ })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: '恢复实验' })).toBeInTheDocument()
   })
 
   it('当前持仓位于净值走势上方', () => {

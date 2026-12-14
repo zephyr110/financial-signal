@@ -26,7 +26,8 @@ interface PaperPageProps {
 }
 
 export const getServerSideProps: GetServerSideProps<PaperPageProps> = async (context) => {
-  const onboard = context.query.onboard === '1'
+  const onboardQuery = context.query.onboard
+  const onboard = onboardQuery === '1' || (Array.isArray(onboardQuery) && onboardQuery.includes('1'))
   let sourceHealth: SourceHealth[] = []
   try {
     sourceHealth = await getSourceHealth()
@@ -53,8 +54,9 @@ export const getServerSideProps: GetServerSideProps<PaperPageProps> = async (con
 export default function PaperPage({ summary, sourceHealth, livePricing = false, loadError, onboard = false }: PaperPageProps) {
   const router = useRouter()
   const refresh = useCallback(async () => {
-    await router.replace(router.asPath, undefined, { scroll: false })
-  }, [router])
+    // 引导页刷新会停留在 ?onboard=1；没有实验时创建成功必须回到干净地址，否则会落进只读引导。
+    await router.replace(onboard ? '/paper' : router.asPath, undefined, { scroll: false })
+  }, [onboard, router])
   // 本金由用户在实验创建或重置时设定，文案跟随当前实验，而不是写死档位。
   const principal = summary?.experiment ? formatCny(summary.experiment.initialCashCents) : null
   const description = principal
@@ -88,7 +90,15 @@ export default function PaperPage({ summary, sourceHealth, livePricing = false, 
         ) : summary.setupRequired || !summary.experiment ? (
           <PaperSetup onChanged={refresh} />
         ) : onboard ? (
-          <PaperSetup review onChanged={refresh} />
+          <PaperSetup
+            review
+            initial={{
+              name: summary.experiment.name,
+              initialCashCents: summary.experiment.initialCashCents,
+              riskTier: summary.experiment.riskTier,
+            }}
+            onChanged={refresh}
+          />
         ) : (
           <PaperOverview summary={summary} onChanged={refresh} livePricing={livePricing} />
         )}

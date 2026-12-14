@@ -100,7 +100,7 @@ function AccuracyTable({ stats, horizon }: { stats: AgentHorizonAccuracy; horizo
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="ck-card ck-card-pad">
         <h3 className="ck-section-title text-sm">按动作</h3>
-        <p className="ck-section-detail">同一动作在不同方向下的命中率；已评估样本不足 5 条时只显示计数，不显示百分比。hold/avoid 不计方向样本。</p>
+        <p className="ck-section-detail">同一动作在不同方向下的命中率；已评估样本不足 5 条时只显示计数，不显示百分比。空仓的 hold 不计方向样本；avoid 按看空、持仓的 hold 按看多计入。</p>
         <div className="mt-2 grid gap-1.5">
           {stats.byAction.length === 0 && <p className="text-[12px] text-muted-foreground">还没有 T+{horizon} 结果。</p>}
           {stats.byAction.map((bucket) => (
@@ -464,7 +464,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
           <HeroStat
             label={`T+${horizon} 方向正确率`}
             value={pct(stats?.directionHitRate)}
-            note={`${stats?.directional ?? 0} 条有方向样本 · hold/avoid 不计`}
+            note={`${stats?.directional ?? 0} 条有方向样本 · 空仓 hold 不计`}
             tone={positiveTone(stats?.directionHitRate != null ? stats.directionHitRate - 50 : null)}
           />
           <HeroStat

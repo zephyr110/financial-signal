@@ -68,6 +68,7 @@ describe('PaperSetup 四步引导', () => {
       name: '虚拟投资经理',
       initialCashCents: 35_000_000,
       riskTier: 'conservative',
+      consentVersion: 'paper-consent-v1',
     })
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
   })

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createLiveScheduler, liveSchedulerEnabled } from '../lib/cockpit/live-scheduler'
-import type { PaperDueStep } from '../lib/cockpit/market-hours'
+import type { OpsDueStep, PaperDueStep } from '../lib/cockpit/market-hours'
 
 /**
  * 调度器只做节流与触发：注入时钟和副作用，验证盘中每分钟、
@@ -17,6 +17,9 @@ function build(start: string, tradingDay = true) {
   const closeTasksFailed = vi.fn(async (_tradeDate: string) => false)
   const queuePaper = vi.fn(async (_steps: PaperDueStep[], _at: Date) => undefined)
   const queueNews = vi.fn(async (_at: Date) => undefined)
+  const recordHeartbeat = vi.fn(async (_at: Date) => undefined)
+  const queueOps = vi.fn(async (_steps: OpsDueStep[], _at: Date) => undefined)
+  const checkSettleDeadman = vi.fn(async (_date: string, _at: Date) => undefined)
   const scheduler = createLiveScheduler({
     now: () => clock.now,
     dbReady: () => true,
@@ -28,9 +31,26 @@ function build(start: string, tradingDay = true) {
     closeTasksFailed,
     queuePaper,
     queueNews,
+    recordHeartbeat,
+    queueOps,
+    checkSettleDeadman,
     log: () => {},
   })
-  return { clock, isTradingDay, refreshQuotes, refreshOverseas, refreshMargin, queueClose, closeTasksFailed, queuePaper, queueNews, scheduler }
+  return {
+    clock,
+    isTradingDay,
+    refreshQuotes,
+    refreshOverseas,
+    refreshMargin,
+    queueClose,
+    closeTasksFailed,
+    queuePaper,
+    queueNews,
+    recordHeartbeat,
+    queueOps,
+    checkSettleDeadman,
+    scheduler,
+  }
 }
 
 describe('交易时段调度器', () => {
@@ -135,6 +155,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => clock.now,
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay,
       refreshQuotes,
       refreshOverseas: async () => undefined,
@@ -242,6 +265,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => new Date('2026-11-16T02:00:00Z'),
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes,
       refreshOverseas: async () => undefined,
@@ -263,6 +289,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => clock.now,
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes: async () => undefined,
       refreshOverseas: async () => undefined,
@@ -292,6 +321,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => clock.now,
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes: async () => undefined,
       refreshOverseas: async () => undefined,
@@ -326,6 +358,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => clock.now,
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes: async () => undefined,
       refreshOverseas: async () => undefined,
@@ -360,6 +395,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => clock.now,
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes: async () => undefined,
       refreshOverseas: async () => undefined,
@@ -402,6 +440,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => new Date('2026-11-16T08:10:00Z'),
       dbReady: () => false,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes,
       refreshOverseas: async () => undefined,
@@ -420,6 +461,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => new Date('2026-11-16T02:00:00Z'),
       dbReady: () => { throw new Error('database is locked') },
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes: async () => undefined,
       refreshOverseas: async () => undefined,
@@ -442,6 +486,9 @@ describe('交易时段调度器', () => {
     const scheduler = createLiveScheduler({
       now: () => clock.now,
       dbReady: () => true,
+      recordHeartbeat: async () => undefined,
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
       isTradingDay: async () => true,
       refreshQuotes,
       refreshOverseas: async () => undefined,
@@ -455,5 +502,83 @@ describe('交易时段调度器', () => {
     clock.now = new Date('2026-11-16T02:01:01Z')
     await scheduler.tick()
     expect(refreshQuotes).toHaveBeenCalledTimes(2)
+  })
+
+  it('每 60 秒写一次调度器心跳，失败只记日志不影响抓取', async () => {
+    const { clock, recordHeartbeat, refreshQuotes, scheduler } = build('2026-11-16T02:00:00Z')
+    await scheduler.tick()
+    expect(recordHeartbeat).toHaveBeenCalledTimes(1)
+
+    clock.now = new Date('2026-11-16T02:00:30Z')
+    await scheduler.tick()
+    expect(recordHeartbeat).toHaveBeenCalledTimes(1)
+
+    clock.now = new Date('2026-11-16T02:01:01Z')
+    await scheduler.tick()
+    expect(recordHeartbeat).toHaveBeenCalledTimes(2)
+    expect(refreshQuotes).toHaveBeenCalledTimes(2)
+
+    const log = vi.fn()
+    const failing = createLiveScheduler({
+      now: () => new Date('2026-11-16T02:00:00Z'),
+      dbReady: () => true,
+      isTradingDay: async () => true,
+      refreshQuotes: async () => undefined,
+      refreshOverseas: async () => undefined,
+      queueClose: async () => undefined,
+      queuePaper: async () => undefined,
+      queueNews: async () => undefined,
+      recordHeartbeat: async () => { throw new Error('disk full') },
+      queueOps: async () => undefined,
+      checkSettleDeadman: async () => undefined,
+      log,
+    })
+    await failing.tick()
+    expect(log).toHaveBeenCalledWith('调度器心跳写入失败：disk full')
+  })
+
+  it('18:05 后入队每日备份，18:10 后入队月度演练；休市日也执行', async () => {
+    const before = build('2026-11-16T10:04:00Z')
+    await before.scheduler.tick()
+    expect(before.queueOps).not.toHaveBeenCalled()
+
+    const backup = build('2026-11-16T10:05:00Z')
+    await backup.scheduler.tick()
+    expect(backup.queueOps).toHaveBeenCalledTimes(1)
+    expect(backup.queueOps.mock.calls[0][0]).toEqual([
+      { type: 'db_backup', period: '2026-11-16', key: 'live-ops:db_backup:2026-11-16' },
+    ])
+
+    const both = build('2026-11-16T10:10:00Z')
+    await both.scheduler.tick()
+    expect(both.queueOps.mock.calls[0][0]).toEqual([
+      { type: 'db_backup', period: '2026-11-16', key: 'live-ops:db_backup:2026-11-16' },
+      { type: 'db_restore_drill', period: '2026-11', key: 'live-ops:db_restore_drill:2026-11' },
+    ])
+
+    const holiday = build('2026-11-21T10:10:00Z', false)
+    await holiday.scheduler.tick()
+    expect(holiday.queueOps).toHaveBeenCalledTimes(1)
+    // 周六只跑周复盘，其余模拟盘步骤按休市跳过。
+    expect(holiday.queuePaper.mock.calls[0][0].map((step) => step.type)).toEqual(['paper_review_weekly'])
+  })
+
+  it('交易日 16:40 后检查当日结算 dead-man，每天只查一次；非交易日不查', async () => {
+    const early = build('2026-11-16T08:39:00Z')
+    await early.scheduler.tick()
+    expect(early.checkSettleDeadman).not.toHaveBeenCalled()
+
+    const { clock, checkSettleDeadman, scheduler } = build('2026-11-16T08:40:00Z')
+    await scheduler.tick()
+    expect(checkSettleDeadman).toHaveBeenCalledTimes(1)
+    expect(checkSettleDeadman.mock.calls[0][0]).toBe('2026-11-16')
+
+    clock.now = new Date('2026-11-16T08:41:00Z')
+    await scheduler.tick()
+    expect(checkSettleDeadman).toHaveBeenCalledTimes(1)
+
+    const holiday = build('2026-11-21T08:45:00Z', false)
+    await holiday.scheduler.tick()
+    expect(holiday.checkSettleDeadman).not.toHaveBeenCalled()
   })
 })
