@@ -122,6 +122,16 @@ describe('今日视图切换', () => {
     expect(analysis.getAttribute('href')).toBe('/analysis')
   })
 
+  it('视图切换为全圆角胶囊，内外层圆角一致', () => {
+    routerState.pathname = '/analysis'
+    render(<TodayTabs />)
+    const nav = screen.getByRole('navigation', { name: '今日视图' })
+    expect(nav.className).toContain('rounded-full')
+    for (const link of screen.getAllByRole('link')) {
+      expect(link.className).toContain('rounded-full')
+    }
+  })
+
   it('新闻线索为当前视图时指回根路径', () => {
     routerState.pathname = '/'
     render(<TodayTabs />)

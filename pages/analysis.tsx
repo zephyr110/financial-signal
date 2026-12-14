@@ -533,11 +533,9 @@ export default function Analysis({
       {/* 全局壳：左侧导航侧栏（页面内容分组）+ 顶栏 + 内容滚动区 */}
       <AppShell
         title="信号分析"
-        subtitle="政策、行业与公司信号，按强度与事件线索聚合"
         scrollable={false}
         actions={
           <>
-            <TodayTabs />
             <TopbarIngestButton onClick={handleIngest} busy={ingesting} />
             <TopbarRefreshButton onClick={doRefresh} refreshing={fetching} />
           </>
@@ -551,7 +549,16 @@ export default function Analysis({
           >
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
         <div className={`w-full pb-8 ${CONTENT_GUTTER}`}>
-          <div className="flex flex-wrap items-center justify-start gap-2 pt-6 pb-5">
+          <header className="flex flex-wrap items-start justify-between gap-3 pb-4 pt-6">
+            <div className="min-w-0">
+              <h1 className="sr-only">信号分析</h1>
+              <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+                政策、行业与公司信号，按强度与事件线索聚合
+              </p>
+            </div>
+            <TodayTabs />
+          </header>
+          <div className="flex flex-wrap items-center justify-start gap-2 pb-5">
             {/* 操作区从提醒、关注范围到检索依次排布，左对齐 */}
             <div className="flex items-center gap-2 flex-wrap">
               <SignalAlert items={watchedItems} />

@@ -21,7 +21,7 @@
 | `/portfolio` | `/watchlist?tab=portfolio`（保留 `?add=`） | `pages/portfolio.tsx` |
 | `/research` | `/agent?tab=research`（保留 `?edit=`） | `pages/research.tsx` |
 
-`/analysis`（信号分析）是「今日」下的第四个视图，与 `/today`、`/`、`/desk` 共用顶部视图切换（`TodayTabs`）；其子页 `/signal/:id`、`/thread/:id`、`/analytics/value` 归入今日入口。
+`/analysis`（信号分析）是「今日」下的第四个视图，与 `/today`、`/`、`/desk` 共用视图切换（`TodayTabs`）；其子页 `/signal/:id`、`/thread/:id`、`/analytics/value` 归入今日入口。全站页面级视图切换（今日四视图、研究两视图、自选/持仓两视图）统一为内容区页头右侧的全圆角胶囊（`components/cockpit/view-tabs.tsx`），不放进全局顶栏。
 
 页面与 `/api/*`（含 `/api/paper/*`）全部经过 `proxy.ts` 登录校验；仅 `/api/cron/*` 作为公开前缀由 `CRON_SECRET` 鉴权，不新增其它公开前缀。收藏、通知 `deep_link` 若指向合并前的旧地址，会落到上面的重定向。
 

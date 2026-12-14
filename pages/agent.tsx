@@ -709,17 +709,7 @@ function AgentChatPage() {
 
       <AppShell
         title="研究助手"
-        subtitle="基于已入库的真实信号，回答政策、行业与事件问题"
         scrollable={false}
-        actions={(
-          <ViewTabs
-            label="研究视图"
-            tabs={[
-              { href: "/agent", label: "助手问答", current: true },
-              { href: "/agent?tab=research", label: "论点与日记", current: false },
-            ]}
-          />
-        )}
         sidebarExtra={
           <SessionSidebarGroup
             sessions={sessions}
@@ -738,7 +728,7 @@ function AgentChatPage() {
         }
       >
         {/* 消息流（自身滚动，输入区贴底） */}
-        <div ref={scrollContainerRef} className="agent-scroll min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollContainerRef} className="agent-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
             <style jsx global>{`
               /* 滚动条占 6px 布局宽；stable 保证无滚动条时也不跳，输入区右侧据此补 6px */
               .agent-scroll { scrollbar-gutter: stable; }
@@ -750,12 +740,28 @@ function AgentChatPage() {
               .agent-scroll::-webkit-scrollbar-track { background: transparent; }
             `}</style>
 
+            <header className={cn("flex shrink-0 flex-wrap items-start justify-between gap-3 pb-2 pt-6", CONTENT_GUTTER)}>
+              <div className="min-w-0">
+                <h1 className="sr-only">研究助手</h1>
+                <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+                  基于已入库的真实信号，回答政策、行业与事件问题
+                </p>
+              </div>
+              <ViewTabs
+                label="研究视图"
+                tabs={[
+                  { href: "/agent", label: "助手问答", current: true },
+                  { href: "/agent?tab=research", label: "论点与日记", current: false },
+                ]}
+              />
+            </header>
+
             {/* 内容区与投研台同宽；空对话时整列垂直居中提示块 */}
             <div
               className={cn(
                 "w-full py-6",
                 CONTENT_GUTTER,
-                (isEmpty || loadingHistory) && "flex min-h-full flex-col items-center justify-center"
+                (isEmpty || loadingHistory) && "flex flex-1 flex-col items-center justify-center"
               )}
             >
               {error && (
