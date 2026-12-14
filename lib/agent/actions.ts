@@ -679,7 +679,7 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
       await notifyAction(action, {
         title: `已更新研究论点：${str(current.title)}`,
         body: summary,
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
       })
       return { updated: true, thesisId, label: str(current.title), fields: Object.keys(patch), previous }
     }
@@ -703,7 +703,7 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
       await notifyAction(action, {
         title: outcomeNote ? `已更新研究日志复盘：${label}` : `已清除研究日志复盘：${label}`,
         body: outcomeNote ? `复盘：${outcomeNote.slice(0, 300)}` : '已清除该条日志的复盘备注。',
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
       })
       return { updated: true, entryId, label, previousNote, outcomeNote: outcomeNote || null }
     }
@@ -717,7 +717,7 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
       await notifyAction(action, {
         title: `已创建研究值守：${watch.name}`,
         body: `触发方式：${trigger}${scope ? `；范围：${scope}` : ''}`,
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
       })
       return { watchId: watch.id, name: watch.name, triggerType: watch.triggerType }
     }
@@ -729,7 +729,7 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
       await notifyAction(action, {
         title: `已删除研究值守：${name || '该规则'}`,
         body: removed ? '研究值守规则已删除。' : '该值守规则已不存在。',
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
       })
       return { removed, watchId, name: name || null }
     }
@@ -750,7 +750,7 @@ async function executeAction(action: AgentActionView): Promise<Record<string, un
         body: created
           ? `问题 ${plan.questions.length} 条；执行最多 ${plan.estimate.maxTurns} 轮工具调用、${plan.estimate.timeoutSeconds} 秒，结论需逐条回答计划问题。`
           : '今天已有相同目标与关注点的研究任务，直接沿用已有记录。',
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
       })
       return {
         investigationId: investigation.id,

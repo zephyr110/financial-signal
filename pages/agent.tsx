@@ -1,8 +1,16 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import Head from "next/head";
+import type { GetServerSideProps } from "next";
 import { MessageSquareText, Send, Loader2, Copy, Check, Share2, Pencil, X, BookOpen, ThumbsUp, ThumbsDown, RefreshCw, Globe } from "lucide-react";
 import { getToolLabel } from "@/lib/agent/tool-labels";
 import { sanitizeAnswerText, sanitizeToolSummary } from "@/lib/safe-json";
+import type { JournalEntry, SourceHealth, ThesisView } from "@/lib/cockpit/types";
+import { todayShanghai } from "@/lib/cockpit/format";
+import { ensureCockpitDemoSeed } from "@/lib/cockpit/demo";
+import { getJournal, getSourceHealth, getTheses } from "@/lib/cockpit/repo";
+import { serializable } from "@/lib/cockpit/page-data";
+import { ResearchView } from "@/components/cockpit/research-view";
+import { ViewTabs } from "@/components/cockpit/view-tabs";
 import AppShell from "../components/app-shell";
 import SessionSidebarGroup from "../components/SessionSidebarGroup";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -46,7 +54,7 @@ const SUGGESTIONS = [
   "半导体行业近一周信号强度如何？",
 ];
 
-export default function AgentPage() {
+function AgentChatPage() {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatItem[]>([]);
   const [input, setInput] = useState("");
@@ -703,6 +711,15 @@ export default function AgentPage() {
         title="研究助手"
         subtitle="基于已入库的真实信号，回答政策、行业与事件问题"
         scrollable={false}
+        actions={(
+          <ViewTabs
+            label="研究视图"
+            tabs={[
+              { href: "/agent", label: "助手问答", current: true },
+              { href: "/agent?tab=research", label: "论点与日记", current: false },
+            ]}
+          />
+        )}
         sidebarExtra={
           <SessionSidebarGroup
             sessions={sessions}
@@ -1155,4 +1172,69 @@ export default function AgentPage() {
       </AppShell>
     </>
   );
+}
+
+interface AgentPageProps {
+  tab?: "chat" | "research";
+  theses?: ThesisView[];
+  journal?: JournalEntry[];
+  sourceHealth?: SourceHealth[];
+  today?: string;
+  editing?: ThesisView;
+  loadError?: string;
+}
+
+// 问答 tab 保持纯客户端；只有论点 tab 需要读库，避免每次打开聊天都多一次查询。
+export const getServerSideProps: GetServerSideProps<AgentPageProps> = async (context) => {
+  if (context.query.tab !== "research") {
+    return { props: { tab: "chat" } };
+  }
+  try {
+    if (process.env.COCKPIT_DEMO === "1") await ensureCockpitDemoSeed();
+    const [theses, journal, sourceHealth] = await Promise.all([
+      getTheses(),
+      getJournal(30),
+      getSourceHealth(),
+    ]);
+    const editId = typeof context.query.edit === "string" ? context.query.edit : "";
+    const editing = editId ? theses.find((thesis) => thesis.id === editId) : undefined;
+    return {
+      props: serializable({
+        tab: "research" as const,
+        theses,
+        journal,
+        sourceHealth,
+        today: todayShanghai(),
+        editing,
+      }),
+    };
+  } catch (err) {
+    console.error("[agent/research]", err instanceof Error ? err.message : err);
+    return {
+      props: {
+        tab: "research" as const,
+        theses: [],
+        journal: [],
+        sourceHealth: [],
+        today: todayShanghai(),
+        loadError: "研究数据暂时不可用，请稍后刷新。",
+      },
+    };
+  }
+};
+
+export default function AgentPage(props: AgentPageProps) {
+  if (props.tab === "research") {
+    return (
+      <ResearchView
+        theses={props.theses ?? []}
+        journal={props.journal ?? []}
+        sourceHealth={props.sourceHealth ?? []}
+        today={props.today ?? todayShanghai()}
+        editing={props.editing}
+        loadError={props.loadError}
+      />
+    );
+  }
+  return <AgentChatPage />;
 }

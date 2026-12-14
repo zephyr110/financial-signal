@@ -1127,7 +1127,7 @@ function taskNotification(
       return {
         title: '论点复核完成',
         body: `已复核 ${String(data.reviewed ?? 0)} 条论点${data.weakened ? `，其中 ${String(data.weakened)} 条出现反证` : ''}。`,
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
         severity: 'info',
       }
     case 'thesis_audit': {
@@ -1135,7 +1135,7 @@ function taskNotification(
         return {
           title: '论点巡检已跳过',
           body: '未配置模型，本次未执行巡检；证据包仍可通过手动巡检生成。',
-          deepLink: '/research',
+          deepLink: '/agent?tab=research',
           severity: 'info',
         }
       }
@@ -1149,7 +1149,7 @@ function taskNotification(
           data.suggested ? `${String(data.suggested)} 条有建议` : '',
           failures ? `${String(failures)} 条失败` : '',
         ].filter(Boolean).join(' · '),
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
         severity: failures ? 'warn' : 'info',
       }
     }
@@ -1161,7 +1161,7 @@ function taskNotification(
           `${String(data.hits ?? 0)} 条命中`,
           data.notified ? `已提醒 ${String(data.notified)} 条` : '',
         ].filter(Boolean).join(' · '),
-        deepLink: '/research',
+        deepLink: '/agent?tab=research',
         severity: 'info',
       }
     case 'ask':

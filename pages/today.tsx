@@ -274,7 +274,7 @@ export default function TodayPage({
 
           <div className="ck-hero-foot">
             <div className="ck-hero-actions">
-              <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/research">核对论点</Link>
+              <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/agent?tab=research">核对论点</Link>
               <Link className={buttonVariants({ size: 'sm' })} href="/tasks">派发任务</Link>
             </div>
           </div>

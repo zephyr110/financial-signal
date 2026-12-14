@@ -188,7 +188,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
             id="stock-evidence-title"
             title="证据链"
             detail="个股页只复述已入库事实与当前论点，不给出买卖动作。"
-            action={<SectionLink href="/research">研究页</SectionLink>}
+            action={<SectionLink href="/agent?tab=research">研究页</SectionLink>}
           />
           {detail.evidence.length > 0 ? (
             <div className="ck-card">
@@ -210,7 +210,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
           ) : (
             <EmptyState
               title="尚未建立可推翻的论点"
-              actions={<Link className={buttonVariants({ size: 'sm' })} href="/research">去研究页</Link>}
+              actions={<Link className={buttonVariants({ size: 'sm' })} href="/agent?tab=research">去研究页</Link>}
             >
               先写下判断、支持证据与至少一条失效条件，再让价格变化参与复核。
             </EmptyState>
