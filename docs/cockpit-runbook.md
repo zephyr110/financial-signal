@@ -8,7 +8,7 @@
 
 | 分组 | 导航 | 路径 | 说明 |
 |------|------|------|------|
-| 日常 | 今日 | `/today` | 收盘简报；顶部可切到 `/` 新闻线索、`/desk` 投研台 |
+| 日常 | 今日 | `/today` | 收盘简报；顶部可切到 `/` 新闻线索、`/analysis` 信号分析（含 `/signal/:id`、`/thread/:id`、`/analytics/value` 子页）、`/desk` 投研台 |
 | 日常 | 投资经理 | `/paper` | 模拟盘概览与授权/暂停/恢复/重置；`/paper/agent` 复盘计划、决策、成交与事后正确率 |
 | 日常 | 自选与持仓 | `/watchlist` | 自选与备注；`?tab=portfolio` 为持仓与暴露；`/stock/[code]` 单标的行情、公告与论点证据 |
 | 研究 | 研究 | `/agent` | 研究助手问答；`?tab=research` 为论点与日记 |
@@ -20,9 +20,10 @@
 |--------|------|------|
 | `/portfolio` | `/watchlist?tab=portfolio`（保留 `?add=`） | `pages/portfolio.tsx` |
 | `/research` | `/agent?tab=research`（保留 `?edit=`） | `pages/research.tsx` |
-| `/analysis`、`/analytics/value`、`/signal/:id`、`/thread/:id` | `/today` | `next.config.js` redirects（临时 302） |
 
-页面与 `/api/*`（含 `/api/paper/*`）全部经过 `proxy.ts` 登录校验；仅 `/api/cron/*` 作为公开前缀由 `CRON_SECRET` 鉴权，不新增其它公开前缀。收藏、通知 `deep_link` 若指向已删除页面，会落到上面的重定向。
+`/analysis`（信号分析）是「今日」下的第四个视图，与 `/today`、`/`、`/desk` 共用顶部视图切换（`TodayTabs`）；其子页 `/signal/:id`、`/thread/:id`、`/analytics/value` 归入今日入口。
+
+页面与 `/api/*`（含 `/api/paper/*`）全部经过 `proxy.ts` 登录校验；仅 `/api/cron/*` 作为公开前缀由 `CRON_SECRET` 鉴权，不新增其它公开前缀。收藏、通知 `deep_link` 若指向合并前的旧地址，会落到上面的重定向。
 
 离线/PWA：`public/sw.js` 只缓存公开离线外壳与带 hash 的静态资源，拒绝拦截非 GET、跨源、`/api/`、`/_next/data/` 与页面导航；离线时页面导航回落到 `/offline.html`，不会回放缓存的页面或数据。离线状态下无法提交授权、暂停、恢复、重置等写操作（必须联网到 `/api/*`）。
 
@@ -159,9 +160,9 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/paper-rebuild.mjs --
 
 原则：删除入口、界面与执行路径，不删账本（规格 §3.3）。
 
-- 已删除页面：`/analysis`、`/analytics/value`、`/signal/[id]`、`/thread/[id]`（visitor 落到 `/today`）；`/portfolio`、`/research` 只保留重定向。
+- 保留页面：`/analysis`（信号分析）作为「今日」第四个视图恢复，含 `/analytics/value`、`/signal/[id]`、`/thread/[id]` 子页；`/portfolio`、`/research` 只保留重定向。
 - 已删除接口与模块：`/api/paper/execute`、`/api/paper/cancel`、`/api/paper/experiments/[id]/start`、`/api/paper/experiments/[id]/pause`，以及旧的阶段门模块 `lib/paper/gates.ts`（含对应测试）。逐笔确认/撤销与手动启停不再可用。
-- 旧数据仍保留，不物理删除：`news_archive`、`analysis_result`、`event_threads`、`backtest_result` 等旧管线数据表及其只读接口（`/api/analysis`、`/api/analytics/value`、`/api/signal/[id]`、`/api/thread/[id]`、`/api/backtest`）与旧 cron（`analyze`、`deep-analyze`、`event-threads`、`fetch-market`）仍在，只是没有页面入口。
+- 旧管线数据仍保留，不物理删除：`news_archive`、`analysis_result`、`event_threads`、`backtest_result` 等旧管线数据表及其只读接口（`/api/analysis`、`/api/analytics/value`、`/api/signal/[id]`、`/api/thread/[id]`、`/api/backtest`）与旧 cron（`analyze`、`deep-analyze`、`event-threads`、`fetch-market`）仍在，由 `/analysis` 信号分析视图读取。
 - 模拟盘旧实验与旧账户：关闭或重置后状态为 `closed`，账本、委托、决策卡、授权、审计全部只读保留；`paper_authorizations`、`paper_audit_log`（哈希链追加写）、`paper_risk_events` 都只增不删。迁移 v27 只新增 `paper_authorizations` 并给当时进行中的实验回填授权，不改写旧行。
 - 现有账本不受影响：删除的接口原本只做用户手动逐笔操作，自动管线（规则引擎卡、投资经理计划、影子账户）与结算路径不变。
 

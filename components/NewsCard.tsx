@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, CardContent } from "./ui/card";
 import { cn } from "@/lib/utils";
 import { parseItemTime, formatTime } from "@/lib/format";
@@ -66,13 +67,23 @@ export default function NewsCard({ item, index }: NewsCardProps) {
           )}
         </div>
 
-        {/* 信号分析页已下线：徽章只做强弱提示，自身 tooltip 可读分数 */}
+        {/* Signal badge: 3+ 可点进详情；低分/待分析用 showLowScores 区分样式 */}
         <div className="shrink-0 flex items-start mt-[3px]">
-          <SignalBadge
-            score={analysis?.signal_score ?? 0}
-            size="sm"
-            showLowScores={!hasSignal}
-          />
+          {hasSignal ? (
+            // 徽章自身带 tooltip；再套一层会被 base-ui 的嵌套触发抑制，永远弹不出来
+            <Link
+              href={`/signal/${analysis.id}`}
+              aria-label={`查看信号分析（信号强度 ${analysis.signal_score}）`}
+            >
+              <SignalBadge score={analysis.signal_score} size="sm" />
+            </Link>
+          ) : (
+            <SignalBadge
+              score={analysis?.signal_score ?? 0}
+              size="sm"
+              showLowScores
+            />
+          )}
         </div>
       </CardContent>
     </Card>

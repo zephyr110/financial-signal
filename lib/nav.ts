@@ -1,4 +1,5 @@
 import {
+  Activity,
   Bot,
   CalendarDays,
   FileText,
@@ -17,13 +18,20 @@ export interface NavItem {
   match: (pathname: string) => boolean
 }
 
-// 五个一级入口：今日吸收收盘简报、新闻线索与投研台三个视图。
+// 五个一级入口：今日吸收收盘简报、新闻线索、信号分析与投研台四个视图。
 export const TODAY_ITEMS: NavItem[] = [
   {
     href: '/today',
     label: '今日',
     icon: CalendarDays,
-    match: (p) => p === '/today' || p === '/' || p === '/desk',
+    match: (p) =>
+      p === '/today' ||
+      p === '/' ||
+      p === '/desk' ||
+      p === '/analysis' ||
+      p.startsWith('/signal/') ||
+      p.startsWith('/thread/') ||
+      p.startsWith('/analytics/'),
   },
   {
     href: '/paper',
@@ -59,10 +67,11 @@ export const SIDEBAR_GROUPS = [
   { label: '系统', items: SYSTEM_ITEMS },
 ]
 
-// 今日的三个视图；顺序即页内切换顺序。
+// 今日的四个视图；顺序即页内切换顺序。
 export const TODAY_VIEWS = [
   { href: '/today', label: '收盘简报', icon: FileText, key: 'brief' },
   { href: '/', label: '新闻线索', icon: Newspaper, key: 'news' },
+  { href: '/analysis', label: '信号分析', icon: Activity, key: 'analysis' },
   { href: '/desk', label: '投研台', icon: Radar, key: 'desk' },
 ] as const
 

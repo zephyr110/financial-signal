@@ -8,7 +8,7 @@ Repository: [github.com/zephyr110/financial-signal](https://github.com/zephyr110
 
 ## What it does
 
-- **Today (`/today`)** — the closing brief: what moved the market, which industries strengthened or weakened, and the news feed that drove it (`/` shows the news feed; `/desk` is the cockpit view with market pulse, ranked industry judgments, open risk alerts and overnight overseas quotes).
+- **Today (`/today`)** — the closing brief: what moved the market, which industries strengthened or weakened, and the news feed that drove it (the top tabs switch to `/` for the news feed, `/analysis` for signal analysis — industry heat, sentiment distribution, event threads, signal backtest and timeline, with drill-downs to `/signal/:id`, `/thread/:id` and the `/analytics/value` report — and `/desk`, the cockpit view with market pulse, ranked industry judgments, open risk alerts and overnight overseas quotes).
 - **Watchlist & portfolio (`/watchlist`, `?tab=portfolio`)** — codes, industry exposure and your own notes; industry judgments are ordered by what you actually hold. `/portfolio` redirects to the portfolio tab.
 - **Paper trading (`/paper`, `/paper/agent`)** — an investment-manager agent trading a virtual book with virtual capital only. You authorize it once (choose the standard or conservative risk tier, confirm the consent text; principal ¥10,000–¥10,000,000, default ¥200,000): it writes a plan after each close, executes at the next open inside fixed risk limits, then settles and scores it against the Shanghai Composite every day. Pause requires a reason, revokes authorization and cancels pre-cutoff orders; resume re-authorizes under the same locked policy; reset blocks on open orders, closes the current experiment (kept read-only) and starts a fresh one. A shadow account trades only the rule-engine cards as a pure-rule baseline, and `/paper/agent` replays plans, decisions, fills and post-hoc hit rates. No broker connection.
 - **Research notes (`/agent?tab=research`)** — theses, evidence and a journal of decisions with their outcomes; `/research` redirects here.
@@ -16,7 +16,7 @@ Repository: [github.com/zephyr110/financial-signal](https://github.com/zephyr110
 - **Operations** — daily local SQLite backup (secret settings redacted, integrity checked, 30-day retention), monthly restore drill including ledger rebuild, scheduler heartbeat, a 16:40 settlement dead-man alert, a data-health panel in Settings, and `pnpm paper-rebuild` for independent ledger verification.
 - **Task center (`/tasks`)** — a single worker with `core` / `interactive` lanes; each task shows progress, attempts, cost and live events.
 
-Legacy pages retired in the navigation cleanup redirect to `/today` or the merged views; their historical pipeline tables stay read-only (see the runbook).
+Legacy addresses merged in the navigation cleanup (`/portfolio`, `/research`) redirect to the merged views; historical pipeline tables stay read-only (see the runbook).
 
 Installable as a PWA on mobile, and shipped as an Electron desktop app for fully offline use.
 

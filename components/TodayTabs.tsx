@@ -3,7 +3,7 @@ import { useRouter } from 'next/router'
 import { TODAY_VIEWS } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
-/** 今日模块的两个视图共用同一入口，用路由切换，不再拆成两套产品。 */
+/** 今日模块的多个视图共用同一入口，用路由切换，不再拆成多套产品。 */
 export function TodayTabs() {
   const { pathname } = useRouter()
   const active = TODAY_VIEWS.find((view) => view.href === pathname)?.key ?? 'brief'

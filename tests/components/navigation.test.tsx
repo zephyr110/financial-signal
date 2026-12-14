@@ -30,12 +30,16 @@ describe('侧栏信息架构', () => {
     expect(SIDEBAR_GROUPS[2].items.map((item) => item.label)).toEqual(['任务中心'])
   })
 
-  it('今日入口覆盖收盘简报、新闻线索与投研台三个视图', () => {
+  it('今日入口覆盖收盘简报、新闻线索、信号分析与投研台四个视图', () => {
     const today = SIDEBAR_GROUPS[0].items[0]
     expect(today.href).toBe('/today')
     expect(today.match('/today')).toBe(true)
     expect(today.match('/')).toBe(true)
     expect(today.match('/desk')).toBe(true)
+    expect(today.match('/analysis')).toBe(true)
+    expect(today.match('/signal/123')).toBe(true)
+    expect(today.match('/thread/9')).toBe(true)
+    expect(today.match('/analytics/value')).toBe(true)
     expect(today.match('/watchlist')).toBe(false)
   })
 
@@ -85,10 +89,14 @@ describe('手机底栏', () => {
     expect(screen.getByRole('link', { name: /今日/ }).getAttribute('aria-current')).toBe('page')
   })
 
-  it('新闻线索与投研台视图不额外占底栏位', () => {
+  it('新闻线索、信号分析与投研台视图不额外占底栏位', () => {
     routerState.pathname = '/'
     render(<MobileBottomNav />)
     expect(screen.queryByRole('link', { name: /新闻线索/ })).toBeNull()
+    cleanup()
+    routerState.pathname = '/analysis'
+    render(<MobileBottomNav />)
+    expect(screen.queryByRole('link', { name: /信号分析/ })).toBeNull()
     cleanup()
     routerState.pathname = '/desk'
     render(<MobileBottomNav />)
@@ -102,7 +110,16 @@ describe('今日视图切换', () => {
     render(<TodayTabs />)
     expect(screen.getByRole('link', { name: /收盘简报/ }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: /新闻线索/ }).getAttribute('aria-current')).toBeNull()
+    expect(screen.getByRole('link', { name: /信号分析/ }).getAttribute('aria-current')).toBeNull()
     expect(screen.getByRole('link', { name: /投研台/ }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('信号分析为当前视图时指向 /analysis', () => {
+    routerState.pathname = '/analysis'
+    render(<TodayTabs />)
+    const analysis = screen.getByRole('link', { name: /信号分析/ })
+    expect(analysis.getAttribute('aria-current')).toBe('page')
+    expect(analysis.getAttribute('href')).toBe('/analysis')
   })
 
   it('新闻线索为当前视图时指回根路径', () => {
