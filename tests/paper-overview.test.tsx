@@ -159,14 +159,6 @@ function metricsReport(overrides: Partial<PaperMetricsReport> = {}): PaperMetric
       endCloseCents: 366_402,
       returnBp: 353,
     },
-    equalWeightUniverse: {
-      symbols: 0,
-      method: 'insufficient_data',
-      returnBp: null,
-      turnoverCostBp: null,
-      months: 0,
-      note: '成分不足，等权宇宙暂不可用。',
-    },
     excessBp: { user: -342, shadow: -353 },
     execution: { triggeredCards: 1, confirmedCards: 1, filledCards: 1, executionRateBp: 10_000, deviations: [] },
     outcomes: [],
@@ -192,24 +184,17 @@ function summary(): PaperSummary {
     },
     experiment: {
       id: 'exp-1',
-      name: 'L1 前向纸面',
-      protocolVersion: 'v1',
-      policyVersion: 'v1',
-      protocolHash: 'hash',
-      benchmarkCode: 'H00300',
+      name: '虚拟投资经理',
+      policyVersion: 'paper-v3',
+      benchmarkCode: '000001.SH',
       initialCashCents: 50_000_000,
       status: 'active',
       startedAt: '2026-11-23T00:00:00.000Z',
       plannedEndAt: null,
       endedAt: null,
-      validDays: 9,
       pauseReason: null,
       resetCount: 0,
       resetOf: null,
-      protocol: {},
-      baseline: {},
-      plannedTradingDays: 250,
-      targets: { maxDrawdownBp: 1_000, minSharpe: 0.5 },
       createdAt: '2026-11-23T00:00:00.000Z',
     },
     sleeve: null,
@@ -252,30 +237,28 @@ function summary(): PaperSummary {
     },
     metrics: metricsReport(),
     metricsError: null,
-    gates: null,
-    gatesError: null,
     cards: { latestTradeDate: null, pendingToday: 0, pendingFuture: 0, items: [] },
     orders: { recent: [], openCount: 0, counts: {} },
     fills: { recent: [], todayCount: 0 },
     reconciliation: { user: null, shadow: null, allPass: false },
     reviews: { daily: null, weekly: null },
-    history: [],
-    recentExperiments: [],
   }
 }
 
 describe('PaperOverview', () => {
-  it('记分卡展示结果与协议门槛，不再有手动确认入口', () => {
+  it('记分卡展示结果与基准口径，不再有手动确认入口', () => {
     render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
     expect(screen.getByRole('heading', { name: /¥500,526\.63/ })).toBeInTheDocument()
     expect(screen.getAllByText('+0.11%').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('相对上证指数')).toBeInTheDocument()
     expect(screen.getByText('-3.42%')).toBeInTheDocument()
-    expect(screen.getByText('实验以来 · 门槛 ≤10%')).toBeInTheDocument()
+    expect(screen.getByText('价格指数 · 不含股息')).toBeInTheDocument()
+    expect(screen.getByText('实验以来')).toBeInTheDocument()
     expect(screen.getByText('满 252 个交易日才计算')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '夏普比率说明' })).toBeInTheDocument()
-    expect(screen.getByText('9 / 250')).toBeInTheDocument()
+    expect(screen.getByText('费用拖累')).toBeInTheDocument()
+    expect(screen.getByText('累计 ¥23.37')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /最近决策 · 未下单/ })).toHaveAttribute('href', '#paper-agent')
 
     expect(screen.queryByText(/确认决策卡/)).not.toBeInTheDocument()

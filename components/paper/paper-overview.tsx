@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowRight, CircleDashed, Info } from 'lucide-react'
+import { ArrowRight, Info } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,7 +19,6 @@ import {
   RISK_LABEL,
   agentDecisionStatusLabel,
   formatNumber,
-  gateDecisionLabel,
   positiveTone,
   reasonLabel,
 } from './labels'
@@ -60,75 +59,6 @@ function accountStatusLabel(status: string): string {
   return status === 'active' ? '运行中' : status === 'paused' ? '已暂停' : status === 'planned' ? '未开始' : '已关闭'
 }
 
-function GateBlock({ report }: { report: NonNullable<PaperSummary['gates']>['l1'] }) {
-  const label = report.gate === 'L1_TO_L2' ? '阶段一 · 过程与完整性' : '阶段二 · 绩效与校准'
-  const ratio = report.totalRatioBp / 100
-  const tone = report.decision === 'pass' ? 'ok' : report.decision === 'blocked' ? 'warning' : 'critical'
-  return (
-    <div className="rounded-lg border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-sm font-semibold">{label}</h4>
-        <Tag tone={tone}>{gateDecisionLabel(report.decision)}</Tag>
-      </div>
-      <div className="mt-2">
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>加权得分 {ratio.toFixed(0)} / 100</span>
-          <span>门槛 ≥80</span>
-        </div>
-        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`阶段门得分 ${ratio.toFixed(0)} 分`}>
-          <span
-            className={cn('block h-full rounded-full', tone === 'ok' ? 'bg-positive' : tone === 'warning' ? 'bg-chart-5' : 'bg-destructive')}
-            style={{ width: `${Math.min(100, Math.max(0, ratio))}%` }}
-          />
-        </div>
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px]">
-        <div>
-          <dt className="text-muted-foreground">已积累交易日</dt>
-          <dd className="font-medium tabular-nums">{report.sample.validDays} · {report.sample.required}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">最后一张卡满 60 日</dt>
-          <dd className="font-medium">{report.sample.lastCardMature60 ? '是' : '否'}</dd>
-        </div>
-      </dl>
-      {report.failedCriteria.length > 0 && (
-        <div className="mt-3 border-t pt-2">
-          <p className="text-[11px] font-medium text-destructive">未达标项</p>
-          <ul className="mt-1 space-y-1 text-[12px] leading-5 text-muted-foreground">
-            {report.failedCriteria.slice(0, 6).map((item) => <li key={item}>· {item}</li>)}
-          </ul>
-        </div>
-      )}
-      {report.blockedBy.length > 0 && (
-        <div className="mt-2">
-          <p className="text-[11px] font-medium text-chart-5">待补证据</p>
-          <ul className="mt-1 space-y-1 text-[12px] leading-5 text-muted-foreground">
-            {report.blockedBy.slice(0, 5).map((item) => <li key={item}>· {item}</li>)}
-          </ul>
-        </div>
-      )}
-      <div className="mt-3 grid gap-1.5 border-t pt-2">
-        {report.dimensions.map((dim) => (
-          <div className="flex items-center gap-2 text-[11px]" key={dim.key}>
-            <span className="w-20 flex-none text-muted-foreground">{dim.label}</span>
-            <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-              <span
-                className={cn('block h-full rounded-full', dim.status === 'pass' ? 'bg-positive' : dim.status === 'pending' ? 'bg-chart-5' : 'bg-destructive')}
-                style={{ width: `${Math.min(100, (dim.ratioBp ?? 0) / 100)}%` }}
-              />
-            </span>
-            <span className="w-9 text-right tabular-nums text-muted-foreground">
-              {dim.ratioBp == null ? '—' : `${Math.round(dim.ratioBp / 100)}%`}
-            </span>
-            <span className="w-7 text-right tabular-nums text-muted-foreground">{dim.weight}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment: PaperExperiment }) {
   const { accounts, nav, metrics, agent } = summary
   const user = accounts.find((account) => account.kind === 'user') ?? null
@@ -139,15 +69,8 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
   const sharpe = userMetrics?.sharpe ?? null
   const benchmarkCode = metrics?.benchmark.code ?? experiment.benchmarkCode
   const benchmarkName = BENCHMARK_LABEL[benchmarkCode] ?? (benchmarkCode || '基准')
-  const validDays = metrics?.sample.validDays ?? experiment.validDays
-  const sufficient = metrics?.sample.sufficientForDescriptive
-  const targetDd = experiment.targets.maxDrawdownBp
-  const targetSharpe = experiment.targets.minSharpe
-  const basisNote = metrics?.benchmark.basis === 'price_index'
-    ? '价格指数 · 不含股息'
-    : metrics?.benchmark.basis === 'total_return_index'
-      ? '全收益指数'
-      : '基准暂不可用'
+  const basisNote = metrics?.benchmark.basis === 'price_index' ? '价格指数 · 不含股息' : '基准暂不可用'
+  const feesDragBp = userMetrics?.feesDragBp ?? null
   const latestRun = agent.latestRun
 
   return (
@@ -189,7 +112,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
           <div className="ck-stat">
             <span className="ck-stat-label">最大回撤</span>
             <span className="ck-stat-value">{formatBpPct(drawdownBp, false)}</span>
-            <span className="ck-stat-note">{targetDd ? `实验以来 · 门槛 ≤${(targetDd / 100).toFixed(0)}%` : '实验以来'}</span>
+            <span className="ck-stat-note">实验以来</span>
           </div>
           <div className="ck-stat">
             <span className="ck-stat-label">
@@ -208,22 +131,18 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
                     }
                   />
                   <TooltipContent side="top" className="max-w-64 text-[11px] leading-4">
-                    夏普比率 = 年化收益 ÷ 年化波动，无风险利率按 0，衡量每承担 1 单位波动换来多少收益；越高说明盈利过程越平滑。它也是实验阶段门的一项，样本不足 252 个交易日时波动很大，只宜参考。
+                    夏普比率 = 年化收益 ÷ 年化波动，无风险利率按 0，衡量每承担 1 单位波动换来多少收益；越高说明盈利过程越平滑。样本不足 252 个交易日时波动很大，只宜参考。
                   </TooltipContent>
                 </Tooltip>
               </span>
             </span>
             <span className="ck-stat-value">{sharpe == null ? '—' : sharpe.toFixed(2)}</span>
-            <span className="ck-stat-note">
-              {sharpe == null ? '满 252 个交易日才计算' : targetSharpe ? `门槛 ≥${targetSharpe}` : '无风险利率按 0'}
-            </span>
+            <span className="ck-stat-note">{sharpe == null ? '满 252 个交易日才计算' : '无风险利率按 0'}</span>
           </div>
           <div className="ck-stat">
-            <span className="ck-stat-label">实验进度</span>
-            <span className="ck-stat-value">{validDays} / {experiment.plannedTradingDays ?? '—'}</span>
-            <span className="ck-stat-note">
-              {!metrics ? '指标暂不可用' : sufficient ? '已达描述统计门槛' : '交易日 · 样本不足，只报计数'}
-            </span>
+            <span className="ck-stat-label">费用拖累</span>
+            <span className="ck-stat-value">{formatBpPct(feesDragBp, false)}</span>
+            <span className="ck-stat-note">累计 {formatCny(userMetrics?.totalFeesCents ?? 0)}</span>
           </div>
         </div>
       </div>
@@ -609,27 +528,7 @@ function MetricsDetail({ summary }: { summary: PaperSummary }) {
           <span className="ck-stat-value">{formatBpPct(userMetrics?.feesDragBp, false)}</span>
           <span className="ck-stat-note">累计 {formatCny(userMetrics?.totalFeesCents ?? 0)}</span>
         </div>
-        <div className="ck-stat">
-          <span className="ck-stat-label">执行率</span>
-          <span className="ck-stat-value">{formatBpPct(metrics.execution.executionRateBp, false)}</span>
-          <span className="ck-stat-note">{metrics.execution.filledCards} / {metrics.execution.triggeredCards} 张触发卡成交</span>
-        </div>
-        <div className="ck-stat">
-          <span className="ck-stat-label">等权宇宙</span>
-          <span className="ck-stat-value">
-            {metrics.equalWeightUniverse.returnBp == null ? '—' : formatBpPct(metrics.equalWeightUniverse.returnBp)}
-          </span>
-          <span className="ck-stat-note">{metrics.equalWeightUniverse.symbols} 只 · 估算口径</span>
-        </div>
       </div>
-      {metrics.execution.deviations.length > 0 && (
-        <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-          执行偏离：{metrics.execution.deviations.map((d) => `${reasonLabel(d.reason)} ${d.count}`).join(' · ')}
-        </p>
-      )}
-      {metrics.equalWeightUniverse.note && (
-        <p className="mt-2 text-[11px] leading-5 text-muted-foreground">{metrics.equalWeightUniverse.note}</p>
-      )}
       {metrics.notes.length > 0 && (
         <ul className="mt-2 space-y-1 text-[11px] leading-5 text-muted-foreground">
           {metrics.notes.map((note) => <li key={note}>· {note}</li>)}
@@ -657,17 +556,9 @@ function ExperimentLedger({
   if (reconciliation.shadow && reconciliation.shadow.status !== 'pass') {
     reconIssues.push({ label: '影子账户', status: reconciliation.shadow.status })
   }
-  const gateFlags: string[] = []
-  if (summary.gates) {
-    if (summary.gates.l1.decision !== 'pass') gateFlags.push(`一 ${gateDecisionLabel(summary.gates.l1.decision)}`)
-    if (summary.gates.l2.decision !== 'pass') gateFlags.push(`二 ${gateDecisionLabel(summary.gates.l2.decision)}`)
-  }
-  const hint = [
-    reconIssues.length
-      ? `对账：${reconIssues.map((item) => `${item.label} ${RECON_STATUS[item.status] ?? item.status}`).join(' · ')}`
-      : '',
-    gateFlags.length ? `阶段门：${gateFlags.join(' · ')}` : '',
-  ].filter(Boolean).join(' · ') || '委托 · 成交 · 风险 · 对账 · 复盘 · 阶段门 · 谱系'
+  const hint = reconIssues.length
+    ? `对账：${reconIssues.map((item) => `${item.label} ${RECON_STATUS[item.status] ?? item.status}`).join(' · ')}`
+    : '委托 · 成交 · 风险 · 对账 · 复盘'
   return (
     <section className="ck-section" aria-label="实验台账">
       <Disclosure title="实验台账" hint={hint} headingLevel={2} keepMounted={false}>
@@ -700,7 +591,7 @@ function ExperimentLedger({
             </div>
             <div>
               <h3 className="text-sm font-semibold">对账</h3>
-              <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">现金、持仓、净值三者必须一致；不平衡会阻止进入下一阶段。</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">现金、持仓、净值三者必须一致；不平衡会触发停牌，先修复再继续。</p>
               {!reconciliation.user && !reconciliation.shadow ? (
                 <EmptyState title="尚无对账记录">每日收盘结算后写入；缺价时保留挂起状态。</EmptyState>
               ) : (
@@ -758,10 +649,6 @@ function ExperimentLedger({
                           <span className="ck-stat-label">影子净值</span>
                           <span className="ck-stat-value">{item.shadowNavCents == null ? '—' : formatCny(item.shadowNavCents)}</span>
                         </div>
-                        <div className="ck-stat">
-                          <span className="ck-stat-label">执行率</span>
-                          <span className="ck-stat-value">{formatBpPct(item.executionRateBp, false)}</span>
-                        </div>
                       </div>
                     </article>
                   )
@@ -770,61 +657,15 @@ function ExperimentLedger({
             )}
           </div>
 
-          <Disclosure
-            title="阶段门"
-            hint={summary.gates
-              ? `一 ${gateDecisionLabel(summary.gates.l1.decision)} · 二 ${gateDecisionLabel(summary.gates.l2.decision)}`
-              : '等待指标'}
-            headingLevel={3}
-            keepMounted={false}
-          >
-            {summary.gates ? (
-              <div className="grid gap-3 lg:grid-cols-2">
-                <GateBlock report={summary.gates.l1} />
-                <GateBlock report={summary.gates.l2} />
-              </div>
-            ) : (
-              <p className="text-[12px] text-muted-foreground">
-                {summary.gatesError || '阶段门尚未计算。'}
-              </p>
-            )}
-          </Disclosure>
-
-          <Disclosure title="指标明细" hint="年化 · 费用 · 执行率 · 等权宇宙 · 统计口径" headingLevel={3} keepMounted={false}>
+          <Disclosure title="指标明细" hint="年化 · 费用 · 统计口径" headingLevel={3} keepMounted={false}>
             <MetricsDetail summary={summary} />
-          </Disclosure>
-
-          <Disclosure
-            title="实验谱系"
-            hint={`${summary.history.length} 个版本 · 当前重置 ${experiment.resetCount} 次`}
-            headingLevel={3}
-            keepMounted={false}
-          >
-            <ol className="grid gap-2">
-              {summary.history.map((item) => (
-                <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2" key={item.id}>
-                  <span className="flex min-w-0 items-center gap-2 text-[12px]">
-                    <CircleDashed className="size-3.5 flex-none text-muted-foreground" aria-hidden="true" />
-                    <b className="truncate font-medium">{item.name}</b>
-                    <span className="text-muted-foreground">{EXPERIMENT_STATUS[item.status] ?? item.status}</span>
-                  </span>
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
-                    {item.validDays} 日 · {formatShortDate(dateShanghai(item.createdAt))}
-                    {item.endedAt ? ` → ${formatShortDate(dateShanghai(item.endedAt))}` : ''}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
-              旧实验只读保留，不能借重置改规则。
-              <ArrowRight className="size-3" aria-hidden="true" />
-              新实验沿用协议与基准，本金可在重置时调整。
-            </p>
           </Disclosure>
 
           {experiment.status === 'active' && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-              <p className="text-[11px] leading-5 text-muted-foreground">暂停只会停止生成新决策，已有持仓与净值保留。</p>
+              <p className="text-[11px] leading-5 text-muted-foreground">
+                暂停会吊销自动交易授权、撤销 09:15 前未结算委托；已有持仓与净值照常保留。
+              </p>
               <PaperActions
                 experimentId={experiment.id}
                 status={experiment.status}
@@ -864,10 +705,8 @@ export function PaperOverview({
 
   return (
     <div className="grid gap-1">
-      {(summary.metricsError || summary.gatesError) && (
-        <div className="ck-error-banner">
-          {summary.metricsError ? `指标暂不可用：${summary.metricsError}` : `阶段门暂不可用：${summary.gatesError}`}
-        </div>
+      {summary.metricsError && (
+        <div className="ck-error-banner">指标暂不可用：{summary.metricsError}</div>
       )}
 
       {experiment.status !== 'active' && (

@@ -2,10 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureMethod, ensureSameOrigin, sendError } from '../../../../lib/cockpit/api'
 import { getDb } from '../../../../lib/db'
 import { bodyObject, sendPaperData, sendPaperError } from '../../../../lib/paper/api'
-import {
-  createDefaultPaperExperiment,
-  listPaperExperimentHistory,
-} from '../../../../lib/paper/experiment'
+import { createDefaultPaperExperiment } from '../../../../lib/paper/experiment'
 import { getCurrentPaperExperiment } from '../../../../lib/paper/repo'
 
 /** GET /api/paper/experiments —— 实验列表；POST —— 锁定协议并开始新实验。 */
@@ -14,16 +11,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     if (req.method === 'GET') {
       const db = await getDb()
-      const [current, rows] = await Promise.all([
-        getCurrentPaperExperiment(),
-        db.execute({
-          sql: `SELECT id, name, status, protocol_version, policy_version, benchmark_code,
-                       initial_cash_cents, valid_days, reset_count, reset_of, pause_reason,
-                       started_at, planned_end_at, ended_at, created_at, updated_at
-                FROM paper_experiments ORDER BY created_at DESC`,
-          args: [],
-        }),
-      ])
+      const rows = await db.execute({
+        sql: `SELECT id, name, status, protocol_version, policy_version, benchmark_code,
+                     initial_cash_cents, valid_days, reset_count, reset_of, pause_reason,
+                     started_at, planned_end_at, ended_at, created_at, updated_at
+              FROM paper_experiments ORDER BY created_at DESC`,
+        args: [],
+      })
+      const current = await getCurrentPaperExperiment()
       const experiments = rows.rows.map((row) => ({
         id: String(row.id),
         name: String(row.name),
@@ -45,7 +40,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return sendPaperData(res, 200, {
         currentId: current?.id ?? null,
         experiments,
-        history: current ? await listPaperExperimentHistory(current.id) : [],
       })
     }
 

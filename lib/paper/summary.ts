@@ -6,14 +6,9 @@ import { loadPaperSymbolNames, parseJsonColumn } from './api'
 import { isPaperTradingDay } from './calendar'
 import { localizeAgentCopy } from './copy'
 import { clockMinutesToTime, futureCardWhen, riskBlocking } from './display'
-import { listPaperExperimentHistory, paperProtocolHash } from './experiment'
-import {
-  computePaperGateReport,
-  type PaperGateReport,
-} from './gates'
 import { derivePositions } from './ledger'
-import { computePaperMetrics, type PaperMetricsReport } from './metrics'
-import { DEFAULT_PAPER_POLICY } from './policy'
+import { computePaperMetrics, PAPER_BENCHMARK_CODE, type PaperMetricsReport } from './metrics'
+import { CONSERVATIVE_PAPER_POLICY, DEFAULT_PAPER_POLICY, paperPolicyForTier } from './policy'
 import {
   getCurrentPaperExperiment,
   getPaperExperimentPolicy,
@@ -246,28 +241,16 @@ export interface PaperSummaryReview {
 export interface PaperSummaryExperiment {
   id: string
   name: string
-  protocolVersion: string
   policyVersion: string
-  protocolHash: string
   benchmarkCode: string
   initialCashCents: number
   status: PaperExperimentRow['status']
   startedAt: string | null
   plannedEndAt: string | null
   endedAt: string | null
-  validDays: number
   pauseReason: string | null
   resetCount: number
   resetOf: string | null
-  protocol: unknown
-  baseline: unknown
-  /** 协议里的计划交易日数（默认 250），用来展示实验进度。 */
-  plannedTradingDays: number | null
-  /** 接管真实资金的准入阈值（协议 L2_TO_L3 阶段门）。 */
-  targets: {
-    maxDrawdownBp: number | null
-    minSharpe: number | null
-  }
   createdAt: string
 }
 
@@ -317,8 +300,6 @@ export interface PaperSummary {
   agent: PaperSummaryAgent
   metrics: PaperMetricsReport | null
   metricsError: string | null
-  gates: { l1: PaperGateReport; l2: PaperGateReport } | null
-  gatesError: string | null
   cards: {
     latestTradeDate: string | null
     pendingToday: number
@@ -340,89 +321,31 @@ export interface PaperSummary {
     daily: PaperSummaryReview | null
     weekly: PaperSummaryReview | null
   }
-  history: Array<{
-    id: string
-    name: string
-    status: string
-    resetCount: number
-    resetOf: string | null
-    validDays: number
-    startedAt: string | null
-    endedAt: string | null
-    createdAt: string
-  }>
-  recentExperiments: Array<{
-    id: string
-    name: string
-    status: string
-    validDays: number
-    resetCount: number
-    pauseReason: string | null
-    createdAt: string
-    endedAt: string | null
-  }>
-}
-
-/** 计划交易日与接管门槛来自冻结的协议，页面文案不另写死一份。 */
-function experimentPlan(row: PaperExperimentRow): Pick<PaperSummaryExperiment, 'plannedTradingDays' | 'targets'> {
-  const protocol = parseJsonColumn<Record<string, unknown>>(row.protocolJson, {})
-  const config = parseJsonColumn<Record<string, unknown>>(row.configJson, {})
-  const planned = Number(protocol.plannedTradingDays ?? config.plannedTradingDays)
-  const gates = protocol.gates
-  const l2 = typeof gates === 'object' && gates !== null ? (gates as Record<string, unknown>).L2_TO_L3 : null
-  const l2rec = typeof l2 === 'object' && l2 !== null ? l2 as Record<string, unknown> : {}
-  const maxDrawdown = Number(l2rec.maxDrawdownBp)
-  const minSharpe = Number(l2rec.minSharpe)
-  return {
-    plannedTradingDays: Number.isFinite(planned) && planned > 0 ? planned : null,
-    targets: {
-      maxDrawdownBp: Number.isFinite(maxDrawdown) && maxDrawdown > 0 ? maxDrawdown : null,
-      minSharpe: Number.isFinite(minSharpe) && minSharpe > 0 ? minSharpe : null,
-    },
-  }
 }
 
 function mapExperiment(row: PaperExperimentRow): PaperSummaryExperiment {
   return {
     id: row.id,
     name: row.name,
-    protocolVersion: row.protocolVersion,
     policyVersion: row.policyVersion,
-    protocolHash: paperProtocolHash(row.protocolJson),
-    benchmarkCode: row.benchmarkCode,
+    benchmarkCode: PAPER_BENCHMARK_CODE,
     initialCashCents: row.initialCashCents,
     status: row.status,
     startedAt: row.startedAt,
     plannedEndAt: row.plannedEndAt,
     endedAt: row.endedAt,
-    validDays: row.validDays,
     pauseReason: row.pauseReason,
     resetCount: row.resetCount,
     resetOf: row.resetOf,
-    protocol: parseJsonColumn(row.protocolJson, {}),
-    baseline: parseJsonColumn(row.baselineJson, {}),
-    ...experimentPlan(row),
     createdAt: row.createdAt,
   }
 }
 
-async function recentExperiments(): Promise<PaperSummary['recentExperiments']> {
-  const db = await getDb()
-  const r = await db.execute({
-    sql: `SELECT id, name, status, valid_days, reset_count, pause_reason, created_at, ended_at
-          FROM paper_experiments ORDER BY created_at DESC LIMIT 10`,
-    args: [],
-  })
-  return r.rows.map((row) => ({
-    id: str(row.id),
-    name: str(row.name),
-    status: str(row.status),
-    validDays: num(row.valid_days),
-    resetCount: num(row.reset_count),
-    pauseReason: nullableStr(row.pause_reason),
-    createdAt: str(row.created_at),
-    endedAt: nullableStr(row.ended_at),
-  }))
+/** 重置面板只展示本档位的最新政策；保守档位不应提示「升级」到标准档。 */
+function latestPolicyVersionFor(row: PaperExperimentRow | null): string {
+  if (!row) return DEFAULT_PAPER_POLICY.version
+  const tier = row.policyVersion === CONSERVATIVE_PAPER_POLICY.version ? 'conservative' : 'standard'
+  return paperPolicyForTier(tier).version
 }
 
 /** 持仓取价：允许更新的盘中快照覆盖日线，判定与持仓/自选共用 liveQuoteWins。 */
@@ -994,7 +917,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
   const clock = shanghaiClock(input.now ? new Date(input.now) : new Date())
   const today = clock.date
   const isTradingDay = await isPaperTradingDay(today)
-  const [experiment, experiments] = await Promise.all([getCurrentPaperExperiment(), recentExperiments()])
+  const experiment = await getCurrentPaperExperiment()
 
   if (!experiment) {
     return {
@@ -1021,15 +944,11 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
       agent: { latestRun: null, decisions: [] },
       metrics: null,
       metricsError: null,
-      gates: null,
-      gatesError: null,
       cards: { latestTradeDate: null, pendingToday: 0, pendingFuture: 0, items: [] },
       orders: { recent: [], openCount: 0, counts: {} },
       fills: { recent: [], todayCount: 0 },
       reconciliation: { user: null, shadow: null, allPass: false },
       reviews: { daily: null, weekly: null },
-      history: [],
-      recentExperiments: experiments,
     }
   }
 
@@ -1065,7 +984,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
       overBp: Math.max(0, usedBp - spec.satelliteBp),
     }
   }
-  const [navSeries, agent, cards, orders, fills, reconciliation, reviews, history] = await Promise.all([
+  const [navSeries, agent, cards, orders, fills, reconciliation, reviews] = await Promise.all([
     user ? loadNavSeries(user.id) : Promise.resolve([]),
     loadAgent(experiment.id),
     loadCards(experiment.id, today),
@@ -1073,20 +992,7 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
     user ? loadFills(user.id, today) : Promise.resolve({ recent: [], todayCount: 0 }),
     loadReconciliations(accounts),
     loadReviews(experiment.id),
-    listPaperExperimentHistory(experiment.id),
   ])
-
-  let gates: PaperSummary['gates'] = null
-  let gatesError: string | null = null
-  try {
-    const [l1, l2] = await Promise.all([
-      computePaperGateReport({ experimentId: experiment.id, gate: 'L1_TO_L2', now, metrics: metrics ?? undefined }),
-      computePaperGateReport({ experimentId: experiment.id, gate: 'L2_TO_L3', now, metrics: metrics ?? undefined }),
-    ])
-    gates = { l1, l2 }
-  } catch (err) {
-    gatesError = err instanceof Error ? err.message : '阶段门计算失败'
-  }
 
   const cutoffAt = confirmCutoffAt(experiment.protocolJson)
   const assessment = buildTodos({
@@ -1115,19 +1021,15 @@ export async function buildPaperSummary(input: { now?: string; live?: boolean } 
     experiment: mapExperiment(experiment),
     accounts,
     sleeve,
-    latestPolicyVersion: DEFAULT_PAPER_POLICY.version,
+    latestPolicyVersion: latestPolicyVersionFor(experiment),
     nav: { latest: user?.nav ?? null, series: navSeries },
     agent,
     metrics,
     metricsError,
-    gates,
-    gatesError,
     cards,
     orders,
     fills,
     reconciliation,
     reviews,
-    history,
-    recentExperiments: experiments,
   }
 }

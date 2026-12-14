@@ -20,8 +20,8 @@ const CASH_TIERS = [
 const TERMS = [
   {
     icon: LockKeyhole,
-    title: '开始即锁协议',
-    text: '规则、费用、基准与阈值写进实验；之后改这些参数只能另建实验，本金可在重置时调整。',
+    title: '开始即授权',
+    text: '规则、费用与基准写进实验，投资经理获得全权委托自动交易；重置会重新授权。',
   },
   {
     icon: Scale,
@@ -31,7 +31,7 @@ const TERMS = [
   {
     icon: CalendarCheck,
     title: '按交易日计时',
-    text: '09:15 前确认，16:20 按官方开盘价结算；休市与调休日不处理行情，只采集新闻与政策。',
+    text: '08:30 盘前复核后自动转委托，09:15 截止，16:20 按官方开盘价结算；休市与调休日不处理行情。',
   },
   {
     icon: ShieldCheck,
@@ -41,7 +41,7 @@ const TERMS = [
 ]
 
 export function PaperSetup({ onChanged }: { onChanged: () => Promise<void> | void }) {
-  const [name, setName] = useState('L1 前向纸面')
+  const [name, setName] = useState('虚拟投资经理')
   const [cashInput, setCashInput] = useState(centsToYuanInput(DEFAULT_PAPER_CASH_CENTS))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -150,12 +150,12 @@ export function PaperSetup({ onChanged }: { onChanged: () => Promise<void> | voi
               </p>
             </div>
             <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
-              基准固定为沪深 300 全收益（H00300），现金、沪深 500 与等权自选作为对照。
+              基准固定为上证指数（000001.SH，价格指数，不含股息）。
             </p>
           </fieldset>
 
           <div className="mt-4 rounded-lg border border-dashed px-3 py-2.5 text-[12px] leading-5 text-muted-foreground">
-            当前选择：{cash !== null && !cashError ? formatCny(cash) : '—'} 虚拟资金 · 计划 250 个交易日 · 冻结协议版本 v1
+            当前选择：{cash !== null && !cashError ? formatCny(cash) : '—'} 虚拟资金 · 创建即授权投资经理自动交易
           </div>
 
           <div className="ck-form-actions">

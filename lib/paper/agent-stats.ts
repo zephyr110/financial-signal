@@ -7,7 +7,7 @@ import {
 } from './agent'
 import { localizeAgentCopy } from './copy'
 import { computePaperNav } from './jobs'
-import { resolvePaperBenchmarkCode } from './metrics'
+import { PAPER_BENCHMARK_CODE } from './metrics'
 import {
   getCurrentPaperExperiment,
   getPaperExperiment,
@@ -483,7 +483,7 @@ export async function buildPaperAgentDashboard(input?: {
       ?? curve[0]?.date
       ?? null
     if (startDate) {
-      const benchmarkCode = await resolvePaperBenchmarkCode(experiment.benchmarkCode, startDate)
+      const benchmarkCode = PAPER_BENCHMARK_CODE
       const startClose = await loadLatestClosePriceCents(benchmarkCode, startDate)
       const endClose = await loadLatestClosePriceCents(benchmarkCode, todayShanghai())
       if (startClose && endClose) {

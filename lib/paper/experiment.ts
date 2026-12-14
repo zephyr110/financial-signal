@@ -622,47 +622,4 @@ export async function resetPaperExperiment(input: {
   }
 }
 
-export interface PaperExperimentHistoryItem {
-  id: string
-  name: string
-  status: PaperExperimentRow['status']
-  resetCount: number
-  resetOf: string | null
-  validDays: number
-  startedAt: string | null
-  endedAt: string | null
-  createdAt: string
-}
-
-/** 沿 reset_of 链回溯并向前展开，给 UI 展示版本谱系。 */
-export async function listPaperExperimentHistory(experimentId: string): Promise<PaperExperimentHistoryItem[]> {
-  const db = await getDb()
-  const rows = await db.execute({
-    sql: `WITH RECURSIVE lineage(id) AS (
-            SELECT id FROM paper_experiments WHERE id = ?
-            UNION
-            SELECT e.reset_of FROM paper_experiments e
-              JOIN lineage l ON e.id = l.id WHERE e.reset_of IS NOT NULL
-            UNION
-            SELECT e.id FROM paper_experiments e
-              JOIN lineage l ON e.reset_of = l.id WHERE e.reset_of IS NOT NULL
-          )
-          SELECT id, name, status, reset_count, reset_of, valid_days, started_at, ended_at, created_at
-          FROM paper_experiments WHERE id IN (SELECT id FROM lineage)
-          ORDER BY created_at, id`,
-    args: [experimentId],
-  })
-  return rows.rows.map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    status: String(row.status) as PaperExperimentRow['status'],
-    resetCount: Number(row.reset_count),
-    resetOf: row.reset_of == null ? null : String(row.reset_of),
-    validDays: Number(row.valid_days),
-    startedAt: row.started_at == null ? null : String(row.started_at),
-    endedAt: row.ended_at == null ? null : String(row.ended_at),
-    createdAt: String(row.created_at),
-  }))
-}
-
 

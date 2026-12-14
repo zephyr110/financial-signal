@@ -19,7 +19,7 @@ import { loadPaperFeatureBundle, type HeldPositionInput } from './features'
 import { derivePositions, portfolioMarketValue } from './ledger'
 import { calcFees } from './market'
 import { ensurePaperMarketData } from './market-data'
-import { resolvePaperBenchmarkCode } from './metrics'
+import { PAPER_BENCHMARK_CODE } from './metrics'
 import { syncPaperSymbolMeta, syncPaperUniverse } from './meta'
 import { confirmPaperOrder, freezePaperOrders, settlePaperOrders } from './orders'
 import { stableStringify } from './policy'
@@ -152,7 +152,7 @@ async function benchmarkReturn(input: {
   tradeDate: string
 }): Promise<{ code: string; closeCents: number | null; prevCloseCents: number | null; returnBp: number | null }> {
   const db = await getDb()
-  const code = await resolvePaperBenchmarkCode(input.code, addCalendarDays(input.tradeDate, -30))
+  const code = PAPER_BENCHMARK_CODE
   const r = await db.execute({
     sql: `SELECT trade_date, close FROM market_bars
           WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
@@ -1243,7 +1243,7 @@ export async function runPaperWeeklyReview(input: {
       feesCents: num(fillsR.rows[0]?.fees),
     }
   }
-  const benchmarkCode = await resolvePaperBenchmarkCode(experiment.benchmarkCode, periodStart)
+  const benchmarkCode = PAPER_BENCHMARK_CODE
   const benchmarkR = await db.execute({
     sql: `SELECT trade_date, close FROM market_bars
           WHERE code = ? AND trade_date BETWEEN ? AND ? AND adjust_type = 'raw'
@@ -1335,7 +1335,7 @@ export async function runPaperEvaluateOutcomes(input: {
           ORDER BY trade_date ASC`,
     args: [experiment.id, lookback],
   })
-  const benchmark = await resolvePaperBenchmarkCode(experiment.benchmarkCode, lookback)
+  const benchmark = PAPER_BENCHMARK_CODE
   const horizons: Array<5 | 20 | 60> = [5, 20, 60]
   let evaluated = 0
   for (const card of cardsR.rows) {

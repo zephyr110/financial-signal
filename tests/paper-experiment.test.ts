@@ -163,7 +163,7 @@ describe('实验生命周期', () => {
     expect(JSON.parse(auditRows.rows[0].payload_json).newExperimentId).toBe(next.id)
   })
 
-  it('重置谱系可回溯，旧实验不能再暂停或重置', async () => {
+  it('重置后旧实验只读，新实验记录 reset_of', async () => {
     const active = await repo.getPaperExperiment(experimentId)
     expect(active?.status).toBe('closed')
     await expect(lifecycle.pausePaperExperiment({ experimentId, reason: '重复操作' }))
@@ -171,15 +171,13 @@ describe('实验生命周期', () => {
     await expect(lifecycle.resetPaperExperiment({ experimentId }))
       .rejects.toMatchObject({ code: 'INVALID_STATE' })
 
-    const latest = (await db.execute({
+    const latestId = String((await db.execute({
       sql: 'SELECT id FROM paper_experiments WHERE reset_of = ?',
       args: [experimentId],
-    })).rows[0].id as string
-    const history = await lifecycle.listPaperExperimentHistory(latest)
-    expect(history).toHaveLength(2)
-    expect(history[0].id).toBe(experimentId)
-    expect(history[1].id).toBe(latest)
-    expect(history[1].resetOf).toBe(experimentId)
+    })).rows[0].id)
+    const latest = await repo.getPaperExperiment(latestId)
+    expect(latest?.resetOf).toBe(experimentId)
+    expect(latest?.resetCount).toBe(1)
   })
 
   it('非法本金拒绝重置，实验保持可操作', async () => {

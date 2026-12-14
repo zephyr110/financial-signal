@@ -83,7 +83,6 @@ export function agentDecisionStatusLabel(status: string, filled: boolean): strin
 
 export const BENCHMARK_LABEL: Record<string, string> = {
   '000001.SH': '上证指数',
-  H00300: '沪深300全收益',
 }
 
 export const RISK_LABEL: Record<string, string> = {
@@ -116,12 +115,4 @@ export function reasonLabel(reason: string): string {
     data_blocked: '数据不足',
     SLEEVE_FULL: '卫星仓额度不足',
   }[reason] ?? reason
-}
-
-export function gateDecisionLabel(decision: string): string {
-  return {
-    pass: '通过',
-    fail: '未通过',
-    blocked: '待补证据',
-  }[decision] ?? decision
 }

@@ -15,7 +15,7 @@ import { sizePositionCents, type CardEvidence } from './cards'
 import { loadPaperFeatureBundle } from './features'
 import { derivePositions, portfolioMarketValue } from './ledger'
 import { calcFees, isFundBoard, lotRuleFor } from './market'
-import { resolvePaperBenchmarkCode } from './metrics'
+import { PAPER_BENCHMARK_CODE } from './metrics'
 import { floorDiv } from './money'
 import { syncPaperSymbolMeta, syncPaperUniverse } from './meta'
 import { AGENT_CARD_PREFIX } from './agent-tags'
@@ -1737,7 +1737,7 @@ export async function runPaperAgentOutcomes(input: {
           ORDER BY d.decided_for_date ASC`,
     args: [experiment.id, lookback],
   })
-  const benchmark = await resolvePaperBenchmarkCode(experiment.benchmarkCode, lookback)
+  const benchmark = PAPER_BENCHMARK_CODE
   let evaluated = 0
   for (const row of decisionsR.rows) {
     const decisionId = str(row.id)
