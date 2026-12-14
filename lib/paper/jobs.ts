@@ -1095,20 +1095,12 @@ function buildDailyNarrative(facts: DailyFacts): string {
     + `${shadow?.navCents == null ? '不可用' : `¥${(shadow.navCents / 100).toFixed(2)}`}，`
     + `日变动 ${bpText(shadow?.returnBp ?? null)}；基准 ${facts.benchmark.code} ${bpText(facts.benchmark.returnBp)}。`)
   lines.push(`决策卡 ${facts.cards.total} 张，候选买入 ${facts.cards.candidates} 张；`
-    + `用户委托 ${Object.values(facts.orders).reduce((sum, n) => sum + n, 0)} 笔，成交 ${facts.fills.length} 笔；`
-    + `计划执行率 ${facts.executionRateBp == null ? '不可用' : `${(facts.executionRateBp / 100).toFixed(1)}%`}。`)
+    + `自动委托 ${Object.values(facts.orders).reduce((sum, n) => sum + n, 0)} 笔，成交 ${facts.fills.length} 笔。`)
   if (facts.fills.length) {
     lines.push('成交明细：' + facts.fills.map((f) =>
       `${f.symbolCode} ${f.side === 'buy' ? '买' : '卖'} ${f.qty} 股 @ ¥${(f.priceCents / 100).toFixed(2)}，费用 ¥${(f.feesCents / 100).toFixed(2)}`,
     ).join('；') + '。')
   }
-  const deviationCounts = facts.deviations.reduce<Record<string, number>>((acc, d) => {
-    acc[d.reason] = (acc[d.reason] ?? 0) + 1
-    return acc
-  }, {})
-  lines.push('偏离原因：' + (Object.keys(deviationCounts).length
-    ? Object.entries(deviationCounts).map(([reason, n]) => `${reason} ${n}`).join('，')
-    : '无') + '。')
   lines.push('对账：' + (Object.keys(facts.reconciliations).length
     ? Object.entries(facts.reconciliations).map(([kind, status]) => `${kind === 'user' ? '主账户' : '影子'} ${status}`).join('；')
     : '今日未生成对账记录') + '。')
@@ -1196,7 +1188,7 @@ export async function runPaperDailyReview(input: {
   }
 }
 
-/** 周六 10:00 周复盘：本周净值/超额/回撤/成交/费用/执行率；错过周六则在之后每日补跑同一周。 */
+/** 周六 10:00 周复盘：本周净值/超额/回撤/成交/费用；错过周六则在之后每日补跑同一周。 */
 export async function runPaperWeeklyReview(input: {
   experimentId?: string | null
   tradeDate?: string
@@ -1277,8 +1269,6 @@ export async function runPaperWeeklyReview(input: {
     `成交 ${((summary.user as { fills: number } | undefined)?.fills ?? 0) + ((summary.shadow as { fills: number } | undefined)?.fills ?? 0)} 笔，`
       + `费用合计 ¥${((((summary.user as { feesCents: number } | undefined)?.feesCents ?? 0)
         + ((summary.shadow as { feesCents: number } | undefined)?.feesCents ?? 0)) / 100).toFixed(2)}。`,
-    `计划执行率 ${executionRateBp == null ? '不可用' : `${(executionRateBp / 100).toFixed(1)}%`}；`
-      + '低于 80% 时先看偏离原因，再看收益。',
     '下周关注：候选池变化、行业强弱与数据质量修复；不做主观评价。',
   ].join('\n')
 

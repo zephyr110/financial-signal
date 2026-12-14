@@ -158,8 +158,11 @@ function avg(values: number[]): number | null {
   return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
 }
 
+/** 单个指标已评估样本少于该数时只报计数（规格 §10.5）。 */
+export const MIN_METRIC_SAMPLES = 5
+
 function rate(hits: number, total: number): number | null {
-  if (!total) return null
+  if (!total || total < MIN_METRIC_SAMPLES) return null
   return Math.round(hits * 1000 / total) / 10
 }
 
