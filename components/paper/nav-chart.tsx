@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { positiveTone } from './labels'
 
 /**
- * 净值走势：投资经理净值（元）与上证指数按初始资金折算的资金曲线，同一纵轴直接可比。
+ * 净值走势：投资经理、规则基线（影子账户）与上证指数折算三条资金曲线，同一纵轴直接可比。
  * 区间筛选改变展示窗口，不改变口径；悬停、方向键或读屏查看逐日明细。
  */
 
@@ -29,14 +29,17 @@ function indexLabel(cents: number): string {
 
 const CHART_CONFIG = {
   agent: { label: '投资经理净值', color: 'var(--chart-1)' },
+  shadow: { label: '规则基线', color: 'var(--chart-5)' },
   bench: { label: '上证指数折算', color: 'var(--chart-4)' },
 } satisfies ChartConfig
 
 export function NavChart({
   series,
+  shadowSeries = [],
   benchmarkName,
 }: {
   series: PaperSummary['nav']['series']
+  shadowSeries?: PaperSummary['nav']['shadowSeries']
   benchmarkName: string
 }) {
   const [range, setRange] = useState<RangeKey>('all')
@@ -56,21 +59,41 @@ export function NavChart({
   const agentFinal = points[points.length - 1].totalEquityCents
   const agentFinalPct = (agentFinal / baseCents - 1) * 100
 
+  // 规则基线同为资金账户，按窗口起点（主账户首日）折算，而不是取窗口内首个影子值，
+  // 否则影子晚一天开始或某天缺席时，区间累计会被错位一天。
+  const shadowPoints = shadowSeries.filter((point) => point.totalEquityCents > 0)
+  const shadowByDate = new Map(shadowPoints.map((point) => [point.tradeDate, point.totalEquityCents]))
+  const baseDate = points[0].tradeDate
+  const shadowBase = (() => {
+    let prior: number | null = null
+    for (const point of shadowPoints) {
+      if (point.tradeDate === baseDate) return point.totalEquityCents
+      if (point.tradeDate < baseDate) prior = point.totalEquityCents
+      else break
+    }
+    if (prior != null) return prior
+    return points.map((point) => shadowByDate.get(point.tradeDate)).find((value) => value != null) ?? null
+  })()
+
   const rows = points.map((point) => {
     const bench =
       point.benchmarkCloseCents != null && benchBase
         ? (baseCents * point.benchmarkCloseCents) / benchBase
         : null
+    const shadowRaw = shadowByDate.get(point.tradeDate) ?? null
+    const shadow = shadowRaw != null && shadowBase ? (baseCents * shadowRaw) / shadowBase : null
     const agentCumPct = (point.totalEquityCents / baseCents - 1) * 100
     const benchCumPct = bench == null ? null : (bench / baseCents - 1) * 100
     return {
       tradeDate: point.tradeDate,
       label: formatShortDate(point.tradeDate),
       agent: point.totalEquityCents,
+      shadow,
       bench,
       dailyReturnBp: point.dailyReturnBp,
       benchmarkCloseCents: point.benchmarkCloseCents,
       agentCumPct,
+      shadowCumPct: shadow == null ? null : (shadow / baseCents - 1) * 100,
       benchCumPct,
       excessPct: benchCumPct == null ? null : agentCumPct - benchCumPct,
     }
@@ -81,8 +104,13 @@ export function NavChart({
     .filter((value): value is number => value != null)
   const benchFinal = benchValues.length ? benchValues[benchValues.length - 1] : null
   const benchFinalPct = benchFinal == null ? null : (benchFinal / baseCents - 1) * 100
+  const shadowValues = rows
+    .map((row) => row.shadow)
+    .filter((value): value is number => value != null)
+  const shadowFinal = shadowValues.length ? shadowValues[shadowValues.length - 1] : null
+  const shadowFinalPct = shadowFinal == null ? null : (shadowFinal / baseCents - 1) * 100
 
-  const domainValues = [...rows.map((row) => row.agent), ...benchValues, baseCents]
+  const domainValues = [...rows.map((row) => row.agent), ...shadowValues, ...benchValues, baseCents]
   const rawMin = Math.min(...domainValues)
   const rawMax = Math.max(...domainValues)
   const pad = (rawMax - rawMin) * 0.08 || rawMax * 0.001 || 1
@@ -108,6 +136,20 @@ export function NavChart({
           <span className="tabular-nums text-foreground">{formatCny(agentFinal)}</span>
           <span className={cn('tabular-nums', positiveTone(agentFinalPct))}>
             {formatBpPct(agentFinalPct * 100)}
+          </span>
+        </span>
+        <span className="ck-chart-legend-item">
+          <span
+            className="ck-chart-swatch"
+            style={{ backgroundColor: CHART_CONFIG.shadow.color }}
+            aria-hidden="true"
+          />
+          规则基线
+          <span className="tabular-nums text-foreground">
+            {shadowFinal == null ? '—' : formatCny(shadowFinal)}
+          </span>
+          <span className="tabular-nums">
+            {formatBpPct(shadowFinalPct == null ? null : shadowFinalPct * 100)}
           </span>
         </span>
         <span className="ck-chart-legend-item">
@@ -142,7 +184,7 @@ export function NavChart({
       <ChartContainer
         config={chartConfig}
         role="group"
-        aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），${benchmarkName}按初始资金折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
+        aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），规则基线 ${shadowFinal == null ? '暂无净值' : `${formatCny(shadowFinal)}（${formatBpPct(shadowFinalPct == null ? null : shadowFinalPct * 100)}）`}，${benchmarkName}按区间起点折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
         className="aspect-auto mt-2 h-[240px] w-full"
       >
         <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -170,7 +212,7 @@ export function NavChart({
             y={baseCents}
             stroke="var(--border)"
             strokeDasharray="3 3"
-            label={{ value: '初始资金', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 10 }}
+            label={{ value: '区间起点', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 10 }}
           />
           <ChartTooltip
             cursor={{ stroke: 'var(--border)', strokeDasharray: '2 2' }}
@@ -203,6 +245,24 @@ export function NavChart({
                       <dt className="text-muted-foreground">累计收益</dt>
                       <dd className={cn('tabular-nums', positiveTone(row.agentCumPct))}>
                         {formatBpPct(row.agentCumPct * 100)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="inline-flex items-center gap-1.5 text-muted-foreground">
+                        <span
+                          className="inline-block size-1.5 rounded-full"
+                          style={{ backgroundColor: CHART_CONFIG.shadow.color }}
+                          aria-hidden="true"
+                        />
+                        规则基线
+                      </dt>
+                      <dd className="tabular-nums">
+                        {row.shadow == null ? '—' : formatCny(row.shadow)}
+                        {row.shadowCumPct != null && (
+                          <span className="ml-1 text-muted-foreground">
+                            {formatBpPct(row.shadowCumPct * 100)}
+                          </span>
+                        )}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3">
@@ -252,6 +312,17 @@ export function NavChart({
           />
           <Line
             type="linear"
+            dataKey="shadow"
+            name="规则基线"
+            stroke="var(--color-shadow)"
+            strokeWidth={2}
+            dot={false}
+            activeDot={{ r: 3.5, stroke: 'var(--card)', strokeWidth: 1.5 }}
+            isAnimationActive={false}
+            connectNulls={false}
+          />
+          <Line
+            type="linear"
             dataKey="agent"
             name="投资经理净值"
             stroke="var(--color-agent)"
@@ -269,6 +340,7 @@ export function NavChart({
           <tr>
             <th scope="col">日期</th>
             <th scope="col">投资经理净值</th>
+            <th scope="col">规则基线</th>
             <th scope="col">{benchmarkName}折算</th>
           </tr>
         </thead>
@@ -277,6 +349,7 @@ export function NavChart({
             <tr key={row.tradeDate}>
               <th scope="row">{row.tradeDate}</th>
               <td>{formatCny(row.agent)}</td>
+              <td>{row.shadow == null ? '—' : formatCny(row.shadow)}</td>
               <td>{row.bench == null ? '—' : formatCny(row.bench)}</td>
             </tr>
           ))}

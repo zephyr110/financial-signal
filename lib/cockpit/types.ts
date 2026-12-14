@@ -35,6 +35,8 @@ export type TaskType =
   | 'paper_agent_outcomes'
   | 'thesis_audit'
   | 'research_watch_scan'
+  | 'db_backup'
+  | 'db_restore_drill'
 export const THESIS_STATUSES = ['active', 'strengthened', 'weakened', 'broken', 'review_due'] as const
 export type ThesisStatus = (typeof THESIS_STATUSES)[number]
 export type HealthStatus = 'ok' | 'stale' | 'error' | 'demo' | 'inactive'

@@ -11,7 +11,8 @@ import {
   type LedgerReservation,
 } from './ledger'
 import { averageDailyTurnoverCents } from './market'
-import { policyHash, validatePaperPolicy } from './policy'
+import { PAPER_CONSENT_VERSION } from './consent'
+import { paperRiskTierOfPolicy, policyHash, validatePaperPolicy, type PaperRiskTier } from './policy'
 import type { RiskPosition } from './risk'
 import type {
   DataQuality,
@@ -216,6 +217,9 @@ export interface CreatePaperExperimentInput {
   benchmarkCode: string
   initialCashCents: number
   policy: PaperPolicy
+  /** 首次授权随实验同事务写入；默认按政策版本推断档位。 */
+  riskTier?: PaperRiskTier
+  consentVersion?: string
   startedAt?: string | null
   plannedEndAt?: string | null
   protocol?: Record<string, unknown>
@@ -223,6 +227,38 @@ export interface CreatePaperExperimentInput {
   config?: Record<string, unknown>
   isDemo?: boolean
   now?: string
+}
+
+export { PAPER_CONSENT_VERSION } from './consent'
+
+export interface PaperAuthorizationRow {
+  id: string
+  experimentId: string
+  accountId: string
+  principalCents: number
+  riskTier: PaperRiskTier
+  policyVersion: string
+  policyHash: string
+  consentVersion: string
+  grantedAt: string
+  revokedAt: string | null
+  createdAt: string
+}
+
+function mapAuthorization(row: Row): PaperAuthorizationRow {
+  return {
+    id: str(row.id),
+    experimentId: str(row.experiment_id),
+    accountId: str(row.account_id),
+    principalCents: num(row.principal_cents),
+    riskTier: (str(row.risk_tier, 'standard') === 'conservative' ? 'conservative' : 'standard'),
+    policyVersion: str(row.policy_version),
+    policyHash: str(row.policy_hash),
+    consentVersion: str(row.consent_version),
+    grantedAt: str(row.granted_at),
+    revokedAt: str(row.revoked_at) || null,
+    createdAt: str(row.created_at),
+  }
 }
 
 export interface CreatedPaperExperiment {
@@ -312,6 +348,20 @@ export async function insertPaperExperiment(
     })
   }
 
+  const riskTier = input.riskTier ?? paperRiskTierOfPolicy(input.policy)
+  const consentVersion = input.consentVersion ?? PAPER_CONSENT_VERSION
+  await insertPaperAuthorization(conn, {
+    experimentId,
+    accountId: userId,
+    principalCents: input.initialCashCents,
+    riskTier,
+    policyVersion: input.policy.version,
+    policyHash: hash,
+    consentVersion,
+    grantedAt: startedAt,
+    now,
+  })
+
   await writePaperAudit(conn, {
     actor: 'system',
     action: 'experiment.created',
@@ -321,6 +371,8 @@ export async function insertPaperExperiment(
       name: input.name,
       policyVersion: input.policy.version,
       policyHash: hash,
+      riskTier,
+      consentVersion,
       protocolHash: crypto.createHash('sha256')
         .update(JSON.stringify(input.protocol ?? {}))
         .digest('hex'),
@@ -375,6 +427,42 @@ export async function getCurrentPaperExperiment(): Promise<PaperExperimentRow | 
   return r.rows.length ? mapExperiment(r.rows[0]) : null
 }
 
+/** 只取进行中的实验：新增决策/计划/委托的入口用它；暂停的实验必须返回 null。 */
+export async function getActivePaperExperiment(
+  experimentId?: string | null,
+): Promise<PaperExperimentRow | null> {
+  if (experimentId) {
+    const experiment = await getPaperExperiment(experimentId)
+    return experiment && experiment.status === 'active' ? experiment : null
+  }
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT * FROM paper_experiments WHERE status = 'active'
+          ORDER BY created_at DESC LIMIT 1`,
+    args: [],
+  })
+  return r.rows.length ? mapExperiment(r.rows[0]) : null
+}
+
+/** 需要继续跑“估值/对账/复盘/结算”的实验：暂停后这些仍照常运行。 */
+export async function getPaperOperationalExperiment(
+  experimentId?: string | null,
+): Promise<PaperExperimentRow | null> {
+  if (experimentId) {
+    const experiment = await getPaperExperiment(experimentId)
+    return experiment && (experiment.status === 'active' || experiment.status === 'paused')
+      ? experiment
+      : null
+  }
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT id FROM paper_experiments WHERE status IN ('active','paused')
+          ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 1`,
+    args: [],
+  })
+  return r.rows.length ? getPaperExperiment(str(r.rows[0].id)) : null
+}
+
 export async function getPaperAccount(id: string): Promise<PaperAccountRow | null> {
   const db = await getDb()
   const r = await db.execute({ sql: 'SELECT * FROM paper_accounts WHERE id = ?', args: [id] })
@@ -388,6 +476,91 @@ export async function listPaperAccounts(experimentId: string): Promise<PaperAcco
     args: [experimentId],
   })
   return r.rows.map(mapAccount)
+}
+
+/** 有效授权 = revoked_at IS NULL；暂停与关闭必须吊销，恢复要重新授权。 */
+export async function getActivePaperAuthorization(
+  experimentId: string,
+): Promise<PaperAuthorizationRow | null> {
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT * FROM paper_authorizations
+          WHERE experiment_id = ? AND revoked_at IS NULL
+          ORDER BY granted_at DESC LIMIT 1`,
+    args: [experimentId],
+  })
+  return r.rows.length ? mapAuthorization(r.rows[0]) : null
+}
+
+export async function hasActivePaperAuthorization(experimentId: string): Promise<boolean> {
+  return (await getActivePaperAuthorization(experimentId)) !== null
+}
+
+export async function getLatestPaperAuthorization(
+  experimentId: string,
+): Promise<PaperAuthorizationRow | null> {
+  const db = await getDb()
+  const r = await db.execute({
+    sql: `SELECT * FROM paper_authorizations
+          WHERE experiment_id = ? ORDER BY granted_at DESC, created_at DESC LIMIT 1`,
+    args: [experimentId],
+  })
+  return r.rows.length ? mapAuthorization(r.rows[0]) : null
+}
+
+export async function revokePaperAuthorizations(
+  conn: Conn,
+  experimentId: string,
+  now: string,
+): Promise<number> {
+  const r = await conn.execute({
+    sql: `UPDATE paper_authorizations SET revoked_at = ?
+          WHERE experiment_id = ? AND revoked_at IS NULL`,
+    args: [now, experimentId],
+  })
+  return r.rowsAffected ?? 0
+}
+
+export async function insertPaperAuthorization(
+  conn: Conn,
+  input: {
+    experimentId: string
+    accountId: string
+    principalCents: number
+    riskTier: PaperRiskTier
+    policyVersion: string
+    policyHash: string
+    consentVersion: string
+    grantedAt?: string
+    now?: string
+  },
+): Promise<PaperAuthorizationRow> {
+  const now = nowIso(input.now)
+  const grantedAt = input.grantedAt ?? now
+  const id = `auth-${crypto.randomUUID()}`
+  await conn.execute({
+    sql: `INSERT INTO paper_authorizations
+      (id, experiment_id, account_id, principal_cents, risk_tier, policy_version,
+       policy_hash, consent_version, granted_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      id, input.experimentId, input.accountId, input.principalCents, input.riskTier,
+      input.policyVersion, input.policyHash, input.consentVersion, grantedAt, now,
+    ],
+  })
+  return {
+    id,
+    experimentId: input.experimentId,
+    accountId: input.accountId,
+    principalCents: input.principalCents,
+    riskTier: input.riskTier,
+    policyVersion: input.policyVersion,
+    policyHash: input.policyHash,
+    consentVersion: input.consentVersion,
+    grantedAt,
+    revokedAt: null,
+    createdAt: now,
+  }
 }
 
 /** 读取实验锁定的政策并核对哈希；版本内容被篡改时拒绝结算。 */

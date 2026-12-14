@@ -211,3 +211,31 @@ export function paperStepsDue(now = new Date()): PaperDueStep[] {
     ...weekly,
   ]
 }
+
+/**
+ * 运维节奏（Asia/Shanghai）：每日 18:05 备份本地库，18:10 起检查月度恢复演练。
+ * 备份与演练都是按日期/月份幂等入队，错过当天可在之后的任意一天补跑。
+ */
+const OPS_BACKUP_MINUTES = 18 * 60 + 5
+const OPS_DRILL_MINUTES = 18 * 60 + 10
+
+export interface OpsDueStep {
+  type: 'db_backup' | 'db_restore_drill'
+  /** 备份为交易日日期 YYYY-MM-DD，演练为月份 YYYY-MM。 */
+  period: string
+  /** 任务幂等键：备份按天、演练按月。 */
+  key: string
+}
+
+export function opsStepsDue(now = new Date()): OpsDueStep[] {
+  const { minutes, date } = shanghaiClock(now)
+  const steps: OpsDueStep[] = []
+  if (minutes >= OPS_BACKUP_MINUTES) {
+    steps.push({ type: 'db_backup', period: date, key: `live-ops:db_backup:${date}` })
+  }
+  if (minutes >= OPS_DRILL_MINUTES) {
+    const month = date.slice(0, 7)
+    steps.push({ type: 'db_restore_drill', period: month, key: `live-ops:db_restore_drill:${month}` })
+  }
+  return steps
+}

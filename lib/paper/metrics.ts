@@ -2,12 +2,9 @@ import { dateShanghai, todayShanghai } from '../cockpit/format'
 import { getDb } from '../db'
 import {
   getPaperExperiment,
-  getPaperExperimentPolicy,
   listPaperAccounts,
   PaperRepoError,
-  type PaperExperimentRow,
 } from './repo'
-import type { PaperPolicy } from './types'
 
 /**
  * 实验指标：净值/基准/回撤/费用/执行率与结果 cohort。
@@ -48,24 +45,18 @@ export interface PaperAccountMetrics {
   sellAmountCents: number
 }
 
+/** 基准固定为上证指数（价格指数）；不再支持全收益/等权/现金等其他口径。 */
+export const PAPER_BENCHMARK_CODE = '000001.SH'
+
 export interface PaperBenchmarkMetrics {
   code: string
-  /** total_return_index 才是全收益；price_index 不得冒充，估算口径会写进 note。 */
-  basis: 'total_return_index' | 'price_index' | 'unavailable'
+  /** 上证指数是价格指数，不能冒充全收益；口径会写进 note。 */
+  basis: 'price_index' | 'unavailable'
   startDate: string | null
   endDate: string | null
   startCloseCents: number | null
   endCloseCents: number | null
   returnBp: number | null
-}
-
-export interface PaperEqualWeightMetrics {
-  symbols: number
-  method: 'monthly_equal_weight' | 'insufficient_data'
-  returnBp: number | null
-  turnoverCostBp: number | null
-  months: number
-  note: string
 }
 
 export interface PaperExecutionMetrics {
@@ -107,7 +98,6 @@ export interface PaperMetricsReport {
   }
   accounts: { user: PaperAccountMetrics; shadow: PaperAccountMetrics }
   benchmark: PaperBenchmarkMetrics
-  equalWeightUniverse: PaperEqualWeightMetrics
   excessBp: { user: number | null; shadow: number | null }
   execution: PaperExecutionMetrics
   outcomes: PaperOutcomeCohort[]
@@ -153,77 +143,44 @@ function maxDrawdownBp(equities: number[]): number | null {
   return worst
 }
 
-/** 配置的基准可能从未入库（默认 H00300 无数据源），统一回退到确实有行情的上证指数。 */
-export async function resolvePaperBenchmarkCode(preferred: string, since?: string): Promise<string> {
-  const db = await getDb()
-  for (const code of [preferred, '000001.SH']) {
-    if (!code) continue
-    const r = await db.execute({
-      sql: `SELECT 1 AS ok FROM market_bars
-            WHERE code = ? AND adjust_type = 'raw'
-            ${since ? 'AND trade_date >= ?' : ''} LIMIT 1`,
-      args: since ? [code, since] : [code],
-    })
-    if (r.rows.length) return code
-  }
-  return preferred
-}
-
-function benchmarkBasis(code: string): PaperBenchmarkMetrics['basis'] {
-  if (!code) return 'unavailable'
-  // 中证全收益指数以 H0 开头；其余代码按价格指数处理，避免把股息算成 alpha。
-  return /^H0\d{4}$/i.test(code) ? 'total_return_index' : 'price_index'
-}
-
 async function loadBenchmark(
-  experiment: PaperExperimentRow,
   startDate: string,
   endDate: string,
 ): Promise<PaperBenchmarkMetrics> {
   const db = await getDb()
-  const candidates = [experiment.benchmarkCode, '000001.SH'].filter(Boolean)
-  for (const code of candidates) {
-    // 必须与账户 NAV 的首末日期对齐，否则超额收益对应的是两段不同区间。
-    const r = await db.execute({
-      sql: `SELECT
-              (SELECT trade_date FROM market_bars
-                WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
-                ORDER BY trade_date DESC LIMIT 1) AS start_date,
-              (SELECT close FROM market_bars
-                WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
-                ORDER BY trade_date DESC LIMIT 1) AS start_close,
-              (SELECT trade_date FROM market_bars
-                WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
-                ORDER BY trade_date DESC LIMIT 1) AS end_date,
-              (SELECT close FROM market_bars
-                WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
-                ORDER BY trade_date DESC LIMIT 1) AS end_close`,
-      args: [code, startDate, code, startDate, code, endDate, code, endDate],
-    })
-    const row = r.rows[0] ?? {}
-    if (row.start_date == null || row.end_date == null || String(row.start_date) === String(row.end_date)) continue
-    const startCloseCents = Math.round(num(row.start_close) * 100) || null
-    const endCloseCents = Math.round(num(row.end_close) * 100) || null
-    return {
-      code,
-      basis: benchmarkBasis(code),
-      startDate: String(row.start_date),
-      endDate: String(row.end_date),
-      startCloseCents,
-      endCloseCents,
-      returnBp: startCloseCents && endCloseCents
-        ? Math.round((endCloseCents - startCloseCents) * 10_000 / startCloseCents)
-        : null,
-    }
-  }
+  // 必须与账户 NAV 的首末日期对齐，否则超额收益对应的是两段不同区间。
+  const r = await db.execute({
+    sql: `SELECT
+            (SELECT trade_date FROM market_bars
+              WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
+              ORDER BY trade_date DESC LIMIT 1) AS start_date,
+            (SELECT close FROM market_bars
+              WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
+              ORDER BY trade_date DESC LIMIT 1) AS start_close,
+            (SELECT trade_date FROM market_bars
+              WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
+              ORDER BY trade_date DESC LIMIT 1) AS end_date,
+            (SELECT close FROM market_bars
+              WHERE code = ? AND adjust_type = 'raw' AND trade_date <= ?
+              ORDER BY trade_date DESC LIMIT 1) AS end_close`,
+    args: [PAPER_BENCHMARK_CODE, startDate, PAPER_BENCHMARK_CODE, startDate,
+      PAPER_BENCHMARK_CODE, endDate, PAPER_BENCHMARK_CODE, endDate],
+  })
+  const row = r.rows[0] ?? {}
+  const usable = row.start_date != null && row.end_date != null
+    && String(row.start_date) !== String(row.end_date)
+  const startCloseCents = usable ? Math.round(num(row.start_close) * 100) || null : null
+  const endCloseCents = usable ? Math.round(num(row.end_close) * 100) || null : null
   return {
-    code: experiment.benchmarkCode,
-    basis: 'unavailable',
-    startDate: null,
-    endDate: null,
-    startCloseCents: null,
-    endCloseCents: null,
-    returnBp: null,
+    code: PAPER_BENCHMARK_CODE,
+    basis: usable ? 'price_index' : 'unavailable',
+    startDate: usable ? String(row.start_date) : null,
+    endDate: usable ? String(row.end_date) : null,
+    startCloseCents,
+    endCloseCents,
+    returnBp: startCloseCents && endCloseCents
+      ? Math.round((endCloseCents - startCloseCents) * 10_000 / startCloseCents)
+      : null,
   }
 }
 
@@ -396,120 +353,6 @@ function summarizeExecution(cards: CardExecutionInfo): PaperExecutionMetrics {
   }
 }
 
-function tradeCostPpm(policy: PaperPolicy): { buy: number; sell: number } {
-  const { fees } = policy
-  const buy = fees.commissionPpm + fees.transferFeePpm + fees.slippagePpm
-  return { buy, sell: buy + fees.stampTaxPpm }
-}
-
-/** 等权自选：每月末恢复等权，按权重漂移估算换手成本；缺失月份用 0 收益占位。 */
-async function loadEqualWeight(
-  experimentId: string,
-  startDate: string,
-  endDate: string,
-  policy: PaperPolicy,
-): Promise<PaperEqualWeightMetrics> {
-  const db = await getDb()
-  const universeR = await db.execute({
-    sql: `SELECT symbol_code FROM paper_universe
-          WHERE experiment_id = ? AND removed_at IS NULL ORDER BY symbol_code`,
-    args: [experimentId],
-  })
-  const symbols = universeR.rows.map((row) => str(row.symbol_code)).filter(Boolean)
-  if (!symbols.length) {
-    return {
-      symbols: 0,
-      method: 'insufficient_data',
-      returnBp: null,
-      turnoverCostBp: null,
-      months: 0,
-      note: '股票池为空，无法计算等权基准',
-    }
-  }
-
-  const series = new Map<string, Map<string, number>>()
-  for (const symbol of symbols) {
-    const r = await db.execute({
-      sql: `SELECT trade_date, close FROM market_bars
-            WHERE code = ? AND adjust_type = 'raw' AND trade_date >= ? AND trade_date <= ?
-            ORDER BY trade_date`,
-      args: [symbol, startDate, endDate],
-    })
-    const byMonth = new Map<string, { first: number; last: number }>()
-    for (const row of r.rows) {
-      const month = str(row.trade_date).slice(0, 7)
-      const close = num(row.close)
-      if (close <= 0) continue
-      const current = byMonth.get(month)
-      if (!current) byMonth.set(month, { first: close, last: close })
-      else current.last = close
-    }
-    if (byMonth.size) {
-      const closes = new Map<string, { first: number; last: number }>(byMonth)
-      series.set(symbol, new Map([...closes].map(([month, value]) => [month, value.last / value.first - 1])))
-    }
-  }
-
-  const months = [...new Set([...series.values()].flatMap((returns) => [...returns.keys()]))].sort()
-  if (months.length < 2) {
-    return {
-      symbols,
-      method: 'insufficient_data',
-      returnBp: null,
-      turnoverCostBp: null,
-      months: months.length,
-      note: '有效月份不足 2 个，暂不计算等权再平衡收益',
-    }
-  }
-
-  const costs = tradeCostPpm(policy)
-  const buyRate = costs.buy / 10_000
-  const roundTripRate = (costs.buy + costs.sell) / 10_000
-  let weights = new Map<string, number>()
-  let cumulative = 1
-  let turnoverCost = 0
-  for (const [index, month] of months.entries()) {
-    const available = symbols.filter((symbol) => series.get(symbol)?.has(month))
-    if (!available.length) continue
-    const monthReturn = available.reduce((sum, symbol) => sum + (series.get(symbol)?.get(month) ?? 0), 0) / available.length
-    if (index === 0 || weights.size === 0) {
-      weights = new Map(available.map((symbol) => [symbol, 1 / available.length]))
-      turnoverCost += buyRate
-      cumulative *= 1 + monthReturn - buyRate
-      continue
-    }
-    // 上月末权重按本月收益漂移，再与新的等权目标比较换手。
-    const held = [...weights.entries()]
-    const grossReturns = new Map(held.map(([symbol, weight]) => [
-      symbol,
-      (series.get(symbol)?.get(month) ?? 0) * weight,
-    ]))
-    const portfolioReturn = [...grossReturns.values()].reduce((sum, v) => sum + v, 0)
-    const before = new Map(held.map(([symbol, weight]) => [
-      symbol,
-      portfolioReturn !== -1 ? weight * (1 + (series.get(symbol)?.get(month) ?? 0)) / (1 + portfolioReturn) : weight,
-    ]))
-    const targetWeight = 1 / available.length
-    const allSymbols = new Set([...before.keys(), ...available])
-    let turnover = 0
-    for (const symbol of allSymbols) turnover += Math.abs((before.get(symbol) ?? 0) - (available.includes(symbol) ? targetWeight : 0))
-    turnover /= 2
-    const cost = turnover * roundTripRate
-    turnoverCost += cost
-    cumulative *= 1 + portfolioReturn - cost
-    weights = new Map(available.map((symbol) => [symbol, targetWeight]))
-  }
-
-  return {
-    symbols: symbols.length,
-    method: 'monthly_equal_weight',
-    returnBp: Math.round((cumulative - 1) * 10_000),
-    turnoverCostBp: Math.round(turnoverCost * 10_000),
-    months: months.length,
-    note: '等权自选按月末恢复等权估算，已扣双边佣金/过户费/滑点与卖出印花税；行情未复权。',
-  }
-}
-
 async function loadOutcomes(
   experimentId: string,
   input: { sufficientForDescriptive: boolean; execution: CardExecutionInfo },
@@ -664,7 +507,6 @@ export async function computePaperMetrics(input: {
 }): Promise<PaperMetricsReport> {
   const experiment = await getPaperExperiment(input.experimentId)
   if (!experiment) throw new PaperRepoError('NOT_FOUND', '实验不存在')
-  const { policy } = await getPaperExperimentPolicy(experiment.id)
   const accounts = await listPaperAccounts(experiment.id)
   const user = accounts.find((a) => a.kind === 'user')
   const shadow = accounts.find((a) => a.kind === 'shadow')
@@ -695,11 +537,10 @@ export async function computePaperMetrics(input: {
     && execution.triggeredCards >= SIGNIFICANCE_MIN_TRIGGERED
 
   const userMetrics = await loadAccountMetrics({ accountId: user.id, kind: 'user', startDate, endDate })
-  const [shadowMetrics, benchmark, equalWeight] = await Promise.all([
+  const [shadowMetrics, benchmark] = await Promise.all([
     loadAccountMetrics({ accountId: shadow.id, kind: 'shadow', startDate, endDate }),
     // 基准区间跟账户实际合格 NAV 的首末日期走，而不是实验创建日。
-    loadBenchmark(experiment, userMetrics.startDate ?? startDate, userMetrics.endDate ?? endDate),
-    loadEqualWeight(experiment.id, startDate, endDate, policy),
+    loadBenchmark(userMetrics.startDate ?? startDate, userMetrics.endDate ?? endDate),
   ])
   const excessBp = {
     user: userMetrics.returnBp != null && benchmark.returnBp != null
@@ -742,7 +583,6 @@ export async function computePaperMetrics(input: {
     },
     accounts: { user: userMetrics, shadow: shadowMetrics },
     benchmark,
-    equalWeightUniverse: equalWeight,
     excessBp,
     execution,
     outcomes,
@@ -750,7 +590,7 @@ export async function computePaperMetrics(input: {
       status: 'uncalibrated',
       brier: null,
       eligible: false,
-      note: '尚无 calibration_status=calibrated 的校准记录；概率只记录，不进入阶段门。',
+      note: '不再计算概率校准与 Brier 分数；以分组实测正确率代替。',
     },
     notes,
   }

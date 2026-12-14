@@ -2,24 +2,39 @@ import crypto from 'crypto'
 import { getDb } from '../db'
 import {
   createPaperExperiment,
+  getActivePaperAuthorization,
   getCurrentPaperExperiment,
   getPaperExperiment,
   getPaperExperimentPolicy,
+  insertPaperAuthorization,
   insertPaperExperiment,
   listPaperAccounts,
+  PAPER_CONSENT_VERSION,
   PaperRepoError,
+  revokePaperAuthorizations,
   writePaperAudit,
   type CreatedPaperExperiment,
+  type PaperAuthorizationRow,
   type PaperExperimentRow,
 } from './repo'
-import { DEFAULT_PAPER_POLICY, policyHash } from './policy'
+import {
+  isPaperRiskTier,
+  paperPolicyForTier,
+  paperRiskTierOfPolicy,
+  policyHash,
+  type PaperRiskTier,
+} from './policy'
 import { dateShanghai } from '../cockpit/format'
 import { addPaperTradingDays } from './calendar'
 import { DEFAULT_PAPER_CASH_CENTS, paperCashError } from './cash'
+import { PAPER_BENCHMARK_CODE } from './metrics'
+import { cancelConfirmedOrdersForPause } from './orders'
 
 /**
- * 实验生命周期：暂停必须写原因，恢复沿用原计时，重置新建 -v2 实验。
- * 旧实验只读且保留全部账本；规则、费用、基准与政策随重置复制，只有本金可在重置时调整。
+ * 实验生命周期 = 全权委托的生命周期：
+ * - 暂停 = 吊销授权、撤销 09:15 前未截止的委托，持仓与估值保留；
+ * - 恢复 = 重新授权（政策哈希必须一致），从下一个计划周期生效；
+ * - 重置 = 旧实验只读 + 新实验重新授权；换档位只能通过重置。
  */
 
 type Row = Record<string, unknown>
@@ -54,8 +69,14 @@ async function audit(
   })
 }
 
-/** 旧实验里的在途卡在重置时统一作废；已确认委托必须先撤销或等结算。 */
-async function closeOpenCards(tx: Tx, experimentId: string, now: string): Promise<number> {
+/** 在途卡在暂停/重置时统一作废；事件类型区分暂停与重置。 */
+async function closeOpenCards(
+  tx: Tx,
+  experimentId: string,
+  now: string,
+  eventType = 'experiment_reset',
+): Promise<number> {
+  // 只处理尚未冻结的卡：confirmed 卡对应 settlement_pending 委托，暂停后仍须照常结算。
   const open = await tx.execute({
     sql: `SELECT id FROM paper_decision_cards
           WHERE experiment_id = ? AND status IN ('active','triggered')`,
@@ -75,20 +96,41 @@ async function closeOpenCards(tx: Tx, experimentId: string, now: string): Promis
       sql: `INSERT INTO paper_card_events
         (card_id, seq, event_type, from_status, to_status, payload_json, created_at)
         VALUES (?, (SELECT COALESCE(MAX(seq),0)+1 FROM paper_card_events WHERE card_id = ?),
-                'experiment_reset', NULL, 'expired', ?, ?)`,
-      args: [cardId, cardId, JSON.stringify({ experimentId }), now],
+                ?, NULL, 'expired', ?, ?)`,
+      args: [cardId, cardId, eventType, JSON.stringify({ experimentId }), now],
     })
   }
   return closed
 }
 
+/** 授权文案版本校验：客户端可省略（服务端按当前版本记录），显式传入的旧版本必须拒绝。 */
+function normalizeConsentVersion(value?: string): string {
+  const version = value?.trim()
+  if (!version) return PAPER_CONSENT_VERSION
+  if (version !== PAPER_CONSENT_VERSION) {
+    throw new PaperRepoError('INVALID_INPUT', '授权说明已更新，请刷新页面后重新确认')
+  }
+  return version
+}
+
+export interface PausePaperExperimentResult extends PaperExperimentRow {
+  canceledOrders: string[]
+  revokedAuthorizations: number
+}
+
+/**
+ * 暂停自动交易：停止新计划与新委托、撤销未截止委托、吊销授权；
+ * 持仓、估值、对账与复盘照常，已冻结委托按开盘价结算。
+ * 状态写入与撤单同一事务，避免并发暂停出现“没撤单”或“并发失败却撤了单”。
+ */
 export async function pausePaperExperiment(input: {
   experimentId: string
-  reason: string
+  reason?: string
   now?: string
-}): Promise<PaperExperimentRow> {
-  const reason = input.reason?.trim()
+}): Promise<PausePaperExperimentResult> {
+  const reason = input.reason?.trim() ?? ''
   if (!reason) throw new PaperRepoError('INVALID_INPUT', '暂停必须填写原因')
+  if (reason.length > 300) throw new PaperRepoError('INVALID_INPUT', '暂停原因最多 300 字')
   const experiment = await getPaperExperiment(input.experimentId)
   if (!experiment) throw new PaperRepoError('NOT_FOUND', '实验不存在')
   if (experiment.status !== 'active') {
@@ -98,6 +140,9 @@ export async function pausePaperExperiment(input: {
   const now = nowIso(input.now)
   const db = await getDb()
   const tx = await db.transaction('write')
+  let canceledOrders: string[] = []
+  let revokedAuthorizations = 0
+  let expiredCards = 0
   try {
     const guard = await tx.execute({
       sql: `UPDATE paper_experiments
@@ -111,26 +156,47 @@ export async function pausePaperExperiment(input: {
             WHERE experiment_id = ? AND status = 'active'`,
       args: [experiment.id],
     })
-    await audit(tx, 'experiment.paused', experiment.id, { reason }, now)
+    revokedAuthorizations = await revokePaperAuthorizations(tx, experiment.id, now)
+    canceledOrders = await cancelConfirmedOrdersForPause(tx, experiment.id, now)
+    expiredCards = await closeOpenCards(tx, experiment.id, now, 'experiment_paused')
+    await audit(tx, 'experiment.paused', experiment.id, {
+      reason,
+      canceledOrders: canceledOrders.length,
+      revokedAuthorizations,
+      expiredCards,
+    }, now)
     await tx.commit()
   } catch (err) {
     await tx.rollback().catch(() => {})
     throw err
   }
-  return (await getPaperExperiment(experiment.id)) as PaperExperimentRow
+  const paused = (await getPaperExperiment(experiment.id)) as PaperExperimentRow
+  return { ...paused, canceledOrders, revokedAuthorizations }
 }
 
-/** planned 实验开始计时；paused 实验恢复原 started_at，不因暂停重开观察期。 */
+/**
+ * 恢复自动交易 = 重新授权。政策哈希必须与实验锁定版本一致；
+ * 只 allow planned/paused，started_at 沿用原计时，不因暂停重开观察期；
+ * 每次恢复都吊销残留的有效授权并写入新的授权记录，保证同意版本是最新的。
+ */
 export async function startPaperExperiment(input: {
   experimentId: string
+  consentVersion?: string
   now?: string
 }): Promise<PaperExperimentRow> {
   const experiment = await getPaperExperiment(input.experimentId)
   if (!experiment) throw new PaperRepoError('NOT_FOUND', '实验不存在')
   if (experiment.status === 'active') return experiment
   if (experiment.status !== 'planned' && experiment.status !== 'paused') {
-    throw new PaperRepoError('INVALID_STATE', '只有未开始或已暂停的实验可以开始')
+    throw new PaperRepoError('INVALID_STATE', '只有未开始或已暂停的实验可以恢复')
   }
+
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
+  const { policy, hash } = await getPaperExperimentPolicy(experiment.id)
+  const riskTier = paperRiskTierOfPolicy(policy)
+  const accounts = await listPaperAccounts(experiment.id)
+  const user = accounts.find((account) => account.kind === 'user')
+  if (!user) throw new PaperRepoError('NOT_FOUND', '主账户不存在')
 
   const now = nowIso(input.now)
   const db = await getDb()
@@ -149,8 +215,24 @@ export async function startPaperExperiment(input: {
             WHERE experiment_id = ? AND status = 'paused'`,
       args: [experiment.id],
     })
+    await revokePaperAuthorizations(tx, experiment.id, now)
+    await insertPaperAuthorization(tx, {
+      experimentId: experiment.id,
+      accountId: user.id,
+      principalCents: experiment.initialCashCents,
+      riskTier,
+      policyVersion: policy.version,
+      policyHash: hash,
+      consentVersion,
+      grantedAt: now,
+      now,
+    })
     await audit(tx, 'experiment.started', experiment.id, {
       from: experiment.status,
+      policyVersion: policy.version,
+      policyHash: hash,
+      riskTier,
+      consentVersion,
       protocolHash: paperProtocolHash(experiment.protocolJson),
     }, now)
     await tx.commit()
@@ -161,10 +243,83 @@ export async function startPaperExperiment(input: {
   return (await getPaperExperiment(experiment.id)) as PaperExperimentRow
 }
 
+/** 显式授权（首次使用或暂停后恢复的独立入口）；换档位必须走重置。 */
+export async function grantPaperAuthorization(input: {
+  experimentId?: string | null
+  riskTier?: string
+  consentVersion?: string
+  now?: string
+}): Promise<PaperAuthorizationRow> {
+  const experiment = input.experimentId
+    ? await getPaperExperiment(input.experimentId)
+    : await getCurrentPaperExperiment()
+  if (!experiment) throw new PaperRepoError('NOT_FOUND', '实验不存在')
+  if (experiment.status === 'closed') {
+    throw new PaperRepoError('INVALID_STATE', '已关闭的实验不能授权')
+  }
+  if (experiment.status === 'paused') {
+    throw new PaperRepoError('INVALID_STATE', '已暂停的实验请通过恢复入口重新授权')
+  }
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
+  const { policy, hash } = await getPaperExperimentPolicy(experiment.id)
+  const experimentTier = paperRiskTierOfPolicy(policy)
+  const requested = input.riskTier ?? experimentTier
+  if (!isPaperRiskTier(requested)) {
+    throw new PaperRepoError('INVALID_INPUT', '风险档位只能是 standard 或 conservative')
+  }
+  if (requested !== experimentTier) {
+    throw new PaperRepoError('INVALID_INPUT', '更换风险档位需重置账户后重新授权')
+  }
+  const user = (await listPaperAccounts(experiment.id)).find((account) => account.kind === 'user')
+  if (!user) throw new PaperRepoError('NOT_FOUND', '主账户不存在')
+  const now = nowIso(input.now)
+  const db = await getDb()
+  const tx = await db.transaction('write')
+  try {
+    const existingR = await tx.execute({
+      sql: `SELECT * FROM paper_authorizations
+            WHERE experiment_id = ? AND revoked_at IS NULL LIMIT 1`,
+      args: [experiment.id],
+    })
+    if (existingR.rows.length) {
+      await tx.rollback()
+      const current = await getActivePaperAuthorization(experiment.id)
+      if (!current) throw new PaperRepoError('INVALID_STATE', '授权状态已变化，请重试')
+      return current
+    }
+    const auth = await insertPaperAuthorization(tx, {
+      experimentId: experiment.id,
+      accountId: user.id,
+      principalCents: experiment.initialCashCents,
+      riskTier: experimentTier,
+      policyVersion: policy.version,
+      policyHash: hash,
+      consentVersion,
+      grantedAt: now,
+      now,
+    })
+    await audit(tx, 'experiment.authorized', experiment.id, {
+      authorizationId: auth.id,
+      riskTier: experimentTier,
+      consentVersion,
+      policyVersion: policy.version,
+      policyHash: hash,
+    }, now)
+    await tx.commit()
+    return auth
+  } catch (err) {
+    await tx.rollback().catch(() => {})
+    throw err
+  }
+}
+
 export interface CreateDefaultPaperExperimentInput {
   name?: string
   initialCashCents?: number
+  /** 基准固定为上证指数；保留字段只为拒绝旧客户端传入其他基准。 */
   benchmarkCode?: string
+  riskTier?: PaperRiskTier
+  consentVersion?: string
   plannedTradingDays?: number
   protocolVersion?: string
   protocolNote?: string
@@ -172,23 +327,29 @@ export interface CreateDefaultPaperExperimentInput {
 }
 
 /**
- * 新实验只锁服务端协议；客户端只能选本金与基准，不能自带一份“更宽松”的协议。
- * 同一时间保留一个未结束实验，避免两个 active 抢“当前”上下文。
+ * 新实验只锁服务端协议；客户端只能选本金与风险档位，不能自带一份“更宽松”的协议。
+ * 授权与实验同事务写入：没有授权记录，自动交易不会启动。
  */
 export async function createDefaultPaperExperiment(
   input: CreateDefaultPaperExperimentInput = {},
 ): Promise<CreatedPaperExperiment> {
-  const name = (input.name?.trim() || 'L1 前向纸面').trim()
+  const name = (input.name?.trim() || '虚拟投资经理').trim()
   if (name.length > 80) throw new PaperRepoError('INVALID_INPUT', '实验名称最多 80 字')
 
   const cash = input.initialCashCents ?? DEFAULT_PAPER_CASH_CENTS
   const cashError = paperCashError(cash)
   if (cashError) throw new PaperRepoError('INVALID_INPUT', cashError)
 
-  const benchmarkCode = (input.benchmarkCode?.trim() || 'H00300').toUpperCase()
-  if (!/^[A-Z0-9][A-Z0-9._-]{1,23}$/.test(benchmarkCode)) {
-    throw new PaperRepoError('INVALID_INPUT', '基准代码格式不正确')
+  const benchmarkCode = PAPER_BENCHMARK_CODE
+  if (input.benchmarkCode && input.benchmarkCode.trim().toUpperCase() !== benchmarkCode) {
+    throw new PaperRepoError('INVALID_INPUT', `基准固定为上证指数 ${benchmarkCode}`)
   }
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
+  const riskTier = input.riskTier ?? 'standard'
+  if (!isPaperRiskTier(riskTier)) {
+    throw new PaperRepoError('INVALID_INPUT', '风险档位只能是 standard 或 conservative')
+  }
+  const policy = paperPolicyForTier(riskTier)
   const plannedTradingDays = input.plannedTradingDays ?? 250
   if (!Number.isSafeInteger(plannedTradingDays) || plannedTradingDays < 1 || plannedTradingDays > 1_000) {
     throw new PaperRepoError('INVALID_INPUT', '计划交易日须为 1–1000 的整数')
@@ -212,50 +373,34 @@ export async function createDefaultPaperExperiment(
   const now = nowIso(input.now)
   const startDate = dateShanghai(now)
   const plannedEndDate = await addPaperTradingDays(startDate, plannedTradingDays)
-  const benchmarkBasis = /^H0\d{4}$/i.test(benchmarkCode) ? 'total_return_index' : 'price_index'
+  const benchmarkBasis = 'price_index'
   const protocol = {
-    version: 'paper-protocol-v1',
+    version: 'paper-protocol-v2',
     lockedAt: now,
-    objective: '用真实 A 股数据、虚拟资金和官方开盘价纸面成交，检验这套投研方法是否值得继续投入。',
+    objective: '把虚拟资金全权交给投资经理 agent：收盘后决策、次日开盘在风控内自动成交，检验这套方法是否值得继续投入。',
     scope: '沪深主板、创业板、科创板；不接券商、不碰真钱、不构成投资建议。',
     initialCashCents: cash,
-    benchmark: { code: benchmarkCode, basis: benchmarkBasis },
+    riskTier,
+    benchmark: { code: benchmarkCode, basis: benchmarkBasis, note: '价格指数，不含股息' },
     plannedTradingDays,
     dailyRhythm: {
       preopen: '08:30',
-      confirmCutoff: '09:15',
+      cutoff: '09:15',
       settle: '16:20',
       nav: '16:30',
       review: '17:00',
       outcomes: '17:15',
+      agentOutcomes: '17:20',
       nextDayCards: '17:30',
+      agentPlan: '17:35',
       weekly: 'Saturday 10:00',
-    },
-    gates: {
-      L1_TO_L2: {
-        minValidDays: 120,
-        minLastCardAgeDays: 60,
-        minTriggeredCards: 30,
-        minTotal: 80,
-        minDimensionRatioBp: 6_000,
-        vetoes: ['lookahead', 'reconciliation', 'compliance'],
-      },
-      L2_TO_L3: {
-        minValidDays: 250,
-        minTriggeredCards: 100,
-        requireCalibration: true,
-        maxDrawdownBp: 1_000,
-        minSharpe: 0.5,
-        minTotal: 80,
-        minDimensionRatioBp: 6_000,
-        vetoes: ['lookahead', 'reconciliation', 'compliance'],
-      },
     },
     rules: {
       noRealOrders: true,
       noLookahead: true,
       officialOpenSettlement: true,
-      resetDoesNotChangePolicy: true,
+      autoTrading: 'authorized',
+      pausesStopNewPlans: true,
       below120Days: 'counts_only',
     },
     notes: protocolNote,
@@ -273,7 +418,9 @@ export async function createDefaultPaperExperiment(
     protocolVersion,
     benchmarkCode,
     initialCashCents: cash,
-    policy: DEFAULT_PAPER_POLICY,
+    policy,
+    riskTier,
+    consentVersion,
     startedAt: now,
     plannedEndAt: `${plannedEndDate}T15:00:00+08:00`,
     protocol,
@@ -282,6 +429,7 @@ export async function createDefaultPaperExperiment(
       plannedTradingDays,
       plannedEndDate,
       benchmarkBasis,
+      riskTier,
       createdVia: 'api',
     },
     now,
@@ -306,13 +454,15 @@ export interface ResetPaperExperimentResult {
   openCardsExpired: number
 }
 
-/** 重置 = 旧实验 closed 只读 + 新实验 reset_of 指回旧实验 + 计时重开；本金可换，规则与基准不变。 */
+/** 重置 = 旧实验 closed 只读 + 新实验 reset_of 指回旧实验 + 计时重开；本金可换，换风险档位也走这里。 */
 export async function resetPaperExperiment(input: {
   experimentId: string
   now?: string
   name?: string
   initialCashCents?: number
-  /** 显式升级：默认原样复制旧政策，只有用户勾选才采用代码内置的最新政策。 */
+  riskTier?: PaperRiskTier
+  consentVersion?: string
+  /** 显式升级：默认原样复制旧政策，只有用户勾选才采用该档位代码内置的最新政策。 */
   adoptLatestPolicy?: boolean
 }): Promise<ResetPaperExperimentResult> {
   const old = await getPaperExperiment(input.experimentId)
@@ -341,27 +491,52 @@ export async function resetPaperExperiment(input: {
 
   const generation = old.resetCount + 1
   const name = (input.name?.trim() || nextExperimentName(old.name, generation + 1)).trim()
+  if (name.length > 80) throw new PaperRepoError('INVALID_INPUT', '实验名称最多 80 字')
+  const consentVersion = normalizeConsentVersion(input.consentVersion)
   const protocol = JSON.parse(old.protocolJson || '{}') as Record<string, unknown>
   const baseline = JSON.parse(old.baselineJson || '{}') as Record<string, unknown>
   const config = JSON.parse(old.configJson || '{}') as Record<string, unknown>
-  // 规则、费用、基准与政策随重置原样复制；只有本金变化会写入新实验的协议与基线。
+  // 规则与费用随重置原样复制；本金、基准、风险档位变化会写入新实验的协议与基线。
   if (cashChanged) {
     protocol.initialCashCents = nextCash
-    protocol.lockedAt = now
     baseline.initialCashCents = nextCash
     baseline.cashCents = nextCash
     baseline.capturedAt = now
   }
+  const benchmarkCode = PAPER_BENCHMARK_CODE
+  const benchmarkChanged = old.benchmarkCode !== benchmarkCode
+  if (benchmarkChanged) {
+    protocol.benchmark = { code: benchmarkCode, basis: 'price_index', note: '价格指数，不含股息' }
+    baseline.benchmarkCode = benchmarkCode
+    baseline.benchmarkBasis = 'price_index'
+  }
   const { policy: oldPolicy } = await getPaperExperimentPolicy(old.id)
-  const policyUpgraded = input.adoptLatestPolicy === true
-    && DEFAULT_PAPER_POLICY.version !== oldPolicy.version
-  const policy = policyUpgraded ? DEFAULT_PAPER_POLICY : oldPolicy
+  const oldTier = paperRiskTierOfPolicy(oldPolicy)
+  const nextTier = input.riskTier ?? oldTier
+  if (!isPaperRiskTier(nextTier)) {
+    throw new PaperRepoError('INVALID_INPUT', '风险档位只能是 standard 或 conservative')
+  }
+  const tierChanged = nextTier !== oldTier
+  const latestForTier = paperPolicyForTier(nextTier)
+  const policyUpgraded = !tierChanged
+    && input.adoptLatestPolicy === true
+    && latestForTier.version !== oldPolicy.version
+  const policy = tierChanged || policyUpgraded ? latestForTier : oldPolicy
+  if (tierChanged) {
+    protocol.riskTierChange = { from: oldTier, to: nextTier, at: now }
+    config.riskTierChange = { from: oldTier, to: nextTier, at: now }
+    protocol.riskTier = nextTier
+  }
   if (policyUpgraded) {
     protocol.policyUpgrade = { from: oldPolicy.version, to: policy.version, at: now }
     config.policyUpgrade = { from: oldPolicy.version, to: policy.version, at: now }
   }
+  if (cashChanged || benchmarkChanged || tierChanged || policyUpgraded) {
+    protocol.lockedAt = now
+  }
 
   let openCardsExpired = 0
+  let revokedAuthorizations = 0
   let newExperimentId = ''
   const tx = await db.transaction('write')
   try {
@@ -378,18 +553,21 @@ export async function resetPaperExperiment(input: {
       args: [now, old.id],
     })
     openCardsExpired = await closeOpenCards(tx, old.id, now)
+    revokedAuthorizations = await revokePaperAuthorizations(tx, old.id, now)
 
     const inserted = await insertPaperExperiment(tx, {
       name,
       protocolVersion: old.protocolVersion,
-      benchmarkCode: old.benchmarkCode,
+      benchmarkCode,
       initialCashCents: nextCash,
       policy,
+      riskTier: nextTier,
+      consentVersion,
       startedAt: now,
       plannedEndAt: plannedEndAfterReset(old, now),
       protocol,
       baseline,
-      config: { ...config, resetFrom: old.id, generation },
+      config: { ...config, riskTier: nextTier, resetFrom: old.id, generation },
       now,
     })
     newExperimentId = inserted.experimentId
@@ -408,12 +586,17 @@ export async function resetPaperExperiment(input: {
       newExperimentId,
       generation,
       openCardsExpired,
+      revokedAuthorizations,
       protocolHash: paperProtocolHash(old.protocolJson),
       initialCashCentsFrom: old.initialCashCents,
       initialCashCentsTo: nextCash,
       policyVersionFrom: oldPolicy.version,
       policyVersionTo: policy.version,
       policyUpgraded,
+      riskTierFrom: oldTier,
+      riskTierTo: nextTier,
+      benchmarkCodeFrom: old.benchmarkCode,
+      benchmarkCodeTo: benchmarkCode,
     }, now)
     await audit(tx, 'experiment.reset.created', old.id, {
       newExperimentId,
@@ -439,49 +622,6 @@ export async function resetPaperExperiment(input: {
     },
     openCardsExpired,
   }
-}
-
-export interface PaperExperimentHistoryItem {
-  id: string
-  name: string
-  status: PaperExperimentRow['status']
-  resetCount: number
-  resetOf: string | null
-  validDays: number
-  startedAt: string | null
-  endedAt: string | null
-  createdAt: string
-}
-
-/** 沿 reset_of 链回溯并向前展开，给 UI 展示版本谱系。 */
-export async function listPaperExperimentHistory(experimentId: string): Promise<PaperExperimentHistoryItem[]> {
-  const db = await getDb()
-  const rows = await db.execute({
-    sql: `WITH RECURSIVE lineage(id) AS (
-            SELECT id FROM paper_experiments WHERE id = ?
-            UNION
-            SELECT e.reset_of FROM paper_experiments e
-              JOIN lineage l ON e.id = l.id WHERE e.reset_of IS NOT NULL
-            UNION
-            SELECT e.id FROM paper_experiments e
-              JOIN lineage l ON e.reset_of = l.id WHERE e.reset_of IS NOT NULL
-          )
-          SELECT id, name, status, reset_count, reset_of, valid_days, started_at, ended_at, created_at
-          FROM paper_experiments WHERE id IN (SELECT id FROM lineage)
-          ORDER BY created_at, id`,
-    args: [experimentId],
-  })
-  return rows.rows.map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    status: String(row.status) as PaperExperimentRow['status'],
-    resetCount: Number(row.reset_count),
-    resetOf: row.reset_of == null ? null : String(row.reset_of),
-    validDays: Number(row.valid_days),
-    startedAt: row.started_at == null ? null : String(row.started_at),
-    endedAt: row.ended_at == null ? null : String(row.ended_at),
-    createdAt: String(row.created_at),
-  }))
 }
 
 

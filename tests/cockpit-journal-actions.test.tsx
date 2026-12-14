@@ -2,14 +2,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
- * 复盘操作必须留在当前路由：replace('/research') 会丢掉 ?edit= 并重挂载页面，
+ * 复盘操作必须留在当前路由：replace('/agent?tab=research') 会丢掉 ?edit= 并重挂载页面，
  * 把正在编辑的论点草稿清空；示例日志只读。
  */
 
 const replace = vi.fn()
 
 vi.mock('next/router', () => ({
-  useRouter: () => ({ asPath: '/research?edit=thesis-1', pathname: '/research', push: vi.fn(), replace }),
+  useRouter: () => ({ asPath: '/agent?tab=research&edit=thesis-1', pathname: '/agent', push: vi.fn(), replace }),
 }))
 
 const { JournalEntryActions } = await import('@/components/cockpit/journal-actions')
@@ -41,7 +41,7 @@ describe('研究日志条目操作', () => {
     fireEvent.change(screen.getByLabelText('复盘备注'), { target: { value: '事后看，等待广度确认是对的' } })
     fireEvent.click(screen.getByRole('button', { name: '保存复盘' }))
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/research?edit=thesis-1', undefined, { scroll: false }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/agent?tab=research&edit=thesis-1', undefined, { scroll: false }))
   })
 
   it('示例日志只读，不渲染补记与删除操作', () => {

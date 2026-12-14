@@ -28,6 +28,7 @@ const PAPER_TABLES = [
   'paper_cash_entries', 'paper_positions', 'paper_nav', 'paper_risk_events',
   'paper_risk_state', 'paper_reconciliations', 'paper_reviews',
   'paper_dividend_entitlements', 'paper_audit_log', 'paper_decision_outcomes',
+  'paper_authorizations',
   'fund_basics',
 ]
 

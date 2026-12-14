@@ -19,17 +19,19 @@ import { loadPaperFeatureBundle, type HeldPositionInput } from './features'
 import { derivePositions, portfolioMarketValue } from './ledger'
 import { calcFees } from './market'
 import { ensurePaperMarketData } from './market-data'
-import { resolvePaperBenchmarkCode } from './metrics'
+import { PAPER_BENCHMARK_CODE } from './metrics'
 import { syncPaperSymbolMeta, syncPaperUniverse } from './meta'
 import { confirmPaperOrder, freezePaperOrders, settlePaperOrders } from './orders'
 import { stableStringify } from './policy'
 import {
   clearPaperMissingPriceState,
+  getActivePaperExperiment,
   getPaperAccount,
-  getPaperExperiment,
   getPaperExperimentPolicy,
   getPaperNavCents,
+  getPaperOperationalExperiment,
   getPaperRiskState,
+  hasActivePaperAuthorization,
   listPaperAccounts,
   loadClosePriceCents,
   loadLatestClosePriceCents,
@@ -59,35 +61,6 @@ export interface PaperJobResult {
   reason?: string
   tradeDate: string
   detail: Record<string, unknown>
-}
-
-async function activeExperiment(experimentId?: string | null): Promise<PaperExperimentRow | null> {
-  if (experimentId) {
-    const experiment = await getPaperExperiment(experimentId)
-    return experiment && experiment.status === 'active' ? experiment : null
-  }
-  const db = await getDb()
-  const r = await db.execute({
-    sql: `SELECT id FROM paper_experiments WHERE status = 'active'
-          ORDER BY created_at DESC LIMIT 1`,
-    args: [],
-  })
-  return r.rows.length ? getPaperExperiment(str(r.rows[0].id)) : null
-}
-
-/** 暂停只停止新增决策；截止仍要跑，否则已确认委托会一直挂在 confirmed 上无法收口。 */
-async function experimentForOperations(experimentId?: string | null): Promise<PaperExperimentRow | null> {
-  if (experimentId) {
-    const experiment = await getPaperExperiment(experimentId)
-    return experiment && (experiment.status === 'active' || experiment.status === 'paused') ? experiment : null
-  }
-  const db = await getDb()
-  const r = await db.execute({
-    sql: `SELECT id FROM paper_experiments WHERE status IN ('active','paused')
-          ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 1`,
-    args: [],
-  })
-  return r.rows.length ? getPaperExperiment(str(r.rows[0].id)) : null
 }
 
 /** 手动触发接口也要守住时点：不能提前把当天卡作废或按不存在的收盘价结算。 */
@@ -151,7 +124,7 @@ async function benchmarkReturn(input: {
   tradeDate: string
 }): Promise<{ code: string; closeCents: number | null; prevCloseCents: number | null; returnBp: number | null }> {
   const db = await getDb()
-  const code = await resolvePaperBenchmarkCode(input.code, addCalendarDays(input.tradeDate, -30))
+  const code = input.code || PAPER_BENCHMARK_CODE
   const r = await db.execute({
     sql: `SELECT trade_date, close FROM market_bars
           WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
@@ -174,7 +147,7 @@ export async function runPaperNavAndReconcile(input: {
 }): Promise<PaperJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', tradeDate, detail: {} }
@@ -191,7 +164,7 @@ export async function runPaperNavAndReconcile(input: {
     const reconciliations: Record<string, string> = {}
     const navs: Record<string, number> = {}
     for (const account of accounts) {
-      if (account.status !== 'active') continue
+      if (account.status !== 'active' && account.status !== 'paused') continue
       // 事后补写只能用“至今未再变动的账本”复算：之后有成交/分红就会把未来仓位算进历史净值。
       if (date !== tradeDate) {
         const changed = await db.execute({
@@ -316,7 +289,7 @@ export async function runPaperCards(input: {
   const barsDate = input.barsDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
   const mode = input.mode ?? 'next_day'
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getActivePaperExperiment(input.experimentId)
   const empty = (reason: string, cardTradeDate = barsDate): PaperCardsJobResult => ({
     skipped: true, reason, tradeDate: barsDate, cardTradeDate, cards: 0, observe: 0, warnings: [], detail: {},
   })
@@ -469,8 +442,11 @@ export async function runPaperPreopen(input: {
 }): Promise<PaperJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getActivePaperExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', tradeDate, detail: {} }
+  }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', tradeDate, detail: {} }
   }
@@ -607,8 +583,11 @@ export async function runPaperShadowExecution(input: {
 }): Promise<PaperJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getActivePaperExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', tradeDate, detail: {} }
+  }
   // 补跑不得在 09:15 之后补造影子成交。
   if (Date.parse(now) >= Date.parse(`${tradeDate}T09:15:00+08:00`)) {
     return { skipped: true, reason: 'PAST_CUTOFF', tradeDate, detail: {} }
@@ -710,7 +689,7 @@ export async function runPaperCutoff(input: {
 }): Promise<PaperJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await experimentForOperations(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', tradeDate, detail: {} }
@@ -771,7 +750,7 @@ export async function runPaperSettle(input: {
 }): Promise<PaperJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await experimentForOperations(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', tradeDate, detail: {} }
@@ -1088,20 +1067,12 @@ function buildDailyNarrative(facts: DailyFacts): string {
     + `${shadow?.navCents == null ? '不可用' : `¥${(shadow.navCents / 100).toFixed(2)}`}，`
     + `日变动 ${bpText(shadow?.returnBp ?? null)}；基准 ${facts.benchmark.code} ${bpText(facts.benchmark.returnBp)}。`)
   lines.push(`决策卡 ${facts.cards.total} 张，候选买入 ${facts.cards.candidates} 张；`
-    + `用户委托 ${Object.values(facts.orders).reduce((sum, n) => sum + n, 0)} 笔，成交 ${facts.fills.length} 笔；`
-    + `计划执行率 ${facts.executionRateBp == null ? '不可用' : `${(facts.executionRateBp / 100).toFixed(1)}%`}。`)
+    + `自动委托 ${Object.values(facts.orders).reduce((sum, n) => sum + n, 0)} 笔，成交 ${facts.fills.length} 笔。`)
   if (facts.fills.length) {
     lines.push('成交明细：' + facts.fills.map((f) =>
       `${f.symbolCode} ${f.side === 'buy' ? '买' : '卖'} ${f.qty} 股 @ ¥${(f.priceCents / 100).toFixed(2)}，费用 ¥${(f.feesCents / 100).toFixed(2)}`,
     ).join('；') + '。')
   }
-  const deviationCounts = facts.deviations.reduce<Record<string, number>>((acc, d) => {
-    acc[d.reason] = (acc[d.reason] ?? 0) + 1
-    return acc
-  }, {})
-  lines.push('偏离原因：' + (Object.keys(deviationCounts).length
-    ? Object.entries(deviationCounts).map(([reason, n]) => `${reason} ${n}`).join('，')
-    : '无') + '。')
   lines.push('对账：' + (Object.keys(facts.reconciliations).length
     ? Object.entries(facts.reconciliations).map(([kind, status]) => `${kind === 'user' ? '主账户' : '影子'} ${status}`).join('；')
     : '今日未生成对账记录') + '。')
@@ -1160,7 +1131,7 @@ export async function runPaperDailyReview(input: {
 }): Promise<PaperReviewResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', tradeDate, detail: {} }
@@ -1189,7 +1160,7 @@ export async function runPaperDailyReview(input: {
   }
 }
 
-/** 周六 10:00 周复盘：本周净值/超额/回撤/成交/费用/执行率；错过周六则在之后每日补跑同一周。 */
+/** 周六 10:00 周复盘：本周净值/超额/回撤/成交/费用；错过周六则在之后每日补跑同一周。 */
 export async function runPaperWeeklyReview(input: {
   experimentId?: string | null
   tradeDate?: string
@@ -1197,7 +1168,7 @@ export async function runPaperWeeklyReview(input: {
 }): Promise<PaperReviewResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   const periodEnd = weeklyPeriodEnd(tradeDate)
   const periodStart = addCalendarDays(periodEnd, -5)
@@ -1236,7 +1207,7 @@ export async function runPaperWeeklyReview(input: {
       feesCents: num(fillsR.rows[0]?.fees),
     }
   }
-  const benchmarkCode = await resolvePaperBenchmarkCode(experiment.benchmarkCode, periodStart)
+  const benchmarkCode = PAPER_BENCHMARK_CODE
   const benchmarkR = await db.execute({
     sql: `SELECT trade_date, close FROM market_bars
           WHERE code = ? AND trade_date BETWEEN ? AND ? AND adjust_type = 'raw'
@@ -1270,8 +1241,6 @@ export async function runPaperWeeklyReview(input: {
     `成交 ${((summary.user as { fills: number } | undefined)?.fills ?? 0) + ((summary.shadow as { fills: number } | undefined)?.fills ?? 0)} 笔，`
       + `费用合计 ¥${((((summary.user as { feesCents: number } | undefined)?.feesCents ?? 0)
         + ((summary.shadow as { feesCents: number } | undefined)?.feesCents ?? 0)) / 100).toFixed(2)}。`,
-    `计划执行率 ${executionRateBp == null ? '不可用' : `${(executionRateBp / 100).toFixed(1)}%`}；`
-      + '低于 80% 时先看偏离原因，再看收益。',
     '下周关注：候选池变化、行业强弱与数据质量修复；不做主观评价。',
   ].join('\n')
 
@@ -1314,7 +1283,7 @@ export async function runPaperEvaluateOutcomes(input: {
 }): Promise<PaperJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = input.now ?? new Date().toISOString()
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   const db = await getDb()
   // 最长 60 日观察窗 + 行情入库延迟留 30 日余量；缺当日行情时下次还能重新评估。
@@ -1328,7 +1297,7 @@ export async function runPaperEvaluateOutcomes(input: {
           ORDER BY trade_date ASC`,
     args: [experiment.id, lookback],
   })
-  const benchmark = await resolvePaperBenchmarkCode(experiment.benchmarkCode, lookback)
+  const benchmark = PAPER_BENCHMARK_CODE
   const horizons: Array<5 | 20 | 60> = [5, 20, 60]
   let evaluated = 0
   for (const card of cardsR.rows) {

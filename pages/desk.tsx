@@ -4,6 +4,7 @@ import type { GetServerSideProps } from 'next'
 import { useRouter } from 'next/router'
 import { CloudSun, Gauge, Loader2, Radar, RefreshCw, ShieldAlert, Timer, TrendingUp } from 'lucide-react'
 import AppShell from '@/components/app-shell'
+import { TodayTabs } from '@/components/TodayTabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InvestigationSheet, type InvestigationTarget } from '@/components/desk/investigation-sheet'
@@ -320,7 +321,6 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
       </Head>
       <AppShell
         title="投研台"
-        subtitle="市场判断、行业台账与风险预警"
         scrollable={false}
         actions={(
           <Button size="sm" variant="outline" disabled={refreshing} onClick={() => void refresh()}>
@@ -330,7 +330,16 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
         )}
       >
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className={`shrink-0 pt-6 ${CONTENT_GUTTER}`}>
+          <div className={`shrink-0 ${CONTENT_GUTTER}`}>
+            <header className="flex flex-wrap items-start justify-between gap-3 pb-4 pt-6">
+              <div className="min-w-0">
+                <h1 className="sr-only">投研台</h1>
+                <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+                  市场判断、行业台账与风险预警
+                </p>
+              </div>
+              <TodayTabs />
+            </header>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-4 py-2 text-[13px] text-muted-foreground ring-1 ring-foreground/10">
               <span className="flex items-center gap-1.5 font-medium text-foreground">
                 <Radar className="size-3.5" />

@@ -506,7 +506,7 @@ async function notifyAudit(view: ThesisAuditView): Promise<void> {
       severity: view.verdict === 'broken' ? 'critical' : 'warn',
       title: `论点巡检：${view.thesisTitle}`.slice(0, 200),
       body: view.summary.slice(0, 1000),
-      deepLink: '/research',
+      deepLink: '/agent?tab=research',
     })
   } catch (err) {
     console.error('[thesis-audit] notify', err instanceof Error ? err.message : err)

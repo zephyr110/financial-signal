@@ -198,7 +198,11 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 24, name: '安全动作扩围到驾驶舱面板编辑', up: migrationAgentActionPanelEditTypes },
   { version: 25, name: '论点巡检与研究值守', up: migrationResearchDesk },
   { version: 26, name: '研究任务计划（Playbook）', up: migrationResearchPlay },
+  { version: 27, name: '模拟盘预授权（本金/风险档位/授权哈希）', up: migrationPaperAuthorizations },
 ];
+
+/** 当前代码期望的最新 schema 版本；恢复演练用它对照备份库的版本。 */
+export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 /** agent_action.type 的 CHECK 值列表；与 TS 联合共用 AGENT_ACTION_TYPES。 */
 const AGENT_ACTION_TYPE_LIST = AGENT_ACTION_TYPES.map((type) => `'${type}'`).join(',');
@@ -1104,6 +1108,47 @@ async function migrationResearchPlay(db) {
     'CREATE INDEX IF NOT EXISTS idx_investigations_symbol ON desk_investigations(symbol_code, created_at DESC)',
   )
   await migrationAgentActionResearchPlayTypes(db)
+}
+
+/** v27：全权委托的授权留痕。有效授权 = revoked_at IS NULL，每个实验最多一条。
+ *  升级时只回填仍在 active 的实验：暂停即代表授权已失效，恢复需重新授权。 */
+async function migrationPaperAuthorizations(db) {
+  const tx = await db.transaction('write')
+  try {
+    await tx.executeMultiple(`
+      CREATE TABLE IF NOT EXISTS paper_authorizations (
+        id TEXT PRIMARY KEY,
+        experiment_id TEXT NOT NULL REFERENCES paper_experiments(id),
+        account_id TEXT NOT NULL REFERENCES paper_accounts(id),
+        principal_cents INTEGER NOT NULL CHECK (principal_cents > 0),
+        risk_tier TEXT NOT NULL CHECK (risk_tier IN ('standard','conservative')),
+        policy_version TEXT NOT NULL,
+        policy_hash TEXT NOT NULL,
+        consent_version TEXT NOT NULL,
+        granted_at TEXT NOT NULL,
+        revoked_at TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_paper_authorizations_active
+        ON paper_authorizations(experiment_id) WHERE revoked_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_paper_authorizations_experiment
+        ON paper_authorizations(experiment_id, granted_at DESC);
+      INSERT OR IGNORE INTO paper_authorizations
+        (id, experiment_id, account_id, principal_cents, risk_tier, policy_version,
+         policy_hash, consent_version, granted_at, created_at)
+      SELECT 'auth-backfill-' || e.id, e.id, a.id, e.initial_cash_cents, 'standard',
+             e.policy_version, COALESCE(p.policy_hash, ''), 'backfill-v1',
+             COALESCE(e.started_at, e.created_at), e.created_at
+      FROM paper_experiments e
+      JOIN paper_accounts a ON a.experiment_id = e.id AND a.kind = 'user'
+      LEFT JOIN paper_policy_versions p ON p.version = e.policy_version
+      WHERE e.status = 'active' AND e.initial_cash_cents > 0;
+    `)
+    await tx.commit()
+  } catch (err) {
+    try { await tx.rollback() } catch { /* tx already closed */ }
+    throw err
+  }
 }
 
 async function migrationAgentActionResearchPlayTypes(db) {
@@ -2386,21 +2431,27 @@ export async function getNeedsDeepAnalysis(limit = 30, afterId = 0) {
   return result.rows;
 }
 
-/** Get high-signal news (≥3) from the past N hours for event thread detection. */
-export async function getHighSignalNews(hoursBack = 24, limit = 100) {
+/**
+ * Get high-signal news (≥3) from the past N hours for event thread detection.
+ * 传 asOf 时把窗口锚定到该时点并排除之后发布的新闻（前视审计用）。
+ */
+export async function getHighSignalNews(hoursBack = 24, limit = 100, asOf?: string | Date | null) {
   const db = await getDb();
-  const since = new Date(Date.now() - hoursBack * 60 * 60 * 1000).toISOString();
+  const parsed = asOf ? new Date(asOf) : null;
+  const endMs = parsed && Number.isFinite(parsed.getTime()) ? parsed.getTime() : Date.now();
+  const since = new Date(endMs - hoursBack * 60 * 60 * 1000).toISOString();
+  const until = new Date(endMs).toISOString();
   const result = await db.execute({
     sql: `
       SELECT n.*, a.id as analysis_id, a.signal_score, a.category, a.industries, a.companies,
              a.sentiment, a.summary, a.deep_analysis, a.tags
       FROM news_archive n
       JOIN analysis_result a ON a.news_id = n.id
-      WHERE a.signal_score >= 3 AND n.published_at >= ?
+      WHERE a.signal_score >= 3 AND n.published_at >= ? AND n.published_at <= ?
       ORDER BY n.published_at DESC
       LIMIT ?
     `,
-    args: [since, limit],
+    args: [since, until, limit],
   });
   return result.rows;
 }

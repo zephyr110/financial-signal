@@ -324,7 +324,7 @@ describe('研究助手编辑自选与研究笔记', () => {
     expect(row.confidence).toBe('低')
     expect(JSON.parse(String(row.invalidation_json))).toEqual(['批价跌破 800 元'])
     expect(notifyMock.createNotification).toHaveBeenLastCalledWith(
-      expect.objectContaining({ deepLink: '/research' }),
+      expect.objectContaining({ deepLink: '/agent?tab=research' }),
     )
 
     await expect(actions.proposeAgentAction({

@@ -44,21 +44,29 @@ describe('模拟盘总览', () => {
   it('默认创建锁定服务端协议，默认资金与基准符合规格', async () => {
     const created = await lifecycle.createDefaultPaperExperiment({ now: NOW })
     expect(created.experiment.status).toBe('active')
-    expect(created.experiment.benchmarkCode).toBe('H00300')
+    expect(created.experiment.benchmarkCode).toBe('000001.SH')
     expect(created.experiment.initialCashCents).toBe(20_000_000)
     expect(created.experiment.protocolVersion).toBe('v1')
     expect(created.accounts.map((a) => a.kind).sort()).toEqual(['shadow', 'user'])
 
     const protocol = JSON.parse(created.experiment.protocolJson)
-    expect(protocol.version).toBe('paper-protocol-v1')
-    expect(protocol.benchmark).toEqual({ code: 'H00300', basis: 'total_return_index' })
-    expect(protocol.gates.L1_TO_L2.minValidDays).toBe(120)
-    expect(protocol.gates.L2_TO_L3.minTriggeredCards).toBe(100)
+    expect(protocol.version).toBe('paper-protocol-v2')
+    expect(protocol.benchmark).toEqual({ code: '000001.SH', basis: 'price_index', note: '价格指数，不含股息' })
+    expect(protocol.riskTier).toBe('standard')
     expect(protocol.rules.noRealOrders).toBe(true)
 
     const config = JSON.parse(created.experiment.configJson)
     expect(config.plannedTradingDays).toBe(250)
-    expect(config.benchmarkBasis).toBe('total_return_index')
+    expect(config.benchmarkBasis).toBe('price_index')
+    expect(config.riskTier).toBe('standard')
+
+    const auths = await db.execute({
+      sql: 'SELECT risk_tier, revoked_at FROM paper_authorizations WHERE experiment_id = ?',
+      args: [created.experiment.id],
+    })
+    expect(auths.rows).toHaveLength(1)
+    expect(auths.rows[0].risk_tier).toBe('standard')
+    expect(auths.rows[0].revoked_at).toBeNull()
     expect(config.createdVia).toBe('api')
     expect(config.plannedEndDate > '2026-06-01').toBe(true)
   })
@@ -80,7 +88,7 @@ describe('模拟盘总览', () => {
   it('有实验时总览返回账户与待办；暂停后直接给恢复动作', async () => {
     const active = await summaryMod.buildPaperSummary()
     expect(active.setupRequired).toBe(false)
-    expect(active.experiment?.benchmarkCode).toBe('H00300')
+    expect(active.experiment?.benchmarkCode).toBe('000001.SH')
     expect(active.accounts).toHaveLength(2)
     expect(active.today.headline.length).toBeGreaterThan(0)
     expect(active.today.todos.length).toBeGreaterThan(0)

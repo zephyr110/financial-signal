@@ -15,14 +15,16 @@ import { sizePositionCents, type CardEvidence } from './cards'
 import { loadPaperFeatureBundle } from './features'
 import { derivePositions, portfolioMarketValue } from './ledger'
 import { calcFees, isFundBoard, lotRuleFor } from './market'
-import { resolvePaperBenchmarkCode } from './metrics'
+import { PAPER_BENCHMARK_CODE } from './metrics'
 import { floorDiv } from './money'
 import { syncPaperSymbolMeta, syncPaperUniverse } from './meta'
 import { AGENT_CARD_PREFIX } from './agent-tags'
 import { confirmPaperOrder } from './orders'
 import {
-  getPaperExperiment,
+  getActivePaperExperiment,
   getPaperExperimentPolicy,
+  getPaperOperationalExperiment,
+  hasActivePaperAuthorization,
   listPaperAccounts,
   loadClosePriceCents,
   loadLatestClosePriceCents,
@@ -100,20 +102,6 @@ function parseArray(value: unknown): string[] {
   } catch {
     return []
   }
-}
-
-async function activeExperiment(experimentId?: string | null): Promise<PaperExperimentRow | null> {
-  if (experimentId) {
-    const experiment = await getPaperExperiment(experimentId)
-    return experiment && experiment.status === 'active' ? experiment : null
-  }
-  const db = await getDb()
-  const r = await db.execute({
-    sql: `SELECT id FROM paper_experiments WHERE status = 'active'
-          ORDER BY created_at DESC LIMIT 1`,
-    args: [],
-  })
-  return r.rows.length ? getPaperExperiment(str(r.rows[0].id)) : null
 }
 
 function accountOf(accounts: PaperAccountRow[], kind: 'user' | 'shadow'): PaperAccountRow | null {
@@ -830,9 +818,10 @@ async function loadStopsForHoldings(experimentId: string, tradeDate: string): Pr
   return stops
 }
 
-async function loadNews(): Promise<AgentNewsSnapshot[]> {
+async function loadNews(asOf: string): Promise<AgentNewsSnapshot[]> {
   try {
-    const rows = await getHighSignalNews(48, MAX_NEWS)
+    // 决策只用 as_of 当时已发布的新闻，补跑/回放时不能看到之后的消息。
+    const rows = await getHighSignalNews(48, MAX_NEWS, asOf)
     return rows.map((row) => ({
       id: num(row.id),
       publishedAt: str(row.published_at),
@@ -991,7 +980,7 @@ export async function buildAgentContext(input: {
         : {}),
     },
     symbols,
-    news: await loadNews(),
+    news: await loadNews(input.now),
     priorDecisions: await loadPriorDecisions(input.experiment.id),
   }
   return { context, runsWarnings: bundle.warnings, nav }
@@ -1154,8 +1143,11 @@ export async function runPaperAgentPlan(input: {
   if (barsDate !== todayShanghai()) {
     return { skipped: true, reason: 'STALE_PLAN_DATE', barsDate, detail: {} }
   }
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getActivePaperExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', barsDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', barsDate, detail: {} }
+  }
   if (!(await isPaperTradingDay(barsDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', barsDate, detail: {} }
   }
@@ -1379,8 +1371,11 @@ export async function runPaperAgentExecute(input: {
 }): Promise<AgentPlanJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = isoNow(input.now)
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getActivePaperExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', barsDate: tradeDate, detail: {} }
+  if (!(await hasActivePaperAuthorization(experiment.id))) {
+    return { skipped: true, reason: 'NO_AUTHORIZATION', barsDate: tradeDate, detail: {} }
+  }
   if (!(await isPaperTradingDay(tradeDate))) {
     return { skipped: true, reason: 'NOT_TRADING_DAY', barsDate: tradeDate, detail: {} }
   }
@@ -1716,7 +1711,7 @@ export async function runPaperAgentOutcomes(input: {
 }): Promise<AgentOutcomeJobResult> {
   const tradeDate = input.tradeDate ?? todayShanghai()
   const now = isoNow(input.now)
-  const experiment = await activeExperiment(input.experimentId)
+  const experiment = await getPaperOperationalExperiment(input.experimentId)
   if (!experiment) return { skipped: true, reason: 'NO_ACTIVE_EXPERIMENT', tradeDate, detail: {} }
   const db = await getDb()
   await ensurePaperCalendar({ fromDate: tradeDate, allowNetwork: input.allowNetwork ?? process.env.NODE_ENV !== 'test' })
@@ -1730,7 +1725,7 @@ export async function runPaperAgentOutcomes(input: {
           ORDER BY d.decided_for_date ASC`,
     args: [experiment.id, lookback],
   })
-  const benchmark = await resolvePaperBenchmarkCode(experiment.benchmarkCode, lookback)
+  const benchmark = PAPER_BENCHMARK_CODE
   let evaluated = 0
   for (const row of decisionsR.rows) {
     const decisionId = str(row.id)

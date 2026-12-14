@@ -112,7 +112,7 @@ export function WatchlistRow({ item }: { item: WatchlistItem }) {
         <Hint content="录入持仓">
           <Link
             className={`ck-watch-add ${buttonVariants({ variant: 'ghost', size: 'icon-sm' })}`}
-            href={`/portfolio?add=${encodeURIComponent(item.code)}`}
+            href={`/watchlist?tab=portfolio&add=${encodeURIComponent(item.code)}`}
             aria-label={`将${item.name}录入持仓`}
           >
             <Plus aria-hidden="true" />

@@ -507,7 +507,7 @@ async function scanOne(
           severity: watch.triggerType === 'alert' ? 'warn' : 'info',
           title: `研究值守：${watch.name}`.slice(0, 200),
           body: hit.title.slice(0, 1000),
-          deepLink: '/research',
+          deepLink: '/agent?tab=research',
         })
         await db.execute({
           sql: 'UPDATE research_watch_hit SET notified_at = ? WHERE id = ?',

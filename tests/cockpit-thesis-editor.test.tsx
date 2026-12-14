@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const replace = vi.fn()
 
 vi.mock('next/router', () => ({
-  useRouter: () => ({ asPath: '/research?edit=thesis-1', pathname: '/research', push: vi.fn(), replace }),
+  useRouter: () => ({ asPath: '/agent?tab=research&edit=thesis-1', pathname: '/agent', push: vi.fn(), replace }),
 }))
 
 const { ThesisComposer } = await import('@/components/cockpit/thesis-editor')

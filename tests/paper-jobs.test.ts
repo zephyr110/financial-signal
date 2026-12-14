@@ -18,7 +18,7 @@ const PREV = '2026-05-29'
 const SATURDAY = '2026-06-06'
 const SYMBOL = '600000.SH'
 const ST_SYMBOL = '600001.SH'
-const BENCH = 'H00300'
+const BENCH = '000001.SH'
 const INITIAL = 50_000_000
 const CARD_TRIGGER = 11_000
 const CARD_STOP = 10_000
@@ -147,6 +147,14 @@ beforeAll(async () => {
     })
   }
   await db.execute({
+    sql: `INSERT INTO paper_symbol_meta
+      (symbol_code, valid_from, name, exchange, board, industry_code, industry_name, is_st,
+       lot_size, limit_pct_bp, no_price_limit, listed_at, source_id, meta_hash)
+      VALUES (?, '2020-01-01', '浦发银行', 'SH', 'main_sh', 'bank', '银行', 0, 100, 1000, 0,
+        '2000-01-01', 'test', 'meta-hash')`,
+    args: [SYMBOL],
+  })
+  await db.execute({
     sql: `INSERT INTO paper_limit_price_daily
       (symbol_code, trade_date, limit_up_cents, limit_down_cents, source_id, fetched_at)
       VALUES (?, ?, 20000, 8000, 'test', ?)`,
@@ -242,6 +250,74 @@ describe('模拟盘作业链', () => {
     expect(shadowOrders.rows).toHaveLength(1)
     expect(shadowOrders.rows[0]).toMatchObject({ account_id: shadowId, status: 'confirmed' })
     expect(Number(shadowOrders.rows[0].qty)).toBeGreaterThan(0)
+  })
+
+  it('08:30 盘前把 planned 决策自动转成委托，幂等键防重复下单', async () => {
+    const RUN = 'arun-e2-plan'
+    const DECISION = 'adec-e2-1'
+    await seedCard('card-agent', SYMBOL, D2)
+    await db.execute({
+      sql: `INSERT INTO paper_agent_runs
+        (id, experiment_id, account_id, bars_date, plan_trade_date, trigger_source, status, model,
+         prompt_version, input_json, raw_response, market_view, review, decisions_json, usage_json,
+         error_code, error_message, created_at, completed_at)
+        VALUES (?, ?, ?, ?, ?, 'scheduled', 'planned', 'deepseek-chat', 'paper-agent-v6',
+          '{}', '{}', '震荡偏强', '', '[]', '{}', NULL, NULL, ?, ?)`,
+      args: [RUN, experimentId, userId, D1, D2, now, now],
+    })
+    await db.execute({
+      sql: `INSERT INTO paper_agent_decisions
+        (id, run_id, experiment_id, account_id, seq, symbol_code, symbol_name, action, conviction,
+         thesis, evidence_json, counter_evidence_json, invalidation, planned_qty, planned_price_cents,
+         stop_price_cents, position_qty_before, card_id, order_id, status, status_reason,
+         decided_for_date, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 1, ?, '浦发银行', 'buy', 70, '测试自动转委托',
+          '["证据一","证据二"]', '["反证一"]', '跌破止损', 1000, ?, ?, 0, 'card-agent', NULL,
+          'planned', NULL, ?, ?, ?)`,
+      args: [DECISION, RUN, experimentId, userId, SYMBOL, CARD_TRIGGER, CARD_STOP, D2, now, now],
+    })
+
+    const first = await jobs.runPaperPreopen({
+      experimentId,
+      tradeDate: D2,
+      now: `${D2}T00:30:00.000Z`,
+    })
+    expect(first.skipped).toBe(false)
+
+    const ordersR = await db.execute({
+      sql: `SELECT id, status, actor, qty, client_request_id, idempotency_key
+            FROM paper_orders WHERE account_id = ? AND client_request_id = ?`,
+      args: [userId, `agent:${DECISION}`],
+    })
+    expect(ordersR.rows).toHaveLength(1)
+    expect(ordersR.rows[0]).toMatchObject({
+      status: 'confirmed',
+      actor: 'user',
+      idempotency_key: `agent:${DECISION}`,
+    })
+    expect(Number(ordersR.rows[0].qty)).toBeGreaterThan(0)
+    const decisionR = await db.execute({
+      sql: 'SELECT status, order_id FROM paper_agent_decisions WHERE id = ?',
+      args: [DECISION],
+    })
+    expect(decisionR.rows[0].status).toBe('executed')
+    expect(decisionR.rows[0].order_id).toBe(ordersR.rows[0].id)
+    const reservationR = await db.execute({
+      sql: `SELECT kind, amount_cents FROM paper_reservations
+            WHERE account_id = ? AND order_id = ?`,
+      args: [userId, ordersR.rows[0].id],
+    })
+    expect(reservationR.rows.some((row: any) =>
+      row.kind === 'cash' && Number(row.amount_cents) > 0)).toBe(true)
+
+    // 重跑盘前不能因为“决策仍在计划里”再下一单。
+    await jobs.runPaperPreopen({ experimentId, tradeDate: D2, now: `${D2}T00:40:00.000Z` })
+    const again = await db.execute({
+      sql: `SELECT COUNT(*) AS n FROM paper_orders
+            WHERE account_id = ? AND client_request_id = ?`,
+      args: [userId, `agent:${DECISION}`],
+    })
+    expect(Number(again.rows[0].n)).toBe(1)
   })
 
   it('09:15 截止冻结已确认委托并作废未确认卡', async () => {

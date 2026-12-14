@@ -127,7 +127,7 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
       // 表单收在 Disclosure 里；保存后收起并清空草稿，避免误重复提交。
       if (!editing) resetForm()
       closeDisclosure(form)
-      await router.replace('/research', undefined, { scroll: false })
+      await router.replace('/agent?tab=research', undefined, { scroll: false })
     } catch (error) {
       setError(httpErrorMessage(error, '网络连接失败，未保存论点。'))
     } finally {
@@ -301,7 +301,7 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
           disabled={busy}
           onClick={() => {
             if (editing) {
-              void router.replace('/research')
+              void router.replace('/agent?tab=research')
               return
             }
             closeDisclosure(formRef.current)
@@ -336,7 +336,7 @@ export function ThesisActions({ thesis }: { thesis: ThesisView }) {
       })
       removed = true
       setConfirming(false)
-      await router.replace('/research', undefined, { scroll: false })
+      await router.replace('/agent?tab=research', undefined, { scroll: false })
     } catch (error) {
       // 写入成功后的刷新失败必须与写入失败分开报，否则会误说「未删除」。
       setError(removed
@@ -352,7 +352,7 @@ export function ThesisActions({ thesis }: { thesis: ThesisView }) {
       <span className="ck-inline-actions">
         <Link
           className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-          href={`/research?edit=${encodeURIComponent(thesis.id)}`}
+          href={`/agent?tab=research&edit=${encodeURIComponent(thesis.id)}`}
         >
           编辑
         </Link>

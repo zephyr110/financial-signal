@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import type { PaperPolicy } from './types'
+import type { PaperRiskTier } from './risk-tier'
 
 /**
  * 默认政策：费用与风控阈值锁定在这里，写入 paper_policy_versions 后带哈希。
@@ -68,6 +69,54 @@ function deepFreeze<T>(value: T): T {
 }
 
 deepFreeze(DEFAULT_PAPER_POLICY)
+
+/** 风险档位：标准沿用 paper-v3；保守只收紧，不允许放宽到标准之上。 */
+export { PAPER_RISK_TIERS, isPaperRiskTier, type PaperRiskTier } from './risk-tier'
+
+export const CONSERVATIVE_PAPER_POLICY: PaperPolicy = deepFreeze({
+  ...DEFAULT_PAPER_POLICY,
+  version: 'paper-v3-conservative',
+  risk: {
+    ...DEFAULT_PAPER_POLICY.risk,
+    maxSingleStockBp: 1_000,
+    maxIndustryBp: 2_000,
+    maxPositions: 3,
+    maxNewPositionsPerDay: 1,
+    maxOrdersPerDay: 2,
+    minCashBufferBp: 1_000,
+    maxLossPerTradeBp: 100,
+    maxDailyLossBp: 100,
+    maxDrawdownBp: 600,
+    minConfidenceForBuy: 60,
+    sleeve: {
+      satelliteBp: 2_000,
+      singleStockBp: 400,
+      industryBp: 800,
+    },
+  },
+})
+
+export function paperPolicyForTier(tier: PaperRiskTier): PaperPolicy {
+  return tier === 'conservative' ? CONSERVATIVE_PAPER_POLICY : DEFAULT_PAPER_POLICY
+}
+
+/** 政策版本 → 档位；旧版本（v2 及之前）没有档位概念，归标准档。 */
+const POLICY_TIER_BY_VERSION: Record<string, PaperRiskTier> = {
+  'paper-v2': 'standard',
+  [DEFAULT_PAPER_POLICY.version]: 'standard',
+  [CONSERVATIVE_PAPER_POLICY.version]: 'conservative',
+}
+
+export function paperRiskTierOfPolicyVersion(version: string): PaperRiskTier {
+  const known = POLICY_TIER_BY_VERSION[version]
+  if (known) return known
+  // 新版本按命名约定兜底，避免保守档升级后旧实验被误判为标准档而放宽限额。
+  return version.includes('conservative') ? 'conservative' : 'standard'
+}
+
+export function paperRiskTierOfPolicy(policy: PaperPolicy): PaperRiskTier {
+  return paperRiskTierOfPolicyVersion(policy.version)
+}
 
 function sortValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortValue)

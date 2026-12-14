@@ -1,10 +1,8 @@
 import {
+  Activity,
   Bot,
-  Briefcase,
   CalendarDays,
-  ChartNoAxesCombined,
   FileText,
-  FlaskConical,
   ListChecks,
   Newspaper,
   NotebookPen,
@@ -20,44 +18,42 @@ export interface NavItem {
   match: (pathname: string) => boolean
 }
 
-// “今日”同时覆盖收盘简报（/today）与新闻线索（/），两个视图共用这一入口。
+// 五个一级入口：今日吸收收盘简报、新闻线索、信号分析与投研台四个视图。
 export const TODAY_ITEMS: NavItem[] = [
   {
     href: '/today',
     label: '今日',
     icon: CalendarDays,
-    match: (p) => p === '/today' || p === '/',
+    match: (p) =>
+      p === '/today' ||
+      p === '/' ||
+      p === '/desk' ||
+      p === '/analysis' ||
+      p.startsWith('/signal/') ||
+      p.startsWith('/thread/') ||
+      p.startsWith('/analytics/'),
+  },
+  {
+    href: '/paper',
+    label: '投资经理',
+    icon: Bot,
+    match: (p) => p === '/paper' || p.startsWith('/paper/'),
   },
   {
     href: '/watchlist',
-    label: '自选',
+    label: '自选与持仓',
     icon: Star,
-    match: (p) => p === '/watchlist' || p.startsWith('/stock/'),
-  },
-  { href: '/portfolio', label: '持仓', icon: Briefcase, match: (p) => p === '/portfolio' },
-  {
-    href: '/paper',
-    label: '模拟盘',
-    icon: FlaskConical,
-    match: (p) => p === '/paper' || p.startsWith('/paper/'),
+    match: (p) => p === '/watchlist' || p === '/portfolio' || p.startsWith('/stock/'),
   },
 ]
 
 export const RESEARCH_ITEMS: NavItem[] = [
-  { href: '/desk', label: '投研台', icon: Radar, match: (p) => p === '/desk' },
-  { href: '/research', label: '研究笔记', icon: NotebookPen, match: (p) => p === '/research' },
-  {
-    href: '/analysis',
-    label: '信号分析',
-    icon: ChartNoAxesCombined,
-    match: (p) =>
-      p === '/analysis' || p.startsWith('/signal/') || p.startsWith('/thread/') || p === '/analytics/value',
-  },
   {
     href: '/agent',
-    label: '研究助手',
-    icon: Bot,
-    match: (p) => p === '/agent' || p.startsWith('/agent/'),
+    label: '研究',
+    icon: NotebookPen,
+    // 问答（/agent）与论点日记（/research）同页两 tab。
+    match: (p) => p === '/agent' || p.startsWith('/agent/') || p === '/research',
   },
 ]
 
@@ -71,14 +67,16 @@ export const SIDEBAR_GROUPS = [
   { label: '系统', items: SYSTEM_ITEMS },
 ]
 
-// 今日的两个视图；顺序即页内切换顺序。
+// 今日的四个视图；顺序即页内切换顺序。
 export const TODAY_VIEWS = [
   { href: '/today', label: '收盘简报', icon: FileText, key: 'brief' },
   { href: '/', label: '新闻线索', icon: Newspaper, key: 'news' },
+  { href: '/analysis', label: '信号分析', icon: Activity, key: 'analysis' },
+  { href: '/desk', label: '投研台', icon: Radar, key: 'desk' },
 ] as const
 
 // 手机底栏固定五个入口。显式列出 href：新增侧栏项不会悄悄挤进 grid-cols-5。
-const MOBILE_HREFS = ['/today', '/paper', '/watchlist', '/portfolio', '/tasks']
+const MOBILE_HREFS = ['/today', '/paper', '/watchlist', '/agent', '/tasks']
 const ALL_NAV_ITEMS = SIDEBAR_GROUPS.flatMap((group) => group.items)
 
 export const MOBILE_ITEMS: NavItem[] = MOBILE_HREFS

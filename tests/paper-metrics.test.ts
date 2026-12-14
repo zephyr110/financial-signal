@@ -5,16 +5,15 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { DEFAULT_PAPER_POLICY } from '../lib/paper/policy'
 
 /**
- * 指标口径：净值收益、全收益基准识别、等权再平衡成本、执行率与 cohort。
+ * 指标口径：净值收益、上证价格指数基准、执行率与 cohort。
  * 样本不足时命中率/alpha 必须为 null，只保留计数。
  */
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-metrics-test-'))
 const START = '2026-05-01T00:00:00.000Z'
 const END = '2026-06-12'
-const BENCH = 'H00300'
+const BENCH = '000001.SH'
 const SYMBOL_A = '600000.SH'
-const SYMBOL_B = '600001.SH'
 const INITIAL = 10_000_000
 const DAYS = [
   '2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04', '2026-06-05',
@@ -25,7 +24,6 @@ const NOW = `${END}T00:00:00.000Z`
 let db: any
 let repo: typeof import('../lib/paper/repo')
 let metrics: typeof import('../lib/paper/metrics')
-let gates: typeof import('../lib/paper/gates')
 let experimentId = ''
 let userId = ''
 let shadowId = ''
@@ -111,7 +109,6 @@ beforeAll(async () => {
   db = await dbMod.getDb()
   repo = await import('../lib/paper/repo')
   metrics = await import('../lib/paper/metrics')
-  gates = await import('../lib/paper/gates')
 
   const created = await repo.createPaperExperiment({
     name: '指标测试',
@@ -169,26 +166,6 @@ beforeAll(async () => {
     })
   }
 
-  for (const [symbol, may, june] of [
-    [SYMBOL_A, 10, 12],
-    [SYMBOL_B, 20, 18],
-  ] as const) {
-    await db.execute({
-      sql: `INSERT INTO paper_universe (experiment_id, symbol_code, source, reason, added_at)
-            VALUES (?, ?, 'system', '测试池', ?)`,
-      args: [experimentId, symbol, NOW],
-    })
-    for (const [date, close] of [['2026-05-04', may], ['2026-05-29', may + 1], ['2026-06-01', june], ['2026-06-12', june + 1]] as const) {
-      await db.execute({
-        sql: `INSERT INTO market_bars
-          (code, trade_date, open, high, low, close, volume, amount, adj_factor, adjust_type,
-           source_id, fetched_at, is_demo)
-          VALUES (?, ?, ?, ?, ?, ?, 1000, 1000000, 1, 'raw', 'test', ?, 0)`,
-        args: [symbol, date, close, close, close, close, NOW],
-      })
-    }
-  }
-
   await seedCard({ id: 'card-filled', tradeDate: '2026-06-01' })
   await seedCard({ id: 'card-rejected', tradeDate: '2026-06-02' })
   await seedCard({ id: 'card-observe', tradeDate: '2026-06-03', stance: 'observe' })
@@ -221,7 +198,7 @@ afterAll(async () => {
 })
 
 describe('实验指标', () => {
-  it('按日净值算收益/回撤/费用，全收益基准单独识别', async () => {
+  it('按日净值算收益/回撤/费用，上证价格指数基准标注不含股息', async () => {
     const report = await metrics.computePaperMetrics({ experimentId, now: NOW })
     expect(report.accounts.user.startEquityCents).toBe(INITIAL)
     expect(report.accounts.user.endEquityCents).toBe(INITIAL + 9 * 12_000)
@@ -230,11 +207,11 @@ describe('实验指标', () => {
     expect(report.accounts.user.totalFeesCents).toBe(30_000)
     expect(report.accounts.user.feesDragBp).not.toBeNull()
     expect(report.accounts.user.annualizedReturnBp).toBeNull()
-    expect(report.benchmark.code).toBe(BENCH)
-    expect(report.benchmark.basis).toBe('total_return_index')
+    expect(report.benchmark.code).toBe('000001.SH')
+    expect(report.benchmark.basis).toBe('price_index')
     expect(report.benchmark.returnBp).toBe(90)
     expect(report.excessBp.user).toBe(18)
-    expect(report.notes.join('')).not.toContain('价格指数')
+    expect(report.notes.join('')).toContain('价格指数')
   })
 
   it('样本不足时结果只给计数，不给命中率与 alpha', async () => {
@@ -256,56 +233,5 @@ describe('实验指标', () => {
     expect(report.execution.filledCards).toBe(1)
     expect(report.execution.executionRateBp).toBe(5_000)
     expect(report.execution.deviations).toEqual([{ reason: 'risk_blocked', count: 1 }])
-  })
-
-  it('等权自选按月末恢复等权并扣换手成本', async () => {
-    const report = await metrics.computePaperMetrics({ experimentId, now: NOW })
-    expect(report.equalWeightUniverse.symbols).toBe(2)
-    expect(report.equalWeightUniverse.method).toBe('monthly_equal_weight')
-    expect(report.equalWeightUniverse.months).toBe(2)
-    expect(report.equalWeightUniverse.returnBp).not.toBeNull()
-    expect(report.equalWeightUniverse.turnoverCostBp).not.toBeNull()
-    expect(report.equalWeightUniverse.note).toContain('未复权')
-  })
-})
-
-describe('阶段门事实装配', () => {
-  it('L1 报告能读到缺口并按样本不足判失败', async () => {
-    const report = await gates.computePaperGateReport({ experimentId, gate: 'L1_TO_L2', now: NOW })
-    expect(report.decision).toBe('fail')
-    expect(report.sample.ready).toBe(false)
-    expect(report.failedCriteria.join('')).toContain('样本门槛未达')
-    expect(report.vetoes.find((v) => v.key === 'lookahead')?.status).toBe('not_run')
-  })
-
-  it('人工验收必须写证据，写入后不再阻塞对应维度', async () => {
-    await expect(gates.attestPaperGate({
-      experimentId,
-      gate: 'L1_TO_L2',
-      dimension: 'compliance',
-      passed: true,
-      evidence: '  ',
-    })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-
-    for (const dimension of ['behavior', 'ux', 'compliance', 'crash_replay'] as const) {
-      await gates.attestPaperGate({
-        experimentId,
-        gate: 'L1_TO_L2',
-        dimension,
-        passed: true,
-        evidence: `验收记录 ${dimension}`,
-        now: NOW,
-      })
-    }
-    const report = await gates.computePaperGateReport({ experimentId, gate: 'L1_TO_L2', now: NOW })
-    expect(report.blockedBy.join('')).not.toContain('行为')
-    expect(report.blockedBy.join('')).not.toContain('用户体验')
-    expect(report.blockedBy.join('')).not.toContain('合规')
-    expect(report.dimensions.find((d) => d.key === 'behavior')?.status).toBe('pass')
-    const audit = await db.execute({
-      sql: "SELECT COUNT(*) AS n FROM paper_audit_log WHERE action = 'gate.attestation'",
-      args: [],
-    })
-    expect(Number(audit.rows[0].n)).toBe(4)
   })
 })

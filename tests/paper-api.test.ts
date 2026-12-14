@@ -7,26 +7,27 @@ import { DEFAULT_PAPER_POLICY } from '../lib/paper/policy'
 
 /**
  * paper API 最小闭环：真实 SQLite + 直接调用 handler。
- * 覆盖决策卡/持仓/委托读取、Origin 校验、幂等 201/200、冲突 409、撤销 409。
+ * 覆盖决策卡/持仓/委托读取、授权、暂停/恢复与 Origin 校验。
  */
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-api-test-'))
 const SHANGHAI_TODAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
 // 目标日必须晚于当前时刻（截止检查），又不能落在周末/节假日，否则周末跑测试必红。
 let D1 = ''
-let D2 = ''
 const SYMBOL = '600000.SH'
 const INITIAL = 50_000_000
 const now = new Date().toISOString()
 
 let db: any
+let ordersLib: typeof import('../lib/paper/orders')
 let handlers: {
   decisions: (req: any, res: any) => Promise<void>
   orders: (req: any, res: any) => Promise<void>
   positions: (req: any, res: any) => Promise<void>
   riskEvents: (req: any, res: any) => Promise<void>
-  execute: (req: any, res: any) => Promise<void>
-  cancel: (req: any, res: any) => Promise<void>
+  authorizations: (req: any, res: any) => Promise<void>
+  autoPause: (req: any, res: any) => Promise<void>
+  autoResume: (req: any, res: any) => Promise<void>
 }
 
 function addDays(date: string, days: number): string {
@@ -42,16 +43,19 @@ async function loadModules(file: string) {
   vi.resetModules()
   const dbMod = await import('../lib/db')
   const repo = await import('../lib/paper/repo')
+  const ordersLib = await import('../lib/paper/orders')
   const decisions = (await import('../pages/api/paper/decisions')).default
   const orders = (await import('../pages/api/paper/orders')).default
   const positions = (await import('../pages/api/paper/positions')).default
   const riskEvents = (await import('../pages/api/paper/risk-events')).default
-  const execute = (await import('../pages/api/paper/execute')).default
-  const cancel = (await import('../pages/api/paper/cancel')).default
+  const authorizations = (await import('../pages/api/paper/authorizations')).default
+  const autoPause = (await import('../pages/api/paper/auto-trading/pause')).default
+  const autoResume = (await import('../pages/api/paper/auto-trading/resume')).default
   return {
     db: await dbMod.getDb(),
     repo,
-    handlers: { decisions, orders, positions, riskEvents, execute, cancel },
+    ordersLib,
+    handlers: { decisions, orders, positions, riskEvents, authorizations, autoPause, autoResume },
   }
 }
 
@@ -125,6 +129,7 @@ async function seedCard(id: string, tradeDate: string) {
 }
 
 let experimentId = ''
+let userId = ''
 
 async function nextOpenDate(after: string): Promise<string> {
   let cursor = addDays(after, 1)
@@ -139,21 +144,21 @@ beforeAll(async () => {
   const loaded = await loadModules(path.join(dir, 'api.db'))
   db = loaded.db
   handlers = loaded.handlers
+  ordersLib = loaded.ordersLib
   const { repo } = loaded
   D1 = await nextOpenDate(SHANGHAI_TODAY)
-  D2 = await nextOpenDate(D1)
 
   const created = await repo.createPaperExperiment({
     name: 'API 测试实验',
     protocolVersion: 'v1',
-    benchmarkCode: 'H00300',
+    benchmarkCode: '000001.SH',
     initialCashCents: INITIAL,
     policy: DEFAULT_PAPER_POLICY,
     startedAt: now,
     now,
   })
   experimentId = created.experiment.id
-  const userId = created.accounts.find((a: any) => a.kind === 'user').id
+  userId = created.accounts.find((a: any) => a.kind === 'user').id
 
   await db.execute({
     sql: `INSERT INTO paper_symbol_meta
@@ -186,8 +191,6 @@ beforeAll(async () => {
     now,
   })
   await seedCard('card-1', D1)
-  // 每日只允许开 1 个新仓，撤销用例换到下一交易日。
-  await seedCard('card-cancel', D2)
 })
 
 afterAll(() => {
@@ -223,65 +226,25 @@ describe('读取接口', () => {
   })
 })
 
-describe('POST execute', () => {
-  it('跨站 Origin 一律 403，且不落单', async () => {
-    const out = await call(handlers.execute, makeReq({
-      method: 'POST',
-      origin: 'https://evil.example',
-      body: { side: 'buy', cardId: 'card-1', qty: 100, clientRequestId: 'req-evil' },
-    }))
-    expect(out.status).toBe(403)
-    expect(out.body.error.code).toBe('ORIGIN_MISMATCH')
-  })
-
-  it('缺少 clientRequestId 时 400', async () => {
-    const out = await call(handlers.execute, makeReq({
-      method: 'POST',
-      body: { side: 'buy', cardId: 'card-1', qty: 100 },
-    }))
-    expect(out.status).toBe(400)
-    expect(out.body.error.code).toBe('INVALID_INPUT')
-  })
-
-  it('确认买入返回 201，触发价与板别来自服务端卡片', async () => {
-    const out = await call(handlers.execute, makeReq({
-      method: 'POST',
-      body: { side: 'buy', cardId: 'card-1', qty: 100, clientRequestId: 'req-1', idempotencyKey: 'idem-1' },
-    }))
-    expect(out.status).toBe(201)
-    expect(out.body.data.replayed).toBe(false)
-    expect(out.body.data.order).toMatchObject({
+describe('GET orders', () => {
+  it('返回内部确认的委托与卡片论点', async () => {
+    const confirmed = await ordersLib.confirmPaperOrder({
+      accountId: userId,
       cardId: 'card-1',
+      cardVersion: 1,
+      symbolCode: SYMBOL,
       side: 'buy',
+      orderType: 'open_market',
       qty: 100,
-      orderType: 'open_price_condition',
-      conditionOp: 'lte',
-      triggerPriceCents: 10000,
-      status: 'confirmed',
+      clientRequestId: 'req-1',
+      idempotencyKey: 'idem-1',
+      requestHash: 'hash-1',
       targetTradeDate: D1,
+      reservations: [{ kind: 'cash', amountCents: 1_010_000 }],
+      confirmedAt: `${D1}T08:40:00+08:00`,
     })
-  })
+    expect(confirmed.order.status).toBe('confirmed')
 
-  it('同一请求重放返回 200 + 原单', async () => {
-    const out = await call(handlers.execute, makeReq({
-      method: 'POST',
-      body: { side: 'buy', cardId: 'card-1', qty: 100, clientRequestId: 'req-1', idempotencyKey: 'idem-1' },
-    }))
-    expect(out.status).toBe(200)
-    expect(out.body.data.replayed).toBe(true)
-    expect(out.body.data.order.cardId).toBe('card-1')
-  })
-
-  it('同幂等键不同内容返回 409', async () => {
-    const out = await call(handlers.execute, makeReq({
-      method: 'POST',
-      body: { side: 'buy', cardId: 'card-1', qty: 200, clientRequestId: 'req-1b', idempotencyKey: 'idem-1' },
-    }))
-    expect(out.status).toBe(409)
-    expect(out.body.error.code).toBe('IDEMPOTENCY_CONFLICT')
-  })
-
-  it('GET orders 返回委托与卡片论点', async () => {
     const out = await call(handlers.orders, makeReq({ query: { tradeDate: D1 } }))
     expect(out.status).toBe(200)
     expect(out.body.data.orders).toHaveLength(1)
@@ -290,26 +253,55 @@ describe('POST execute', () => {
   })
 })
 
-describe('POST cancel', () => {
-  it('撤销成功返回 200，再撤返回 409', async () => {
-    const created = await call(handlers.execute, makeReq({
+describe('授权接口', () => {
+  it('跨站 Origin 一律 403', async () => {
+    const out = await call(handlers.authorizations, makeReq({
       method: 'POST',
-      body: { side: 'buy', cardId: 'card-cancel', qty: 100, clientRequestId: 'req-cancel', idempotencyKey: 'idem-cancel' },
+      origin: 'https://evil.example',
+      body: { riskTier: 'standard' },
     }))
-    expect(created.status).toBe(201)
-    const orderId = created.body.data.order.id
-
-    const first = await call(handlers.cancel, makeReq({ method: 'POST', body: { orderId } }))
-    expect(first.status).toBe(200)
-    expect(first.body.data.canceled).toBe(true)
-
-    const second = await call(handlers.cancel, makeReq({ method: 'POST', body: { orderId } }))
-    expect(second.status).toBe(409)
-    expect(second.body.error.code).toBe('ALREADY_FINAL')
+    expect(out.status).toBe(403)
+    expect(out.body.error.code).toBe('ORIGIN_MISMATCH')
   })
 
-  it('撤销不存在或他人的委托返回 404', async () => {
-    const out = await call(handlers.cancel, makeReq({ method: 'POST', body: { orderId: 'ord-missing' } }))
-    expect(out.status).toBe(404)
+  it('GET 返回当前实验的有效授权', async () => {
+    const out = await call(handlers.authorizations, makeReq({ query: { experimentId } }))
+    expect(out.status).toBe(200)
+    expect(out.body.data.experimentId).toBe(experimentId)
+    if (!out.body.data.authorization) throw new Error('缺少授权记录')
+    expect(out.body.data.authorization.experimentId).toBe(experimentId)
+    expect(out.body.data.authorization.riskTier).toBe('standard')
+    expect(out.body.data.authorization.principalCents).toBe(INITIAL)
+    expect(out.body.data.authorization.revokedAt).toBeNull()
+  })
+
+  it('重复授权幂等返回同一条记录', async () => {
+    const first = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'standard', consentVersion: 'paper-consent-v1' } }))
+    expect(first.status).toBe(201)
+    const again = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'standard', consentVersion: 'paper-consent-v1' } }))
+    expect(again.status).toBe(201)
+    expect(again.body.data.authorization.id).toBe(first.body.data.authorization.id)
+  })
+
+  it('换档位必须走重置', async () => {
+    const out = await call(handlers.authorizations, makeReq({ method: 'POST', body: { riskTier: 'conservative', consentVersion: 'paper-consent-v1' } }))
+    expect(out.status).toBe(400)
+  })
+})
+
+describe('暂停与恢复', () => {
+  it('暂停吊销授权并撤销未截止委托，恢复后重新授权', async () => {
+    const paused = await call(handlers.autoPause, makeReq({ method: 'POST', body: { reason: '测试暂停' } }))
+    expect(paused.status).toBe(200)
+    expect(paused.body.data.experiment.status).toBe('paused')
+    expect(paused.body.data.revokedAuthorizations).toBe(1)
+    expect(paused.body.data.canceledOrders).toHaveLength(1)
+
+    const resumed = await call(handlers.autoResume, makeReq({ method: 'POST', body: { consentVersion: 'paper-consent-v1' } }))
+    expect(resumed.status).toBe(200)
+    expect(resumed.body.data.experiment.status).toBe('active')
+
+    const auth = await call(handlers.authorizations, makeReq({ query: { experimentId } }))
+    expect(auth.body.data.authorization.revokedAt).toBeNull()
   })
 })

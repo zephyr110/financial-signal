@@ -100,7 +100,7 @@ describe('自选行内展开', () => {
   it('录入持仓入口在展开按钮左侧，并带上股票代码', () => {
     render(<WatchlistRow item={item} />)
     const add = screen.getByRole('link', { name: '将贵州茅台录入持仓' })
-    expect(add).toHaveAttribute('href', '/portfolio?add=600519.SH')
+    expect(add).toHaveAttribute('href', '/watchlist?tab=portfolio&add=600519.SH')
 
     const toggle = screen.getByRole('button', { name: '展开贵州茅台个股详情' })
     expect(add.closest('.ck-watch-action')).toBe(toggle.closest('.ck-watch-action'))

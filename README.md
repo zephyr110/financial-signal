@@ -2,20 +2,21 @@
 
 [English](README.md) · [中文](README_CN.md)
 
-A personal research cockpit for the A-share market. It turns official disclosures, daily quotes and overnight overseas moves into a daily market judgment, industry-by-industry calls, risk alerts and evidence-backed deep dives. Research only — no broker connection, no order execution, no investment advice.
+A personal research cockpit for the A-share market. It turns official disclosures, daily quotes and overnight overseas moves into a daily market judgment, industry-by-industry calls, risk alerts and evidence-backed deep dives. No broker connection and no real orders — the optional paper-trading desk uses virtual capital with simulated fills only. Nothing here is investment advice.
 
 Repository: [github.com/zephyr110/financial-signal](https://github.com/zephyr110/financial-signal)
 
 ## What it does
 
-- **Today (`/today`)** — the closing brief: what moved the market, which industries strengthened or weakened, and the news feed that drove it.
-- **Desk (`/desk`)** — the cockpit: market pulse with score / stance / confidence, ranked industry judgments, open risk alerts with one-click deep dive, and overnight overseas quotes. Full-screen, multi-panel, and designed to stay on one screen.
-- **Watchlist & portfolio (`/watchlist`, `/portfolio`)** — codes, industry exposure and your own notes; industry judgments are ordered by what you actually hold.
-- **Paper trading (`/paper`, `/paper/agent`)** — a virtual book with a principal you set (¥10,000–¥10,000,000; default ¥200,000) run by an investment-manager agent: it writes a plan after each close, executes it at the next open inside fixed risk limits, then settles and scores it against the Shanghai Composite every day. A shadow account trades only the rule-engine cards as a pure-rule baseline, and `/paper/agent` replays plans, decisions, fills and post-hoc hit rates. No broker connection.
-- **Research notes (`/research`)** — theses, evidence and a journal of decisions with their outcomes.
+- **Today (`/today`)** — the closing brief: what moved the market, which industries strengthened or weakened, and the news feed that drove it (the top tabs switch to `/` for the news feed, `/analysis` for signal analysis — industry heat, sentiment distribution, event threads, signal backtest and timeline, with drill-downs to `/signal/:id`, `/thread/:id` and the `/analytics/value` report — and `/desk`, the cockpit view with market pulse, ranked industry judgments, open risk alerts and overnight overseas quotes).
+- **Watchlist & portfolio (`/watchlist`, `?tab=portfolio`)** — codes, industry exposure and your own notes; industry judgments are ordered by what you actually hold. `/portfolio` redirects to the portfolio tab.
+- **Paper trading (`/paper`, `/paper/agent`)** — an investment-manager agent trading a virtual book with virtual capital only. You authorize it once (choose the standard or conservative risk tier, confirm the consent text; principal ¥10,000–¥10,000,000, default ¥200,000): it writes a plan after each close, executes at the next open inside fixed risk limits, then settles and scores it against the Shanghai Composite every day. Pause requires a reason, revokes authorization and cancels pre-cutoff orders; resume re-authorizes under the same locked policy; reset blocks on open orders, closes the current experiment (kept read-only) and starts a fresh one. A shadow account trades only the rule-engine cards as a pure-rule baseline, and `/paper/agent` replays plans, decisions, fills and post-hoc hit rates. No broker connection.
+- **Research notes (`/agent?tab=research`)** — theses, evidence and a journal of decisions with their outcomes; `/research` redirects here.
 - **Research agent (`/agent`)** — ask questions over the local archive; the agent can save memories, pin evidence to projects, document watch items and queue investigations. Sessions can be shared as read-only links. Sessions, memories, projects and action proposals are scoped to the signed-in account; rows created before this change stay visible as legacy shared data.
-- **Signal analysis (`/analysis`)** — the original news pipeline: LLM scoring, entity mapping, event threads and industry backtests.
+- **Operations** — daily local SQLite backup (secret settings redacted, integrity checked, 30-day retention), monthly restore drill including ledger rebuild, scheduler heartbeat, a 16:40 settlement dead-man alert, a data-health panel in Settings, and `pnpm paper-rebuild` for independent ledger verification.
 - **Task center (`/tasks`)** — a single worker with `core` / `interactive` lanes; each task shows progress, attempts, cost and live events.
+
+Legacy addresses merged in the navigation cleanup (`/portfolio`, `/research`) redirect to the merged views; historical pipeline tables stay read-only (see the runbook).
 
 Installable as a PWA on mobile, and shipped as an Electron desktop app for fully offline use.
 
@@ -151,8 +152,9 @@ pnpm install
 pnpm dev        # http://localhost:3000
 pnpm build
 pnpm start
-pnpm test       # Vitest, 1,251 tests
+pnpm test       # Vitest full suite
 pnpm typecheck  # tsc --noEmit
+pnpm paper-rebuild  # ledger rebuild check (exit 0 consistent / 1 drift / 2 error)
 ```
 
 Copy `.env.example` to `.env.local` and fill in what you need. The app is behind a single-user login gate (`proxy.ts`); the first account is seeded on first run.
@@ -173,6 +175,7 @@ Copy `.env.example` to `.env.local` and fill in what you need. The app is behind
 | `DB_CONFIG_PATH` | Where the Settings storage choice is saved (server/self-host only; the desktop app always uses its data directory) | `db-config.json` beside `NEWS_DB_PATH` |
 | `NEWS_DB_PATH` | Local SQLite path | `news_archive.db` |
 | `AUTH_DB_PATH` | Separate auth database (desktop) | beside `NEWS_DB_PATH` |
+| `BACKUP_DIR` | Directory for local database backups and manifests | `backups/` beside the database |
 
 Resolution order: explicit `DB_BACKEND` → Vercel (Turso required) → in-app setting → local file. A leftover `TURSO_DATABASE_URL` alone is ignored, so stale credentials cannot silently redirect an existing install. In-app credentials are written only to `db-config.json` (mode 0600, git-ignored) beside the database; switching the backend or changing Turso credentials requires an app restart.
 
@@ -204,11 +207,11 @@ Desktop builds run an Electron scheduler (30 minutes by default, configurable in
 
 ## Documentation
 
-- [Cockpit runbook](docs/cockpit-runbook.md) — data sources, tasks, operations and troubleshooting.
+- [Cockpit runbook](docs/cockpit-runbook.md) — pages and redirects, the investment-manager lifecycle (authorize / pause / resume / reset), daily schedule, backups, restore drills, ledger rebuild and data-retention notes.
 
 ## Disclaimer
 
-This project is a personal research tool. It does not provide investment advice, does not connect to any broker and does not execute trades. Markets carry risk; decisions are your own.
+This project is a personal research tool. It does not provide investment advice, does not connect to any broker and never places real orders; paper trading uses virtual capital and simulated fills only. Markets carry risk; decisions are your own.
 
 ## License
 

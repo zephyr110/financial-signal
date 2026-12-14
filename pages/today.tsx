@@ -274,7 +274,7 @@ export default function TodayPage({
 
           <div className="ck-hero-foot">
             <div className="ck-hero-actions">
-              <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/research">核对论点</Link>
+              <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/agent?tab=research">核对论点</Link>
               <Link className={buttonVariants({ size: 'sm' })} href="/tasks">派发任务</Link>
             </div>
           </div>
@@ -285,7 +285,7 @@ export default function TodayPage({
             id="impact-title"
             title="对你的影响"
             detail="按简报交易日的涨跌幅绝对值取持仓与自选的前 3 个标的；只描述影响，不给出买卖建议。"
-            action={<SectionLink href="/portfolio">持仓详情</SectionLink>}
+            action={<SectionLink href="/watchlist?tab=portfolio">持仓详情</SectionLink>}
           />
           {impacts.length === 0 ? (
             <EmptyState title="没有可计算的持仓或自选行情">
