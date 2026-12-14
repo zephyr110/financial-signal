@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import type { PaperPolicy } from './types'
+import type { PaperRiskTier } from './risk-tier'
 
 /**
  * 默认政策：费用与风控阈值锁定在这里，写入 paper_policy_versions 后带哈希。
@@ -70,13 +71,7 @@ function deepFreeze<T>(value: T): T {
 deepFreeze(DEFAULT_PAPER_POLICY)
 
 /** 风险档位：标准沿用 paper-v3；保守只收紧，不允许放宽到标准之上。 */
-export type PaperRiskTier = 'standard' | 'conservative'
-
-export const PAPER_RISK_TIERS: readonly PaperRiskTier[] = ['standard', 'conservative']
-
-export function isPaperRiskTier(value: unknown): value is PaperRiskTier {
-  return value === 'standard' || value === 'conservative'
-}
+export { PAPER_RISK_TIERS, isPaperRiskTier, type PaperRiskTier } from './risk-tier'
 
 export const CONSERVATIVE_PAPER_POLICY: PaperPolicy = deepFreeze({
   ...DEFAULT_PAPER_POLICY,

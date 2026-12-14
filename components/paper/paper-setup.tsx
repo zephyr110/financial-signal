@@ -11,7 +11,7 @@ import {
   yuanToCents,
 } from '@/lib/paper/cash'
 import { PAPER_CONSENT_VERSION } from '@/lib/paper/consent'
-import type { PaperRiskTier } from '@/lib/paper/policy'
+import type { PaperRiskTier } from '@/lib/paper/risk-tier'
 import { cn } from '@/lib/utils'
 
 /**

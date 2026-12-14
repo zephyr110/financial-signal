@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatCny } from '@/lib/cockpit/format'
 import { centsToYuanInput, paperCashError, yuanToCents } from '@/lib/paper/cash'
 import { PAPER_CONSENT_VERSION } from '@/lib/paper/consent'
-import { PAPER_RISK_TIERS, type PaperRiskTier } from '@/lib/paper/policy'
+import { PAPER_RISK_TIERS, type PaperRiskTier } from '@/lib/paper/risk-tier'
 import { cn } from '@/lib/utils'
 
 const RISK_TIER_LABEL: Record<PaperRiskTier, string> = {
