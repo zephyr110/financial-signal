@@ -20,6 +20,7 @@ export function CockpitShell({
   isDemo,
   actions,
   headerAction,
+  tabs,
   sourceHealth = [],
   dataQuality,
   children,
@@ -31,6 +32,8 @@ export function CockpitShell({
   isDemo?: boolean
   actions?: ReactNode
   headerAction?: ReactNode
+  /** 页内视图切换（TodayTabs / ViewTabs）：放左侧标题区下方，贴近内容入口。 */
+  tabs?: ReactNode
   sourceHealth?: SourceHealth[]
   /** 简报生成时冻结的数据质量快照；只有 /today 传。 */
   dataQuality?: DataQualityItem[]
@@ -60,6 +63,7 @@ export function CockpitShell({
               {subtitle && (
                 <p className="mt-1 max-w-2xl text-[13px] leading-5 text-muted-foreground">{subtitle}</p>
               )}
+              {tabs && <div className="mt-3">{tabs}</div>}
             </div>
             {headerAction && <div className="shrink-0">{headerAction}</div>}
           </header>

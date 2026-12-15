@@ -671,7 +671,7 @@ async function loadFills(accountId: string, today: string): Promise<PaperSummary
   }
 }
 
-/** 投资经理的决策留档：最近一次运行的市场判断 + 逐条决策，已执行的回填成交明细。 */
+/** 投资顾问的决策留档：最近一次运行的市场判断 + 逐条决策，已执行的回填成交明细。 */
 async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
   const db = await getDb()
   const [runR, decisionsR] = await Promise.all([
@@ -819,8 +819,8 @@ function buildTodos(input: {
   const shadowBlocked = Boolean(shadow && riskBlocking(shadow.risk))
 
   if (input.experiment.status === 'planned') {
-    todos.push({ kind: 'action', label: '投资经理尚未启动', detail: '确认授权后开始；按交易日累计有效天数，暂停不会重开计时。' })
-    return { action: 'start', headline: '投资经理还没启动：确认授权后点开始', todos }
+    todos.push({ kind: 'action', label: '投资顾问尚未启动', detail: '确认授权后开始；按交易日累计有效天数，暂停不会重开计时。' })
+    return { action: 'start', headline: '投资顾问还没启动：确认授权后点开始', todos }
   }
   if (input.experiment.status === 'paused') {
     todos.push({
@@ -878,7 +878,7 @@ function buildTodos(input: {
       ? {
           kind: 'info',
           label: `今天有 ${pendingToday} 张规则候选卡`,
-          detail: `影子账户在 ${input.cutoffAt} 前完成盘前复核并自动转委托；主账户按投资经理计划执行，无需你确认。`,
+          detail: `影子账户在 ${input.cutoffAt} 前完成盘前复核并自动转委托；主账户按投资顾问计划执行，无需你确认。`,
         }
       : {
           kind: 'warning',
@@ -938,9 +938,9 @@ function buildTodos(input: {
     }
   }
   if (!todos.length) {
-    todos.push({ kind: 'info', label: '收盘后看复盘', detail: '投资经理已按计划执行；今天没有需要你处理的异常。' })
+    todos.push({ kind: 'info', label: '收盘后看复盘', detail: '投资顾问已按计划执行；今天没有需要你处理的异常。' })
   }
-  return { action: 'hold', headline: '今天不用操作：投资经理按计划自动执行', todos }
+  return { action: 'hold', headline: '今天不用操作：投资顾问按计划自动执行', todos }
 }
 
 /** live 为真时持仓按最新实时快照估值；调用方按部署是否有快照写入决定。 */

@@ -296,7 +296,7 @@ export async function ingestAkshare(options: {
   await assertNoDemoData()
   const codes = await researchCodes(MAX_CODES)
   if (codes.length === 0) {
-    warnings.push('自选与持仓为空，只尝试拉取涨停池')
+    warnings.push('自选持仓为空，只尝试拉取涨停池')
   }
 
   const fetchedAt = new Date().toISOString()

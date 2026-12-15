@@ -549,7 +549,7 @@ export default function Analysis({
           >
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
         <div className={`w-full pb-8 ${CONTENT_GUTTER}`}>
-          <header className="flex flex-wrap items-start justify-between gap-3 pb-4 pt-6">
+          <header className="flex flex-col gap-3 pb-4 pt-6">
             <div className="min-w-0">
               <h1 className="sr-only">信号分析</h1>
               <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">

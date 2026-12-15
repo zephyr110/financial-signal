@@ -1,6 +1,6 @@
 import type { GetServerSideProps } from 'next'
 
-/** 持仓已并入「自选与持仓」的第二个 tab；保留旧入口做跳转。 */
+/** 持仓已并入「自选持仓」的第二个 tab；保留旧入口做跳转。 */
 export default function PortfolioRedirect() {
   return null
 }

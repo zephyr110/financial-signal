@@ -1,6 +1,6 @@
 # 收盘手记运行手册
 
-个人、非公开的 A 股投研驾驶舱：本地优先的 SQLite/libSQL（可切换 Turso），不连接券商、不产生真实委托，所有结论不构成投资建议。模拟盘使用虚拟资金——用户在页面确认授权后，由投资经理 agent 在预设风控内自动制定计划并模拟成交。
+个人、非公开的 A 股投研驾驶舱：本地优先的 SQLite/libSQL（可切换 Turso），不连接券商、不产生真实委托，所有结论不构成投资建议。模拟盘使用虚拟资金——用户在页面确认授权后，由投资顾问 agent 在预设风控内自动制定计划并模拟成交。
 
 ## 页面与入口
 
@@ -8,10 +8,10 @@
 
 | 分组 | 导航 | 路径 | 说明 |
 |------|------|------|------|
-| 日常 | 今日 | `/today` | 收盘简报；顶部可切到 `/` 新闻线索、`/analysis` 信号分析（含 `/signal/:id`、`/thread/:id`、`/analytics/value` 子页）、`/desk` 投研台 |
-| 日常 | 投资经理 | `/paper` | 模拟盘概览与授权/暂停/恢复/重置；`/paper/agent` 复盘计划、决策、成交与事后正确率 |
-| 日常 | 自选与持仓 | `/watchlist` | 自选与备注；`?tab=portfolio` 为持仓与暴露；`/stock/[code]` 单标的行情、公告与论点证据 |
-| 研究 | 研究 | `/agent` | 研究助手问答；`?tab=research` 为论点与日记 |
+| 日常 | 今日概览 | `/today` | 收盘简报；顶部可切到 `/` 新闻线索、`/analysis` 信号分析（含 `/signal/:id`、`/thread/:id`、`/analytics/value` 子页）、`/desk` 投研台 |
+| 日常 | 投资顾问 | `/paper` | 模拟盘概览与授权/暂停/恢复/重置；`/paper/agent` 复盘计划、决策、成交与事后正确率 |
+| 日常 | 自选持仓 | `/watchlist` | 自选与备注；`?tab=portfolio` 为持仓与暴露；`/stock/[code]` 单标的行情、公告与论点证据 |
+| 研究 | 研究助手 | `/agent` | 研究助手问答；`?tab=research` 为论点与日记 |
 | 系统 | 任务中心 | `/tasks` | 任务队列、进度、事件与失败原因 |
 
 旧地址重定向（不丢查询参数）：
@@ -21,13 +21,13 @@
 | `/portfolio` | `/watchlist?tab=portfolio`（保留 `?add=`） | `pages/portfolio.tsx` |
 | `/research` | `/agent?tab=research`（保留 `?edit=`） | `pages/research.tsx` |
 
-`/analysis`（信号分析）是「今日」下的第四个视图，与 `/today`、`/`、`/desk` 共用视图切换（`TodayTabs`）；其子页 `/signal/:id`、`/thread/:id`、`/analytics/value` 归入今日入口。全站页面级视图切换（今日四视图、研究两视图、自选/持仓两视图）统一为内容区页头右侧的全圆角胶囊（`components/cockpit/view-tabs.tsx`），不放进全局顶栏。
+`/analysis`（信号分析）是「今日概览」下的第四个视图，与 `/today`、`/`、`/desk` 共用视图切换（`TodayTabs`）；其子页 `/signal/:id`、`/thread/:id`、`/analytics/value` 归入今日概览入口。全站页面级视图切换（今日概览四视图、研究助手两视图、自选/持仓两视图）统一为内容区页头左侧（标题/副标题下方）的全圆角胶囊（`components/cockpit/view-tabs.tsx`），不放进全局顶栏。
 
 页面与 `/api/*`（含 `/api/paper/*`）全部经过 `proxy.ts` 登录校验；仅 `/api/cron/*` 作为公开前缀由 `CRON_SECRET` 鉴权，不新增其它公开前缀。收藏、通知 `deep_link` 若指向合并前的旧地址，会落到上面的重定向。
 
 离线/PWA：`public/sw.js` 只缓存公开离线外壳与带 hash 的静态资源，拒绝拦截非 GET、跨源、`/api/`、`/_next/data/` 与页面导航；离线时页面导航回落到 `/offline.html`，不会回放缓存的页面或数据。离线状态下无法提交授权、暂停、恢复、重置等写操作（必须联网到 `/api/*`）。
 
-## 投资经理：授权、暂停、恢复、重置
+## 投资顾问：授权、暂停、恢复、重置
 
 所有写接口要求登录会话 + 同源（`Origin` 不匹配返回 403 `ORIGIN_MISMATCH`）；授权类操作还要求提交当前同意版本 `consentVersion`（`lib/paper/consent.ts` 的 `PAPER_CONSENT_VERSION`，现为 `paper-consent-v1`），版本不符返回 400「授权说明已更新，请刷新页面后重新确认」。
 
@@ -42,7 +42,7 @@
 
 - 入口：`/paper` 状态条/操作区「暂停」→ 必须填写原因（最多 300 字）→ 确认。接口：`POST /api/paper/auto-trading/pause`，body `{reason}`；无原因 400「暂停必须填写原因」，超长 400「暂停原因最多 300 字」。
 - 语义（单事务）：实验与账户置 `paused`；吊销生效中的授权；撤销 09:15 截止前仍为 `confirmed` 的委托并释放资金/持仓冻结；已过截止或已冻结的委托保持 `settlement_pending`，留待 16:20 结算；过期开放决策卡（保留已确认卡给在途委托结算）；写审计 `experiment.paused`。返回 `{experiment, accounts, canceledOrders, revokedAuthorizations}`。
-- 暂停期间：估值、对账、结算、复盘与事后评估继续运行（`getPaperOperationalExperiment` 同时接受 `active` 与 `paused`）；新的规则/持仓决策卡、投资经理计划、盘前影子执行因无生效授权而跳过（原因 `NO_AUTHORIZATION`）。
+- 暂停期间：估值、对账、结算、复盘与事后评估继续运行（`getPaperOperationalExperiment` 同时接受 `active` 与 `paused`）；新的规则/持仓决策卡、投资顾问计划、盘前影子执行因无生效授权而跳过（原因 `NO_AUTHORIZATION`）。
 - 暂停不是 kill switch：暂停是用户主动停开新仓；kill switch 是风控/对账触发的强制停机（见下文「风控与账本重建」）。
 
 ### 恢复
@@ -60,8 +60,8 @@
 
 ### 只读诊断与自动委托
 
-- 只读接口（均在登录门卫之后）：`GET /api/paper/orders`、`/api/paper/positions`、`/api/paper/decisions`、`/api/paper/risk-events`、`/api/paper/data-health`、`/api/paper/agent/runs/:id`；`POST /api/paper/agent/run` 手动触发一次投资经理计划。
-- 面向用户的逐笔确认/撤销接口（原 `/api/paper/execute`、`/api/paper/cancel`）与实验启停接口（原 `/api/paper/experiments/:id/start`、`pause`）已删除。委托只由自动管线创建，用幂等键去重（投资经理主账户 `agent:${decision.id}`、影子账户 `shadow:${cardId}`）；同一 `clientRequestId` / 幂等键重放返回原单，冲突返回 409。
+- 只读接口（均在登录门卫之后）：`GET /api/paper/orders`、`/api/paper/positions`、`/api/paper/decisions`、`/api/paper/risk-events`、`/api/paper/data-health`、`/api/paper/agent/runs/:id`；`POST /api/paper/agent/run` 手动触发一次投资顾问计划。
+- 面向用户的逐笔确认/撤销接口（原 `/api/paper/execute`、`/api/paper/cancel`）与实验启停接口（原 `/api/paper/experiments/:id/start`、`pause`）已删除。委托只由自动管线创建，用幂等键去重（投资顾问主账户 `agent:${decision.id}`、影子账户 `shadow:${cardId}`）；同一 `clientRequestId` / 幂等键重放返回原单，冲突返回 409。
 
 ## 模拟盘每日节奏
 
@@ -76,13 +76,13 @@
 | 16:30 | `paper_reconcile` | 估值与账本对账 |
 | 17:00 | `paper_review_daily` | 当日复盘 |
 | 17:15 | `paper_evaluate_outcomes` | 决策卡 5/20/60 日结果评估 |
-| 17:20 | `paper_agent_outcomes` | 投资经理决策 1/5/20 日结果评估 |
+| 17:20 | `paper_agent_outcomes` | 投资顾问决策 1/5/20 日结果评估 |
 | 17:30 | `paper_cards_next_day` | 规则引擎生成次日决策卡 |
-| 17:35 | `paper_agent_plan` | 投资经理 agent 制定次日计划 |
+| 17:35 | `paper_agent_plan` | 投资顾问 agent 制定次日计划 |
 | 周六 10:00 起 | `paper_review_weekly` | 周复盘，幂等键按最近周六 |
 
 - 补跑只补队列不补成交：09:15 之后入队的盘前任务会被影子执行拒绝（`PAST_CUTOFF`）。幂等键按当日（周复盘按周六），进程整天停机错过的步骤不会在次日自动补，需要时通过 `POST /api/cockpit/tasks` 带 `tradeDate` 手动入队。
-- 投资经理计划需要有效授权、交易日与行情数据，缺失时分别以 `NO_ACTIVE_EXPERIMENT` / `NO_AUTHORIZATION` / `NOT_TRADING_DAY` / `NO_MARKET_DATA` 跳过并记录在任务结果里。
+- 投资顾问计划需要有效授权、交易日与行情数据，缺失时分别以 `NO_ACTIVE_EXPERIMENT` / `NO_AUTHORIZATION` / `NOT_TRADING_DAY` / `NO_MARKET_DATA` 跳过并记录在任务结果里。
 - 影子账户只执行规则引擎候选卡并排除 `acard-%`；影子总资产长期停在初始资金表示规则引擎没给候选卡，不是故障。
 
 ## 风控与账本重建（`paper-rebuild`）
@@ -144,7 +144,7 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/paper-rebuild.mjs --
 |------|------|------|
 | `TUSHARE_TOKEN` | 设置 → 数据与存储，或环境变量 | 应用内保存后立即失效本进程缓存；多进程部署最多 30 秒生效 |
 | `CRON_SECRET` | 设置或环境变量 | 保护全部 `/api/cron/*`；桌面内置调度无需填写 |
-| `LLM_API_KEY` 等 | 设置或环境变量 | 用于简报叙述、研究助手与投资经理计划；未配置时走确定性降级，投资经理计划以 `LLM_NOT_CONFIGURED` 跳过 |
+| `LLM_API_KEY` 等 | 设置或环境变量 | 用于简报叙述、研究助手与投资顾问计划；未配置时走确定性降级，投资顾问计划以 `LLM_NOT_CONFIGURED` 跳过 |
 | 数据库后端 | 设置 → 数据与存储（写入 `db-config.json`） | 默认本地 SQLite；切到 Turso 需填 URL/Token，保存后重启进程 |
 | `DB_BACKEND` | 环境变量 | `local` / `turso`；覆盖并锁定设置页选择，Vercel 上只能是 `turso` |
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | 环境变量 | 仅部署时配合 `DB_BACKEND=turso` 或 Vercel 使用；单独设置不生效 |
@@ -160,11 +160,11 @@ node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/paper-rebuild.mjs --
 
 原则：删除入口、界面与执行路径，不删账本（规格 §3.3）。
 
-- 保留页面：`/analysis`（信号分析）作为「今日」第四个视图恢复，含 `/analytics/value`、`/signal/[id]`、`/thread/[id]` 子页；`/portfolio`、`/research` 只保留重定向。
+- 保留页面：`/analysis`（信号分析）作为「今日概览」第四个视图恢复，含 `/analytics/value`、`/signal/[id]`、`/thread/[id]` 子页；`/portfolio`、`/research` 只保留重定向。
 - 已删除接口与模块：`/api/paper/execute`、`/api/paper/cancel`、`/api/paper/experiments/[id]/start`、`/api/paper/experiments/[id]/pause`，以及旧的阶段门模块 `lib/paper/gates.ts`（含对应测试）。逐笔确认/撤销与手动启停不再可用。
 - 旧管线数据仍保留，不物理删除：`news_archive`、`analysis_result`、`event_threads`、`backtest_result` 等旧管线数据表及其只读接口（`/api/analysis`、`/api/analytics/value`、`/api/signal/[id]`、`/api/thread/[id]`、`/api/backtest`）与旧 cron（`analyze`、`deep-analyze`、`event-threads`、`fetch-market`）仍在，由 `/analysis` 信号分析视图读取。
 - 模拟盘旧实验与旧账户：关闭或重置后状态为 `closed`，账本、委托、决策卡、授权、审计全部只读保留；`paper_authorizations`、`paper_audit_log`（哈希链追加写）、`paper_risk_events` 都只增不删。迁移 v27 只新增 `paper_authorizations` 并给当时进行中的实验回填授权，不改写旧行。
-- 现有账本不受影响：删除的接口原本只做用户手动逐笔操作，自动管线（规则引擎卡、投资经理计划、影子账户）与结算路径不变。
+- 现有账本不受影响：删除的接口原本只做用户手动逐笔操作，自动管线（规则引擎卡、投资顾问计划、影子账户）与结算路径不变。
 
 ## 示例数据隔离
 

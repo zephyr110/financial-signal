@@ -333,7 +333,7 @@ export interface CreateDefaultPaperExperimentInput {
 export async function createDefaultPaperExperiment(
   input: CreateDefaultPaperExperimentInput = {},
 ): Promise<CreatedPaperExperiment> {
-  const name = (input.name?.trim() || '虚拟投资经理').trim()
+  const name = (input.name?.trim() || '虚拟投资顾问').trim()
   if (name.length > 80) throw new PaperRepoError('INVALID_INPUT', '实验名称最多 80 字')
 
   const cash = input.initialCashCents ?? DEFAULT_PAPER_CASH_CENTS
@@ -377,7 +377,7 @@ export async function createDefaultPaperExperiment(
   const protocol = {
     version: 'paper-protocol-v2',
     lockedAt: now,
-    objective: '把虚拟资金全权交给投资经理 agent：收盘后决策、次日开盘在风控内自动成交，检验这套方法是否值得继续投入。',
+    objective: '把虚拟资金全权交给投资顾问 agent：收盘后决策、次日开盘在风控内自动成交，检验这套方法是否值得继续投入。',
     scope: '沪深主板、创业板、科创板；不接券商、不碰真钱、不构成投资建议。',
     initialCashCents: cash,
     riskTier,

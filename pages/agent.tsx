@@ -740,7 +740,7 @@ function AgentChatPage() {
               .agent-scroll::-webkit-scrollbar-track { background: transparent; }
             `}</style>
 
-            <header className={cn("flex shrink-0 flex-wrap items-start justify-between gap-3 pb-2 pt-6", CONTENT_GUTTER)}>
+            <header className={cn("flex shrink-0 flex-col gap-3 pb-2 pt-6", CONTENT_GUTTER)}>
               <div className="min-w-0">
                 <h1 className="sr-only">研究助手</h1>
                 <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">

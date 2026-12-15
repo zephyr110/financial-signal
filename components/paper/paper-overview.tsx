@@ -25,7 +25,7 @@ import {
 import { Tag, riskLabel, riskTone, statusTone, type Tone } from './ui'
 
 /**
- * 模拟盘 = 投资经理实验的记分卡：用户不做任何操作。
+ * 模拟盘 = 投资顾问实验的记分卡：用户不做任何操作。
  * 页面回答三件事——赚没赚钱（对比上证）、每天做了什么、对照规则基线是否更好。
  */
 
@@ -101,7 +101,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
         {nav.latest
           ? `截至 ${formatShortDate(nav.latest.tradeDate)} 收盘${nav.latest.quality === 'warn' ? '（含非该交易日价格）' : ''}`
           : '首次结算后生成净值'}
-        {' '}· 投资经理全权自主操作，你无需确认任何交易
+        {' '}· 投资顾问全权自主操作，你无需确认任何交易
       </p>
 
       <div className="ck-hero-pad-x">
@@ -272,7 +272,7 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
     <section id="paper-agent" className="ck-section scroll-mt-24" aria-labelledby="paper-agent-title">
       <SectionHeader
         id="paper-agent-title"
-        title="投资经理的决策与执行"
+        title="投资顾问的决策与执行"
         detail="每个交易日收盘后自动生成计划，次日开盘前自动下单，16:20 按官方开盘价结算；置信度是模型自评，不是胜率承诺。"
         action={
           <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/paper/agent">
@@ -283,7 +283,7 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
       />
       {!run && agent.decisions.length === 0 ? (
         <EmptyState title="还没有决策">
-          投资经理还没有生成计划；每个交易日收盘后自动运行，不需要你操作。
+          投资顾问还没有生成计划；每个交易日收盘后自动运行，不需要你操作。
         </EmptyState>
       ) : (
         <>
@@ -339,7 +339,7 @@ function PositionsSection({
       />
       {account.positions.length === 0 ? (
         <EmptyState title="空仓">
-          投资经理还没有建仓；观望也是决策的一部分。
+          投资顾问还没有建仓；观望也是决策的一部分。
         </EmptyState>
       ) : (
         <div className="ck-card ck-card-pad">
@@ -439,7 +439,7 @@ function BaselineSection({ summary }: { summary: PaperSummary }) {
       <SectionHeader
         id="paper-baseline-title"
         title="对照 · 规则基线"
-        detail="影子账户只自动执行规则引擎给出的候选卡，与投资经理同一行情、同一初始资金。"
+        detail="影子账户只自动执行规则引擎给出的候选卡，与投资顾问同一行情、同一初始资金。"
       />
       <div className="ck-card ck-card-pad">
         <div className="ck-stat-line ck-stat-line--flush">
@@ -458,7 +458,7 @@ function BaselineSection({ summary }: { summary: PaperSummary }) {
             <span className="ck-stat-note">{shadowFills == null ? '成交数暂不可用' : `${shadowFills} 笔成交`}</span>
           </div>
           <div className="ck-stat">
-            <span className="ck-stat-label">投资经理相对基线</span>
+            <span className="ck-stat-label">投资顾问相对基线</span>
             <span className={cn('ck-stat-value', positiveTone(deltaBp))}>{formatBpPct(deltaBp)}</span>
             <span className="ck-stat-note">累计收益差</span>
           </div>
@@ -536,7 +536,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
           计划在目标交易日开盘前自动下单，16:20 按官方开盘价结算，不需要人工确认；列表最多 8 笔，在途优先。
         </p>
         {orders.recent.length === 0 ? (
-          <EmptyState title="还没有委托">投资经理生成买入或卖出计划后会出现在这里。</EmptyState>
+          <EmptyState title="还没有委托">投资顾问生成买入或卖出计划后会出现在这里。</EmptyState>
         ) : (
           <>
             <ul className="ck-card mt-2 overflow-hidden">{orderTop.map((order) => <OrderRow order={order} key={order.id} />)}</ul>
@@ -622,7 +622,7 @@ function ExperimentLedger({
   const { accounts, reconciliation, reviews } = summary
   const reconIssues: Array<{ label: string; status: string }> = []
   if (reconciliation.user && reconciliation.user.status !== 'pass') {
-    reconIssues.push({ label: '投资经理账户', status: reconciliation.user.status })
+    reconIssues.push({ label: '投资顾问账户', status: reconciliation.user.status })
   }
   if (reconciliation.shadow && reconciliation.shadow.status !== 'pass') {
     reconIssues.push({ label: '影子账户', status: reconciliation.shadow.status })
@@ -640,14 +640,14 @@ function ExperimentLedger({
             <div>
               <h3 className="text-sm font-semibold">风险状态</h3>
               <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-                投资经理账户停牌或数据失败时，新决策不会成交；影子账户的风控只影响它自己的自动执行。
+                投资顾问账户停牌或数据失败时，新决策不会成交；影子账户的风控只影响它自己的自动执行。
               </p>
               <div className="mt-2 grid gap-3 rounded-lg border p-3">
                 {accounts.map((account) => (
                   <div className="flex items-start justify-between gap-3" key={account.id}>
                     <div>
                       <p className="text-[13px] font-medium">
-                        {account.kind === 'user' ? '投资经理账户' : '规则基线账户'}
+                        {account.kind === 'user' ? '投资顾问账户' : '规则基线账户'}
                       </p>
                       <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
                         {RISK_LABEL[account.risk.dataQuality] ?? account.risk.dataQuality}
@@ -668,7 +668,7 @@ function ExperimentLedger({
               ) : (
                 <div className="mt-2 grid gap-3 rounded-lg border p-3">
                   {[
-                    ['投资经理账户', reconciliation.user],
+                    ['投资顾问账户', reconciliation.user],
                     ['规则基线账户', reconciliation.shadow],
                   ].map(([label, record]) => {
                     const row = record as PaperSummary['reconciliation']['user']
@@ -713,7 +713,7 @@ function ExperimentLedger({
                       </p>
                       <div className="ck-stat-line">
                         <div className="ck-stat">
-                          <span className="ck-stat-label">投资经理净值</span>
+                          <span className="ck-stat-label">投资顾问净值</span>
                           <span className="ck-stat-value">{item.actualNavCents == null ? '—' : formatCny(item.actualNavCents)}</span>
                         </div>
                         <div className="ck-stat">
@@ -810,7 +810,7 @@ function PaperStatusBar({
   )
 }
 
-/** 今日计划：投资经理当天会做什么、有什么异常，全部自动执行，不需要用户操作。 */
+/** 今日计划：投资顾问当天会做什么、有什么异常，全部自动执行，不需要用户操作。 */
 function TodayPlanSection({ summary }: { summary: PaperSummary }) {
   const { today } = summary
   const toneFor = (kind: PaperSummary['today']['todos'][number]['kind']): Tone =>
@@ -820,7 +820,7 @@ function TodayPlanSection({ summary }: { summary: PaperSummary }) {
       <SectionHeader
         id="paper-today-title"
         title="今日计划"
-        detail={`${today.isTradingDay ? '交易日' : '休市'} · 盘前复核截止 ${today.cutoffAt} · 全部操作由投资经理自主执行`}
+        detail={`${today.isTradingDay ? '交易日' : '休市'} · 盘前复核截止 ${today.cutoffAt} · 全部操作由投资顾问自主执行`}
       />
       <div className="ck-card ck-card-pad">
         <p className="text-sm font-semibold">{today.headline}</p>
@@ -873,7 +873,7 @@ export function PaperOverview({
         <div className="ck-card ck-card-pad mb-2 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold">
-              实验{EXPERIMENT_STATUS[experiment.status] ?? experiment.status} · 投资经理暂停生成决策
+              实验{EXPERIMENT_STATUS[experiment.status] ?? experiment.status} · 投资顾问暂停生成决策
             </p>
             <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">
               {experiment.pauseReason || '恢复实验后才会继续生成并执行决策。'}
@@ -893,7 +893,7 @@ export function PaperOverview({
 
       {userBlocked && (
         <div className="ck-error-banner">
-          投资经理账户风控停牌{blockedReason ? `：${blockedReason}` : ''}。停牌解除前，新决策不会成交。
+          投资顾问账户风控停牌{blockedReason ? `：${blockedReason}` : ''}。停牌解除前，新决策不会成交。
         </div>
       )}
 
@@ -907,7 +907,7 @@ export function PaperOverview({
         <SectionHeader
           id="paper-nav-title"
           title="净值走势"
-          detail="投资经理、规则基线与上证指数（后两者按区间起点净值折算）同期对比；规则基线是只执行规则引擎候选卡的影子账户。悬停或聚焦图表查看逐日明细。"
+          detail="投资顾问、规则基线与上证指数（后两者按区间起点净值折算）同期对比；规则基线是只执行规则引擎候选卡的影子账户。悬停或聚焦图表查看逐日明细。"
         />
         <div className="ck-card ck-card-pad">
           <NavChart

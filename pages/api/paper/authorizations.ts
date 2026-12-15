@@ -7,7 +7,7 @@ import { getCurrentPaperExperiment, getLatestPaperAuthorization, getPaperExperim
 
 /**
  * GET /api/paper/authorizations —— 最近一次授权（含已吊销记录，用于展示暂停原因）。
- * POST /api/paper/authorizations —— 授权投资经理在风险档位内自动交易；换档位需先重置。
+ * POST /api/paper/authorizations —— 授权投资顾问在风险档位内自动交易；换档位需先重置。
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!ensureMethod(req, res, ['GET', 'POST'])) return

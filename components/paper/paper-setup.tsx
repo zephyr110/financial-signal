@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * 首次使用四步引导：本金 → 授权与风控 → 风险档位 → 确认启动。
- * 说明步骤可跳过；设置里的「重看投资经理引导」以 review 模式复用同一套内容。
+ * 说明步骤可跳过；设置里的「重看投资顾问引导」以 review 模式复用同一套内容。
  */
 
 const CASH_TIERS = [
@@ -36,7 +36,7 @@ const TERMS = [
   {
     icon: LockKeyhole,
     title: '开始即授权',
-    text: '规则、费用与基准写进实验，投资经理获得全权委托，按计划自动买卖；你不需要逐笔确认。暂停会吊销授权，恢复需重新确认。',
+    text: '规则、费用与基准写进实验，投资顾问获得全权委托，按计划自动买卖；你不需要逐笔确认。暂停会吊销授权，恢复需重新确认。',
   },
   {
     icon: ShieldCheck,
@@ -105,7 +105,7 @@ export function PaperSetup({
   initial?: PaperSetupInitial
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
-  const [name, setName] = useState(initial?.name ?? '虚拟投资经理')
+  const [name, setName] = useState(initial?.name ?? '虚拟投资顾问')
   const [cashInput, setCashInput] = useState(centsToYuanInput(initial?.initialCashCents ?? DEFAULT_PAPER_CASH_CENTS))
   const [riskTier, setRiskTier] = useState<PaperRiskTier>(initial?.riskTier ?? 'standard')
   const [consent, setConsent] = useState(false)
@@ -160,20 +160,20 @@ export function PaperSetup({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground">
-              {review ? '投资经理引导 · 重看' : '首次使用'}
+              {review ? '投资顾问引导 · 重看' : '首次使用'}
             </p>
             <h2 className="mt-1 text-xl font-semibold tracking-tight" id="paper-setup-title">
-              {review ? '四步了解投资经理' : '四步启动投资经理'}
+              {review ? '四步了解投资顾问' : '四步启动投资顾问'}
             </h2>
           </div>
           {review && (
             <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/paper">
-              返回投资经理
+              返回投资顾问
             </Link>
           )}
         </div>
         <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
-          这不是回测，也不是荐股：设定虚拟本金并授权后，投资经理自主决策、自动买卖，再用真实行情逐日对账。
+          这不是回测，也不是荐股：设定虚拟本金并授权后，投资顾问自主决策、自动买卖，再用真实行情逐日对账。
         </p>
 
         <ol className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1" aria-label="引导进度">
@@ -210,7 +210,7 @@ export function PaperSetup({
           {step === 1 && (
             <div className="grid gap-4">
               <div>
-                <label className="ck-label" htmlFor="paper-name">投资经理名称</label>
+                <label className="ck-label" htmlFor="paper-name">投资顾问名称</label>
                 <Input
                   id="paper-name"
                   className="text-base md:text-sm"
@@ -349,8 +349,8 @@ export function PaperSetup({
             <div className="grid gap-3">
               <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-[12px] leading-5">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted-foreground">投资经理</dt>
-                  <dd className="font-medium">{name.trim() || '虚拟投资经理'}</dd>
+                  <dt className="text-muted-foreground">投资顾问</dt>
+                  <dd className="font-medium">{name.trim() || '虚拟投资顾问'}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">虚拟本金</dt>
@@ -378,7 +378,7 @@ export function PaperSetup({
                     checked={consent}
                     onChange={(event) => setConsent(event.target.checked)}
                   />
-                  <span>我已阅读授权与风控说明，确认把虚拟资金全权交给投资经理自动交易。</span>
+                  <span>我已阅读授权与风控说明，确认把虚拟资金全权交给投资顾问自动交易。</span>
                 </label>
               )}
             </div>
@@ -401,7 +401,7 @@ export function PaperSetup({
                 <ArrowRight aria-hidden="true" />
               </Button>
             ) : review ? (
-              <Link className={buttonVariants({ size: 'sm' })} href="/paper">返回投资经理</Link>
+              <Link className={buttonVariants({ size: 'sm' })} href="/paper">返回投资顾问</Link>
             ) : (
               <>
                 <Button type="submit" disabled={busy || !consent || !cashReady}>

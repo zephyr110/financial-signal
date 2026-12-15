@@ -189,7 +189,7 @@ function summary(): PaperSummary {
     },
     experiment: {
       id: 'exp-1',
-      name: '虚拟投资经理',
+      name: '虚拟投资顾问',
       policyVersion: 'paper-v3',
       riskTier: 'standard',
       benchmarkCode: '000001.SH',
@@ -277,12 +277,12 @@ describe('PaperOverview', () => {
     expect(screen.queryByRole('button', { name: /^确认/ })).not.toBeInTheDocument()
   })
 
-  it('今日计划说明全天由投资经理自主执行，不需要用户操作', () => {
+  it('今日计划说明全天由投资顾问自主执行，不需要用户操作', () => {
     render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
     expect(screen.getByRole('heading', { name: '今日计划' })).toBeInTheDocument()
     expect(screen.getByText('今天不用动')).toBeInTheDocument()
-    expect(screen.getByText(/全部操作由投资经理自主执行/)).toBeInTheDocument()
+    expect(screen.getByText(/全部操作由投资顾问自主执行/)).toBeInTheDocument()
     expect(screen.getByText(/盘前复核截止 09:15/)).toBeInTheDocument()
   })
 
@@ -290,7 +290,7 @@ describe('PaperOverview', () => {
     render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
     expect(screen.getByRole('group', { name: /净值走势/ })).toBeInTheDocument()
-    expect(screen.getAllByText('投资经理净值').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('投资顾问净值').length).toBeGreaterThanOrEqual(1)
     // 基准标签跟随 metrics 的基准代码（000001.SH → 上证指数）
     expect(screen.getAllByText('上证指数折算').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('11/23').length).toBeGreaterThanOrEqual(1)
@@ -498,7 +498,7 @@ describe('PaperOverview', () => {
     ]
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
-    expect(screen.getByText(/投资经理账户风控停牌：测试停牌/)).toBeInTheDocument()
+    expect(screen.getByText(/投资顾问账户风控停牌：测试停牌/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /确认/ })).not.toBeInTheDocument()
   })
 
