@@ -740,13 +740,8 @@ function AgentChatPage() {
               .agent-scroll::-webkit-scrollbar-track { background: transparent; }
             `}</style>
 
-            <header className={cn("flex shrink-0 flex-col gap-3 pb-2 pt-6", CONTENT_GUTTER)}>
-              <div className="min-w-0">
-                <h1 className="sr-only">研究助手</h1>
-                <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
-                  基于已入库的真实信号，回答政策、行业与事件问题
-                </p>
-              </div>
+            <header className={cn("flex shrink-0 flex-col gap-2 pb-2 pt-6", CONTENT_GUTTER)}>
+              <h1 className="sr-only">研究助手</h1>
               <ViewTabs
                 label="研究视图"
                 tabs={[
@@ -754,6 +749,9 @@ function AgentChatPage() {
                   { href: "/agent?tab=research", label: "论点与日记", current: false },
                 ]}
               />
+              <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+                基于已入库的真实信号，回答政策、行业与事件问题
+              </p>
             </header>
 
             {/* 内容区与投研台同宽；空对话时整列垂直居中提示块 */}

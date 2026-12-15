@@ -331,14 +331,12 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className={`shrink-0 ${CONTENT_GUTTER}`}>
-            <header className="flex flex-col gap-3 pb-4 pt-6">
-              <div className="min-w-0">
-                <h1 className="sr-only">投研台</h1>
-                <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
-                  市场判断、行业台账与风险预警
-                </p>
-              </div>
+            <header className="flex flex-col gap-2 pb-4 pt-6">
+              <h1 className="sr-only">投研台</h1>
               <TodayTabs />
+              <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+                市场判断、行业台账与风险预警
+              </p>
             </header>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-4 py-2 text-[13px] text-muted-foreground ring-1 ring-foreground/10">
               <span className="flex items-center gap-1.5 font-medium text-foreground">

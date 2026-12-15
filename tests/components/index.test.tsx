@@ -179,7 +179,6 @@ describe('今日页头', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: '新闻线索' })).toBeTruthy()
     expect(screen.queryByRole('heading', { level: 2, name: '新闻线索' })).toBeNull()
-    expect(screen.getByText('2026年11月17日 星期二')).toBeTruthy()
-    expect(screen.getByText('更新 10:18')).toBeTruthy()
+    expect(screen.getByText('2026年11月17日 星期二 · 更新 10:18 · 7×24 全球快讯')).toBeTruthy()
   })
 })

@@ -69,8 +69,7 @@ export function ResearchView({
       </Head>
       <CockpitShell
         title="研究助手"
-        eyebrow="论点与日记"
-        subtitle="把观点写成可被推翻的句子。价格只负责检验，不负责说服。"
+        subtitle="把观点写成可被推翻的句子；价格只检验，不负责说服"
         isDemo={isDemo}
         sourceHealth={sourceHealth}
         tabs={<ViewTabs label="研究视图" tabs={RESEARCH_TABS} />}

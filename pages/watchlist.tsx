@@ -150,10 +150,9 @@ export default function WatchlistPage({
       </Head>
       <CockpitShell
         title="自选持仓"
-        eyebrow={isPortfolio ? '持仓账本' : '自选个股'}
         subtitle={isPortfolio
-          ? '先看暴露与集中度，再看浮动盈亏。市值按最新价计算（盘中优先实时快照并标注行情时间），缺价持仓不计入。'
-          : '只放需要持续验证的个股。价格是事实，论点状态是仍需检验的解释。'}
+          ? '先看暴露与集中度，再看浮动盈亏；缺价持仓不计入'
+          : '只放需要持续验证的个股；价格是事实，论点状态是解释'}
         isDemo={isDemo}
         sourceHealth={sourceHealth}
         tabs={(
