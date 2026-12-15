@@ -60,27 +60,27 @@ export default function PaperPage({ summary, sourceHealth, livePricing = false, 
   // 本金由用户在实验创建或重置时设定，文案跟随当前实验，而不是写死档位。
   const principal = summary?.experiment ? formatCny(summary.experiment.initialCashCents) : null
   const description = principal
-    ? `投资经理：${principal} 虚拟资金全权交给 agent 自主决策，对照上证指数验证稳健增值能力`
-    : '投资经理：用你设定的虚拟资金全权交给 agent 自主决策，对照上证指数验证稳健增值能力'
+    ? `投资顾问：${principal} 虚拟资金全权交给 agent 自主决策，对照上证指数验证稳健增值能力`
+    : '投资顾问：用你设定的虚拟资金全权交给 agent 自主决策，对照上证指数验证稳健增值能力'
   const subtitle = principal
-    ? `${principal} 虚拟资金全权交给投资经理自主交易，你只看它能否稳健增值。`
-    : '用你设定的虚拟资金，全权交给投资经理自主交易，你只看它能否稳健增值。'
+    ? `${principal} 虚拟资金全权交给投资顾问自主交易，你只看它能否稳健增值。`
+    : '用你设定的虚拟资金，全权交给投资顾问自主交易，你只看它能否稳健增值。'
 
   return (
     <>
       <Head>
-        <title>投资经理 · 财经信号</title>
+        <title>投资顾问 · 财经信号</title>
         <meta name="description" content={description} />
       </Head>
       <CockpitShell
-        title="投资经理"
+        title="投资顾问"
         eyebrow="模拟盘 · 虚拟资金"
         subtitle={subtitle}
         asOf={summary?.generatedAt}
         sourceHealth={sourceHealth}
         headerAction={
           <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/paper/agent">
-            <Bot /> 投资经理战绩
+            <Bot /> 投资顾问战绩
           </Link>
         }
       >

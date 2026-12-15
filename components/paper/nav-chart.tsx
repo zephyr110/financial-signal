@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { positiveTone } from './labels'
 
 /**
- * 净值走势：投资经理、规则基线（影子账户）与上证指数折算三条资金曲线，同一纵轴直接可比。
+ * 净值走势：投资顾问、规则基线（影子账户）与上证指数折算三条资金曲线，同一纵轴直接可比。
  * 区间筛选改变展示窗口，不改变口径；悬停、方向键或读屏查看逐日明细。
  */
 
@@ -28,7 +28,7 @@ function indexLabel(cents: number): string {
 }
 
 const CHART_CONFIG = {
-  agent: { label: '投资经理净值', color: 'var(--chart-1)' },
+  agent: { label: '投资顾问净值', color: 'var(--chart-1)' },
   shadow: { label: '规则基线', color: 'var(--chart-5)' },
   bench: { label: '上证指数折算', color: 'var(--chart-4)' },
 } satisfies ChartConfig
@@ -132,7 +132,7 @@ export function NavChart({
             style={{ backgroundColor: CHART_CONFIG.agent.color }}
             aria-hidden="true"
           />
-          投资经理净值
+          投资顾问净值
           <span className="tabular-nums text-foreground">{formatCny(agentFinal)}</span>
           <span className={cn('tabular-nums', positiveTone(agentFinalPct))}>
             {formatBpPct(agentFinalPct * 100)}
@@ -184,7 +184,7 @@ export function NavChart({
       <ChartContainer
         config={chartConfig}
         role="group"
-        aria-label={`净值走势：投资经理 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），规则基线 ${shadowFinal == null ? '暂无净值' : `${formatCny(shadowFinal)}（${formatBpPct(shadowFinalPct == null ? null : shadowFinalPct * 100)}）`}，${benchmarkName}按区间起点折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
+        aria-label={`净值走势：投资顾问 ${formatCny(agentFinal)}（${formatBpPct(agentFinalPct * 100)}），规则基线 ${shadowFinal == null ? '暂无净值' : `${formatCny(shadowFinal)}（${formatBpPct(shadowFinalPct == null ? null : shadowFinalPct * 100)}）`}，${benchmarkName}按区间起点折算 ${benchFinal == null ? '暂不可用' : `${formatCny(benchFinal)}（${formatBpPct(benchFinalPct == null ? null : benchFinalPct * 100)}）`}。`}
         className="aspect-auto mt-2 h-[240px] w-full"
       >
         <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -231,7 +231,7 @@ export function NavChart({
                           style={{ backgroundColor: CHART_CONFIG.agent.color }}
                           aria-hidden="true"
                         />
-                        投资经理净值
+                        投资顾问净值
                       </dt>
                       <dd className="tabular-nums">{formatCny(row.agent)}</dd>
                     </div>
@@ -324,7 +324,7 @@ export function NavChart({
           <Line
             type="linear"
             dataKey="agent"
-            name="投资经理净值"
+            name="投资顾问净值"
             stroke="var(--color-agent)"
             strokeWidth={2}
             dot={false}
@@ -339,7 +339,7 @@ export function NavChart({
         <thead>
           <tr>
             <th scope="col">日期</th>
-            <th scope="col">投资经理净值</th>
+            <th scope="col">投资顾问净值</th>
             <th scope="col">规则基线</th>
             <th scope="col">{benchmarkName}折算</th>
           </tr>

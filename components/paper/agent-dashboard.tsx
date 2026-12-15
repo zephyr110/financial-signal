@@ -434,7 +434,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         title="模拟盘还没建实验"
         actions={<Link className={buttonVariants({ variant: 'default', size: 'sm' })} href="/paper">去创建</Link>}
       >
-        投资经理 agent 需要一个运行中的模拟盘实验；建好后每天 17:35 自动生成次日计划。
+        投资顾问 agent 需要一个运行中的模拟盘实验；建好后每天 17:35 自动生成次日计划。
       </EmptyState>
     )
   }
@@ -448,7 +448,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
     <div className="grid gap-3">
       <article className="ck-card ck-hero-card" aria-labelledby="agent-headline">
         <div className="ck-hero-top">
-          <span className="ck-hero-kicker">投资经理 agent</span>
+          <span className="ck-hero-kicker">投资顾问 agent</span>
           <div className="ck-hero-meta">
             <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
               <Bot className="size-3.5" aria-hidden="true" />

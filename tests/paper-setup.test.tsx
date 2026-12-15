@@ -15,7 +15,7 @@ afterEach(() => {
 describe('PaperSetup 四步引导', () => {
   it('本金不合法时不能前进，修改后可以进入授权说明', () => {
     renderSetup()
-    expect(screen.getByRole('heading', { name: '四步启动投资经理' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '四步启动投资顾问' })).toBeInTheDocument()
 
     const cashInput = screen.getByLabelText('自定义金额（元）')
     fireEvent.change(cashInput, { target: { value: '500' } })
@@ -65,7 +65,7 @@ describe('PaperSetup 四步引导', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('/api/paper/experiments')
     expect(JSON.parse(String(init.body))).toEqual({
-      name: '虚拟投资经理',
+      name: '虚拟投资顾问',
       initialCashCents: 35_000_000,
       riskTier: 'conservative',
       consentVersion: 'paper-consent-v1',
@@ -75,8 +75,8 @@ describe('PaperSetup 四步引导', () => {
 
   it('重看模式可自由切换步骤，确认页只返回不提交', () => {
     renderSetup(true)
-    expect(screen.getByRole('heading', { name: '四步了解投资经理' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '返回投资经理' })).toHaveAttribute('href', '/paper')
+    expect(screen.getByRole('heading', { name: '四步了解投资顾问' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '返回投资顾问' })).toHaveAttribute('href', '/paper')
 
     fireEvent.click(screen.getByRole('button', { name: /风险档位/ }))
     expect(screen.getByText(/单日最多 2 笔委托/)).toBeInTheDocument()
@@ -84,6 +84,6 @@ describe('PaperSetup 四步引导', () => {
     fireEvent.click(screen.getByRole('button', { name: /确认启动/ }))
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '确认授权并启动' })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: '返回投资经理' })).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: '返回投资顾问' })).toHaveLength(2)
   })
 })

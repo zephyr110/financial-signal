@@ -25,8 +25,8 @@ beforeEach(() => {
 describe('侧栏信息架构', () => {
   it('日常、研究、系统三组收敛为五个一级入口', () => {
     expect(SIDEBAR_GROUPS.map((group) => group.label)).toEqual(['日常', '研究', '系统'])
-    expect(SIDEBAR_GROUPS[0].items.map((item) => item.label)).toEqual(['今日', '投资经理', '自选与持仓'])
-    expect(SIDEBAR_GROUPS[1].items.map((item) => item.label)).toEqual(['研究'])
+    expect(SIDEBAR_GROUPS[0].items.map((item) => item.label)).toEqual(['今日概览', '投资顾问', '自选持仓'])
+    expect(SIDEBAR_GROUPS[1].items.map((item) => item.label)).toEqual(['研究助手'])
     expect(SIDEBAR_GROUPS[2].items.map((item) => item.label)).toEqual(['任务中心'])
   })
 
@@ -43,7 +43,7 @@ describe('侧栏信息架构', () => {
     expect(today.match('/watchlist')).toBe(false)
   })
 
-  it('自选与持仓、研究分别覆盖合并后的子路由', () => {
+  it('自选持仓、研究分别覆盖合并后的子路由', () => {
     const holdings = SIDEBAR_GROUPS[0].items[2]
     expect(holdings.href).toBe('/watchlist')
     expect(holdings.match('/watchlist')).toBe(true)
@@ -57,7 +57,7 @@ describe('侧栏信息架构', () => {
     expect(research.match('/analysis')).toBe(false)
   })
 
-  it('投资经理入口覆盖总览与复盘页', () => {
+  it('投资顾问入口覆盖总览与复盘页', () => {
     const paper = SIDEBAR_GROUPS[0].items[1]
     expect(paper.href).toBe('/paper')
     expect(paper.match('/paper')).toBe(true)

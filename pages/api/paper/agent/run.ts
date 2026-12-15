@@ -5,7 +5,7 @@ import { enqueueTask } from '../../../../lib/cockpit/tasks'
 import { bodyObject, isTradeDate, sendPaperData, sendPaperError } from '../../../../lib/paper/api'
 
 /**
- * POST /api/paper/agent/run —— 手动补跑投资经理计划或评估。
+ * POST /api/paper/agent/run —— 手动补跑投资顾问计划或评估。
  * 只入队不直接调模型：请求快速返回，进度与失败原因留在任务中心。
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {

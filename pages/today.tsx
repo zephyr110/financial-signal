@@ -105,14 +105,14 @@ export default function TodayPage({
     return (
       <>
         <Head>
-          <title>今日 · 财经信号</title>
+          <title>今日概览 · 财经信号</title>
           <meta name="description" content="个人收盘研究简报" />
         </Head>
         <CockpitShell
-          title="今日"
+          title="今日概览"
           eyebrow="收盘简报"
           subtitle="收盘后先看事实，再判断原观点是否需要修正。"
-          headerAction={<TodayTabs />}
+          tabs={<TodayTabs />}
           sourceHealth={sourceHealth}
         >
           <TodayAutoRefresh signature="" />
@@ -176,15 +176,15 @@ export default function TodayPage({
   return (
     <>
       <Head>
-        <title>今日 · 财经信号</title>
+        <title>今日概览 · 财经信号</title>
         <meta name="description" content={`${payload.tradeDate} 收盘简报，个人研究用途，不构成投资建议`} />
       </Head>
       <CockpitShell
-        title="今日"
+        title="今日概览"
         eyebrow={formatDateCn(payload.tradeDate)}
         subtitle={`第 ${payload.issueNo} 期 · 简报生成于 ${formatTime(payload.generatedAt)}`}
         isDemo={payload.isDemo}
-        headerAction={<TodayTabs />}
+        tabs={<TodayTabs />}
         sourceHealth={sourceHealth}
         dataQuality={dataQuality}
       >

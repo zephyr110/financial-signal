@@ -64,16 +64,16 @@ export function ResearchView({
   return (
     <>
       <Head>
-        <title>研究 · 财经信号</title>
+        <title>研究助手 · 财经信号</title>
         <meta name="description" content="投资论点、失效条件与个人研究日志" />
       </Head>
       <CockpitShell
-        title="研究"
+        title="研究助手"
         eyebrow="论点与日记"
         subtitle="把观点写成可被推翻的句子。价格只负责检验，不负责说服。"
         isDemo={isDemo}
         sourceHealth={sourceHealth}
-        headerAction={<ViewTabs label="研究视图" tabs={RESEARCH_TABS} />}
+        tabs={<ViewTabs label="研究视图" tabs={RESEARCH_TABS} />}
       >
         {loadError && <div className="ck-error-banner">{loadError}</div>}
 

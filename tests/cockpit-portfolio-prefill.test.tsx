@@ -55,7 +55,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('自选与持仓合并页的持仓 tab', () => {
+describe('自选持仓合并页的持仓 tab', () => {
   it('?add= 会自动展开录入表单并预填股票代码', () => {
     routerState.query = { add: '600519.SH' }
     const { container } = render(

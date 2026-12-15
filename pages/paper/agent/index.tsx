@@ -35,7 +35,7 @@ export const getServerSideProps: GetServerSideProps<AgentPageProps> = async () =
       props: {
         dashboard: null,
         sourceHealth,
-        loadError: '投资经理记录暂时不可用，请稍后刷新。',
+        loadError: '投资顾问记录暂时不可用，请稍后刷新。',
       },
     }
   }
@@ -45,11 +45,11 @@ export default function PaperAgentPage({ dashboard, sourceHealth, loadError }: A
   return (
     <>
       <Head>
-        <title>投资经理 · 财经信号</title>
-        <meta name="description" content="模拟盘投资经理 agent：每日计划、决策依据、成交与事后正确率回溯" />
+        <title>投资顾问 · 财经信号</title>
+        <meta name="description" content="模拟盘投资顾问 agent：每日计划、决策依据、成交与事后正确率回溯" />
       </Head>
       <CockpitShell
-        title="投资经理"
+        title="投资顾问"
         eyebrow="模拟盘 · 决策审计"
         subtitle="每一个判断都留下当时的行情、证据、反证与证伪条件；事后按 T+1/5/20 对账，先看正确率，再看收益。"
         asOf={dashboard?.generatedAt}
@@ -62,7 +62,7 @@ export default function PaperAgentPage({ dashboard, sourceHealth, loadError }: A
       >
         {loadError && <div className="ck-error-banner">{loadError}</div>}
         {!dashboard
-          ? !loadError && <div className="ck-error-banner">投资经理记录为空，请稍后刷新。</div>
+          ? !loadError && <div className="ck-error-banner">投资顾问记录为空，请稍后刷新。</div>
           : <AgentDashboardView dashboard={dashboard} />}
       </CockpitShell>
     </>

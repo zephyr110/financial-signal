@@ -571,7 +571,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 text-sm font-medium">
                         <Wallet className="size-4 text-muted-foreground" />
-                        投资经理引导
+                        投资顾问引导
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">重看本金、授权与风控档位的四步说明；不会改动当前实验。</p>
                     </div>

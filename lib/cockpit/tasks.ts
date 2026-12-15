@@ -119,8 +119,8 @@ const TASK_LABEL: Record<string, string> = {
   paper_cards_next_day: '模拟盘次日决策卡',
   paper_review_weekly: '模拟盘周复盘',
   paper_evaluate_outcomes: '模拟盘决策评估',
-  paper_agent_plan: '投资经理 agent 制定计划',
-  paper_agent_outcomes: '投资经理 agent 决策评估',
+  paper_agent_plan: '投资顾问 agent 制定计划',
+  paper_agent_outcomes: '投资顾问 agent 决策评估',
   thesis_audit: '论点巡检',
   research_watch_scan: '研究值守扫描',
   db_backup: '数据库备份',
@@ -365,7 +365,7 @@ export async function enqueueMarketBackfill(code: string): Promise<TaskRecord | 
 }
 
 /**
- * 行情入库后扫一遍自选与持仓，仍无日线的标的排队补齐。
+ * 行情入库后扫一遍自选持仓，仍无日线的标的排队补齐。
  * 免费源整批入库只取前 60 只，靠这里把漏下的标的逐只补上。
  */
 export async function queueWatchlistBackfills(limit = MAX_BACKFILLS_PER_SWEEP): Promise<string[]> {
@@ -552,7 +552,7 @@ const AGENT_RETRYABLE = new Set([
 
 function assertAgentPlanGenerated(result: { skipped: boolean; reason?: string; barsDate: string }): void {
   if (result.skipped && result.reason && AGENT_RETRYABLE.has(result.reason)) {
-    throw new Error(`${result.barsDate} 投资经理计划未生成（${result.reason}），等待重试`)
+    throw new Error(`${result.barsDate} 投资顾问计划未生成（${result.reason}），等待重试`)
   }
 }
 
@@ -887,7 +887,7 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
     case 'paper_agent_plan': {
       await setProgress(task.id, 20, '汇总行情、新闻与账户')
       const { tradeDate, experimentId } = paperParams(params)
-      await setProgress(task.id, 45, '投资经理生成次日计划')
+      await setProgress(task.id, 45, '投资顾问生成次日计划')
       const result = await runPaperAgentPlan({
         barsDate: tradeDate,
         experimentId,

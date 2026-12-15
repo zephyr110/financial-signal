@@ -10,14 +10,14 @@ export interface ViewTab {
 }
 
 /**
- * 合并页的视图切换：每个 tab 是独立路由，今日、研究、自选与持仓共用这一套胶囊样式。
- * 统一放在页面内容区页头右侧（不进全局顶栏）；窄屏隐藏图标，避免四视图挤爆一行。
+ * 合并页的视图切换：每个 tab 是独立路由，今日概览、研究助手、自选持仓共用这一套胶囊样式。
+ * 统一放在页面内容区页头左侧（标题/副标题下方，不进全局顶栏）；窄屏隐藏图标，避免四视图挤爆一行。
  */
 export function ViewTabs({ label, tabs }: { label: string; tabs: ViewTab[] }) {
   return (
     <nav
       aria-label={label}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border bg-muted/40 p-0.5"
+      className="inline-flex w-fit shrink-0 items-center gap-0.5 rounded-full border bg-muted/40 p-0.5"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon

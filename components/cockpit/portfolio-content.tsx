@@ -29,7 +29,7 @@ function priceTimeLabel(position: PositionView): string | null {
   return null
 }
 
-/** 自选与持仓合并页的持仓 tab：内容与独立持仓页一致，只是不再有页面外壳。 */
+/** 自选持仓合并页的持仓 tab：内容与独立持仓页一致，只是不再有页面外壳。 */
 export function PortfolioContent({ portfolio, liveQuotes = false, addCode = '', loadError }: PortfolioContentProps) {
   const empty = !portfolio || portfolio.positions.length === 0
   const missingPriceCount = portfolio ? portfolio.positions.filter((position) => position.price === null).length : 0

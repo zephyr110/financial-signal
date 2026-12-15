@@ -18,11 +18,11 @@ export interface NavItem {
   match: (pathname: string) => boolean
 }
 
-// 五个一级入口：今日吸收收盘简报、新闻线索、信号分析与投研台四个视图。
+// 五个一级入口统一四字命名：今日概览吸收收盘简报、新闻线索、信号分析与投研台四个视图。
 export const TODAY_ITEMS: NavItem[] = [
   {
     href: '/today',
-    label: '今日',
+    label: '今日概览',
     icon: CalendarDays,
     match: (p) =>
       p === '/today' ||
@@ -35,13 +35,13 @@ export const TODAY_ITEMS: NavItem[] = [
   },
   {
     href: '/paper',
-    label: '投资经理',
+    label: '投资顾问',
     icon: Bot,
     match: (p) => p === '/paper' || p.startsWith('/paper/'),
   },
   {
     href: '/watchlist',
-    label: '自选与持仓',
+    label: '自选持仓',
     icon: Star,
     match: (p) => p === '/watchlist' || p === '/portfolio' || p.startsWith('/stock/'),
   },
@@ -50,7 +50,7 @@ export const TODAY_ITEMS: NavItem[] = [
 export const RESEARCH_ITEMS: NavItem[] = [
   {
     href: '/agent',
-    label: '研究',
+    label: '研究助手',
     icon: NotebookPen,
     // 问答（/agent）与论点日记（/research）同页两 tab。
     match: (p) => p === '/agent' || p.startsWith('/agent/') || p === '/research',

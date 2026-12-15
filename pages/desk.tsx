@@ -331,7 +331,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className={`shrink-0 ${CONTENT_GUTTER}`}>
-            <header className="flex flex-wrap items-start justify-between gap-3 pb-4 pt-6">
+            <header className="flex flex-col gap-3 pb-4 pt-6">
               <div className="min-w-0">
                 <h1 className="sr-only">投研台</h1>
                 <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">

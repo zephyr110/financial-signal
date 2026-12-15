@@ -145,20 +145,20 @@ export default function WatchlistPage({
   return (
     <>
       <Head>
-        <title>自选与持仓 · 财经信号</title>
+        <title>自选持仓 · 财经信号</title>
         <meta name="description" content="个人自选标的、论点状态与持仓暴露" />
       </Head>
       <CockpitShell
-        title="自选与持仓"
+        title="自选持仓"
         eyebrow={isPortfolio ? '持仓账本' : '自选个股'}
         subtitle={isPortfolio
           ? '先看暴露与集中度，再看浮动盈亏。市值按最新价计算（盘中优先实时快照并标注行情时间），缺价持仓不计入。'
           : '只放需要持续验证的个股。价格是事实，论点状态是仍需检验的解释。'}
         isDemo={isDemo}
         sourceHealth={sourceHealth}
-        headerAction={(
+        tabs={(
           <ViewTabs
-            label="自选与持仓视图"
+            label="自选持仓视图"
             tabs={[
               { href: '/watchlist', label: '自选', current: !isPortfolio },
               { href: '/watchlist?tab=portfolio', label: '持仓', current: isPortfolio },

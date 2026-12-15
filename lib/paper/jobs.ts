@@ -509,7 +509,7 @@ export async function runPaperPreopen(input: {
         rule: 'agent_execute_partial_error',
         severity: 'warn',
         action: 'alert',
-        message: `投资经理 agent 有 ${num(result.detail.errors)} 条决策执行异常`,
+        message: `投资顾问 agent 有 ${num(result.detail.errors)} 条决策执行异常`,
         dataQuality: 'pass',
         createdAt: now,
       })
@@ -520,7 +520,7 @@ export async function runPaperPreopen(input: {
         rule: 'agent_execute_skipped',
         severity: 'warn',
         action: 'skip',
-        message: `投资经理 agent 未执行：${result.reason}`,
+        message: `投资顾问 agent 未执行：${result.reason}`,
         dataQuality: 'pass',
         createdAt: now,
       })
@@ -534,7 +534,7 @@ export async function runPaperPreopen(input: {
         rule: 'agent_execute_error',
         severity: 'block',
         action: 'alert',
-        message: `投资经理 agent 执行失败：${message}`,
+        message: `投资顾问 agent 执行失败：${message}`,
         dataQuality: 'warn',
         createdAt: now,
       })
@@ -903,7 +903,7 @@ async function loadDailyFacts(experiment: PaperExperimentRow, tradeDate: string)
   }
 
   const cardsR = await db.execute({
-    // agent 卡单独在投资经理页复盘，混进确定性计划会同时污染分母与「未确认」偏离。
+    // agent 卡单独在投资顾问页复盘，混进确定性计划会同时污染分母与「未确认」偏离。
     sql: `SELECT id, symbol_code, stance, status FROM paper_decision_cards
           WHERE experiment_id = ? AND trade_date = ? AND id NOT LIKE 'acard-%'`,
     args: [experiment.id, tradeDate],
@@ -932,7 +932,7 @@ async function loadDailyFacts(experiment: PaperExperimentRow, tradeDate: string)
   const orders: Record<string, number> = {}
   const deviations: DailyFacts['deviations'] = []
   const userOrders = ordersR.rows.filter((row) => str(row.actor) === 'user')
-  // agent 委托由投资经理页单独统计；计入人工计划的偏离/执行率会把两套策略混在一起。
+  // agent 委托由投资顾问页单独统计；计入人工计划的偏离/执行率会把两套策略混在一起。
   const manualOrders = userOrders.filter((row) =>
     !isAgentCardId(str(row.card_id)) && !str(row.client_request_id).startsWith('agent:'))
   for (const row of userOrders) {
