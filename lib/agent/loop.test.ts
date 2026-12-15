@@ -204,11 +204,35 @@ describe('runAgentTurn', () => {
       const result = await runAgentTurn({ userMessage: '分析铜' });
 
       expect(result.truncated).toBe(true);
-      expect(result.reply).toContain('模型总结包含交易动作指令，已拦截');
+      expect(result.reply).toContain('模型总结包含缺少数据依据的交易建议或操作指令，已拦截');
       expect(result.reply).not.toContain('建议加仓');
     } finally {
       delete process.env.AGENT_MAX_STEPS;
     }
+  });
+
+  it('最终回答含明确数据依据的建议 → 直接放行', async () => {
+    const reply =
+      '据今日收盘简报，上证指数收涨 0.8%，半导体板块主力资金净流入 32 亿元，北方华创三季度营收同比 +35%；可分批买入北方华创，止损 8%，若订单增速跌破 20% 则逻辑失效。';
+    llm.chatCompletion.mockResolvedValueOnce({ content: reply });
+
+    const result = await runAgentTurn({ userMessage: '半导体有个股值得买入吗？' });
+
+    expect(result.steps).toBe(1);
+    expect(result.reply).toContain('可分批买入北方华创');
+    expect(db.appendAgentMessage.mock.calls.some((c) => String(c[2]).includes('【合规】'))).toBe(false);
+  });
+
+  it('最终回答的交易建议缺少数据依据 → 先回喂改写', async () => {
+    llm.chatCompletion
+      .mockResolvedValueOnce({ content: '建议买入存储龙头。' })
+      .mockResolvedValueOnce({ content: '存储链条处于验证阶段，建议关注批价与库存变化。' });
+
+    const result = await runAgentTurn({ userMessage: '存储能买吗？' });
+
+    expect(result.steps).toBe(2);
+    expect(result.reply).toContain('验证阶段');
+    expect(db.appendAgentMessage.mock.calls.some((c) => String(c[2]).includes('缺少明确的、基于数据分析的依据'))).toBe(true);
   });
 
   it('未知工具名 → 告知模型重试 → 模型给出最终回答', async () => {

@@ -13,12 +13,87 @@ const ADVICE_PATTERNS: Array<{ re: RegExp; message: string }> = [
   { re: /(建议|推荐)(买|卖|持有|加仓|减仓)/, message: '出现直接买卖建议' },
 ]
 
-// 硬交易指令：任何场景都不允许（含价格目标与收益承诺）。
+// 硬交易指令：叙述/简报层仍按严格口径拦截（含价格目标与收益承诺）。
 const TRADE_INSTRUCTION =
   /买入|卖出|加仓|减仓|清仓|建仓|补仓|低吸|高抛|离场|入场|抄底|逃顶|满仓|空仓|止损|止盈|目标价|预期收益|翻倍/
-const DIRECT_TRADE_SUGGESTION = /(建议|推荐)(买|卖|持有|加仓|减仓)/
+const DIRECT_TRADE_SUGGESTION = /(?:建议|推荐)(?:买|卖|持有|加仓|减仓|增持|减持)/
+// 原硬词表不含“持有”，“建议/可以持有”这类持仓指令也要纳入数据依据门槛。
+const DIRECT_HOLD_ADVICE =
+  /(?:建议|推荐|应该|应当|值得|适合|不妨|可考虑|可以考虑|可以|可|宜)[^。；，\n]{0,4}(?:继续|坚定|长期|中线|短线|逢低|逢高|逐步|分批|适当|适度)?持有/
+const RETURN_GUARANTEE =
+  /(?:保证|承诺|确保)[^。；，\n]{0,8}(?:收益|回报|盈利|上涨|涨停|翻倍|增值)|稳赚|必赚|保本|包赚|无风险|稳赚不赔|一定(?:上涨|涨停|翻倍)/
 // 研究层面的姿态词：叙述层仍拦截，Agent 问答允许（例如“建议关注…、等待验证”）。
 const STANCE_LANGUAGE = /建议|推荐|操作|持有|观望/
+
+const TRADE_ACTIONS =
+  '买入|卖出|加仓|减仓|清仓|建仓|补仓|低吸|高抛|离场|入场|抄底|逃顶|满仓|空仓|止损|止盈|持有'
+
+// Agent 出口的放宽口径：描述/引用模拟盘记录、市场资金、研报评级或风险条件时，
+// 里面的“买入/卖出”等词不是在给用户下指令，先剔除再判断是否还剩可操作建议。
+const SYSTEM_CONTEXT =
+  '投资顾问|模拟盘|影子账户|影子执行|主账户|子账户|账户|持仓|组合|决策卡|候选|计划|委托|成交|订单|规则引擎|风控|复盘|记录|任务|该卡|这张卡|该笔|净值'
+const THIRD_PARTY = '券商|机构|研报|分析师|卖方|媒体|报道|报告|一致预期|评级机构|投行|大行'
+const MARKET_FLOW =
+  '北向资金|北向|陆股通|沪股通|深股通|南向资金|南向|主力资金|主力|超大单|大单|游资|机构席位|公募|私募|基金|社保|险资|外资|股东|高管|融资|融券|两融|席位|龙虎榜'
+const ADVICE_WORDS_RE = /建议|推荐|应该|应当|务必|必须|立即|马上|果断|直接|请|可以/
+
+const CONDITIONAL_RISK = new RegExp(
+  String.raw`(?:若|如果|一旦|假如|假设|倘若|要是|跌破|跌穿|失守|否则|届时)[^。；\n]{0,40}(?:止损|止盈|卖出|离场|减仓|清仓)(?:离场|止损|止盈|卖出|减仓|清仓)?`,
+  'g',
+)
+const CONDITIONAL_RISK_REVERSE = new RegExp(
+  String.raw`(?:止损|止盈|卖出|离场|减仓|清仓)[^。；\n]{0,12}(?:若|如果|一旦|假如|跌破|跌穿|失守)`,
+  'g',
+)
+const RISK_DISCUSSION = /(?:风险|风控|纪律|机制|原则|策略|规则|预案|失效条件)[^。；\n]{0,16}(?:止损|止盈)/g
+
+function stripUnlessDirective(text: string, re: RegExp): string {
+  return text.replace(re, (match) => (ADVICE_WORDS_RE.test(match) ? match : ''))
+}
+
+// 风险讨论豁免只覆盖止损/止盈本身；句子里夹着买卖主动作时仍按可操作建议处理。
+function stripRiskDiscussion(text: string, re: RegExp): string {
+  return text.replace(re, (match) => {
+    if (ADVICE_WORDS_RE.test(match)) return match
+    const withoutStops = match.replace(/止损|止盈/g, '')
+    return /买入|卖出|加仓|减仓|清仓|建仓|补仓|持有|抄底|逃顶|低吸|高抛|满仓|空仓/.test(withoutStops)
+      ? match
+      : ''
+  })
+}
+
+// 先剔除免责/否定、转述问句、描述性引用与条件性风险表述。
+const NON_ADVICE_STRIPS: RegExp[] = [
+  /不构成[^。；\n]{0,20}(?:建议|推荐)/g,
+  new RegExp(
+    String.raw`(?:禁止|不得|切勿|不要|避免|不应|不建议|不推荐|不宜|不必|无需|没有|没|暂未|尚未|并未|未曾|未(?![来])|不会|不能|不可|拒绝|不设|未设|不给出|未给出|不提供|未提供|不承诺|未承诺|不保证|未保证|无法|难以)[^。；，,\n建议推荐应该应当可以]{0,16}(?:${TRADE_ACTIONS}|目标价|预期收益|收益|回报)`,
+    'g',
+  ),
+  new RegExp(
+    String.raw`(?:是否值得|是否应该|是否|能否|能不能|该不该|要不要|是不是|可不可以|值不值得|有没有必要|有无必要)[^。；，,\n建议推荐应该应当可以]{0,12}(?:${TRADE_ACTIONS}|目标价)`,
+    'g',
+  ),
+  new RegExp(String.raw`[^。；，\n]{0,10}(?:${TRADE_ACTIONS})[^。；，\n]{0,6}(?:吗|呢)[？?]?`, 'g'),
+  // 通用风险提示与业务增长类“翻倍”、第三方评级与目标价、金融科目
+  /(?:买入|卖出|加仓|减仓|操作)(?:需|须|要)?谨慎/g,
+  /(?:业绩|利润|净利润|归母净利润|营收|营业收入|收入|盈利|产能|出货|出货量|销量|订单|产量|份额|规模|装机|发电量)[^。；\n]{0,6}翻倍/g,
+  /(?:买入|卖出)(?:评级|额|金额|量|均价|价|价格|席位|返售|回购|份额|股数)/g,
+  new RegExp(String.raw`(?:维持|重申|上调|下调|首次覆盖|给予|获|评级)[^。；\n]{0,8}(?:买入|卖出)(?:评级)?`, 'g'),
+  new RegExp(String.raw`(?:${THIRD_PARTY})[^。；\n]{0,20}(?:目标价|预期收益)`, 'g'),
+  /(?:买入返售|卖出回购)/g,
+  // 市场资金/股东行为
+  new RegExp(
+    String.raw`(?:${MARKET_FLOW})[^。；\n]{0,8}(?:净买入|净卖出|买入|卖出|加仓|减仓|清仓|建仓|补仓|持有|入场|离场)`,
+    'g',
+  ),
+  /[一-龥]{0,4}(?:资金|盘|筹码)(?:入场|离场|流入|流出|涌入)/g,
+  /(?:抄底|避险|增量|杠杆|两融|北向|外资|主力|场内|场外)资金/g,
+  // 模拟盘/投资顾问/规则引擎等系统记录
+  new RegExp(String.raw`(?:${SYSTEM_CONTEXT})[^。；\n]{0,12}(?:${TRADE_ACTIONS}|目标价|预期收益)`, 'g'),
+  /(?:买入|卖出|加仓|减仓|清仓|建仓|补仓|持有)(?:计划|记录|决策|委托|订单|信号|名单|明细|执行)/g,
+  // 抽象的止损纪律，不含具体点位
+  /(?:止损|止盈)(?:纪律|机制|原则|策略|规则|条件|触发|计划|设置)/g,
+]
 
 /** 发现硬交易指令（买卖动作、仓位、目标价、收益承诺）。 */
 export function findTradeInstruction(text: string): boolean {
@@ -26,14 +101,61 @@ export function findTradeInstruction(text: string): boolean {
   return TRADE_INSTRUCTION.test(text) || DIRECT_TRADE_SUGGESTION.test(text)
 }
 
-/** Agent 出口用：先剔除“不构成买入建议”“禁止加仓”等否定句，避免把免责声明当违规。 */
+const NUMERIC_DATA_TOKEN = String.raw`[+-]?\d+(?:,\d{3})*(?:\.\d+)?`
+const DATA_UNIT = String.raw`(?:%|亿|万亿|万|千|倍|bp|基点|个百分点|点|元|美元|港元|吨|台|片|辆|GWh|MWh|GW|MW|家|座|款|颗|部)`
+const DATA_METRIC = String.raw`(?:营收|营业收入|收入|净利润|归母净利润|扣非净利润|毛利|毛利率|净利率|ROE|ROA|ROIC|EPS|PE|PB|PS|PEG|市盈率|市净率|市销率|估值|股息率|分红率|资产负债率|现金流|经营性现金流|资本开支|研发费用|费用率|增速|同比增长|环比增长|同比|环比|成交额|成交量|换手率|涨幅|跌幅|涨跌幅|振幅|净流入|净流出|净买入|净卖出|融资余额|融资买入额|两融余额|市值|总市值|股价|收盘价|现价|均价|价格|报价|出厂价|现货价|期货价|库存|开工率|产能利用率|出货量|销量|产量|产能|市占率|份额|渗透率|国产化率|订单|在手订单|合同|中标|装机量|发电量|社融|CPI|PPI|PMI|GDP|LPR|MLF|利率|汇率|指数|上涨|下跌|收涨|收跌|规模|占比|比重|分位)`
+
+// 指标 + 数值（允许口径修饰词，如“营收同比 +35%”）或数值 + 指标；止损/目标价/仓位等
+// 操作参数不在 DATA_METRIC 中，不能把它们自身当成“数据分析依据”。
+const DATA_BASIS_PATTERNS: RegExp[] = [
+  new RegExp(String.raw`${DATA_METRIC}[^。；，,\n\d]{0,10}${NUMERIC_DATA_TOKEN}\s*(?:${DATA_UNIT})`, 'i'),
+  new RegExp(String.raw`${NUMERIC_DATA_TOKEN}\s*(?:${DATA_UNIT})[^。；，,\n\d]{0,6}${DATA_METRIC}`, 'i'),
+  new RegExp(
+    String.raw`${DATA_METRIC}\s*(?:为|约|达|至|在|处于|：|:|=)?\s*${NUMERIC_DATA_TOKEN}\s*(?:${DATA_UNIT}|分位|年|个月)?`,
+    'i',
+  ),
+  new RegExp(String.raw`(?:涨逾|跌逾|上涨|下跌|收涨|收跌|涨|跌)\s*(?:逾|超|近|约|达)?\s*${NUMERIC_DATA_TOKEN}\s*(?:%|个百分点|点|bp)`),
+]
+const DATA_BASIS_MARKER =
+  /数据显示|据[^。；\n]{0,15}(?:数据|统计|报道|公告|财报|研报|报告|披露|简报|新闻)|数据|来源|显示|公告|财报|年报|季报|中报|业绩快报|研报|报告|简报|新闻|报道|统计|披露|回测|测算|预计|预测|同比|环比|因为|由于|基于|依据|原因|对比|相较|较|高于|低于|改善|走弱|走强|上行|下行|扩张|收缩|验证|趋势|阶段|机构|北向|主力|资金|行情|盘面|估值|分位|支撑|压力|驱动|受益|得益于|意味着|表明/
+
+/** 文本是否给出了明确的、基于数据分析的依据（具体指标数值 + 来源/分析口径）。 */
+export function hasExplicitDataBasis(text: string): boolean {
+  if (!text) return false
+  const cleaned = text
+    .normalize('NFKC')
+    .replace(
+      /(?:目标(?:价|价格)|止损|止盈|仓位|持仓比例|建仓比例|加仓比例|减仓比例|总仓位|预期收益)[^。；，,\n]{0,12}/g,
+      ' ',
+    )
+    .replace(/\b(?:SH|SZ|BJ)?\d{6}(?:\.(?:SH|SZ|BJ))?\b/gi, ' ')
+    .replace(/\d{4}[-/.年]\d{1,2}(?:[-/.月]\d{1,2}日?)?/g, ' ')
+    .replace(/\d{1,2}:\d{2}(?::\d{2})?/g, ' ')
+  if (!DATA_BASIS_PATTERNS.some((re) => re.test(cleaned))) return false
+  return DATA_BASIS_MARKER.test(cleaned)
+}
+
+/**
+ * Agent 出口用：放宽为“有依据才放行”。
+ * - 先剔除免责/否定、转述问句、模拟盘与第三方记录、条件性风险表述，避免误拦；
+ * - 剩余文本含交易动作/操作建议时，必须能给出明确的基于数据分析的依据（指标数值 + 来源/分析口径）；
+ * - 无数据依据的建议仍拦截并触发改写；收益保证类表述始终拦截。
+ */
 export function findActionableTradeInstruction(text: string): boolean {
   if (!text) return false
-  const stripped = text
-    .normalize('NFKC')
-    .replace(/不构成[^。；\n]{0,20}(建议|推荐)/g, '')
-    .replace(/(禁止|不得|切勿|不要|避免|不应|不建议|不推荐|不宜|不必|无需)[^。；\n]{0,12}(买入|卖出|加仓|减仓|清仓|建仓|补仓|止损|止盈)/g, '')
-  return findTradeInstruction(stripped)
+  const normalized = text.normalize('NFKC')
+  let stripped = normalized
+  for (const re of NON_ADVICE_STRIPS) stripped = stripped.replace(re, '')
+  stripped = stripUnlessDirective(stripped, CONDITIONAL_RISK)
+  stripped = stripUnlessDirective(stripped, CONDITIONAL_RISK_REVERSE)
+  stripped = stripRiskDiscussion(stripped, RISK_DISCUSSION)
+  if (RETURN_GUARANTEE.test(stripped)) return true
+  const hasDirective =
+    TRADE_INSTRUCTION.test(stripped) ||
+    DIRECT_TRADE_SUGGESTION.test(stripped) ||
+    DIRECT_HOLD_ADVICE.test(stripped)
+  if (!hasDirective) return false
+  return !hasExplicitDataBasis(normalized)
 }
 
 /** 发现研究姿态词（建议/推荐/持有/观望）；单独出现不等于交易指令。 */
