@@ -23,11 +23,11 @@ beforeEach(() => {
 })
 
 describe('侧栏信息架构', () => {
-  it('日常、研究、系统三组收敛为五个一级入口', () => {
-    expect(SIDEBAR_GROUPS.map((group) => group.label)).toEqual(['日常', '研究', '系统'])
+  it('日常、系统、研究三组收敛为五个一级入口', () => {
+    expect(SIDEBAR_GROUPS.map((group) => group.label)).toEqual(['日常', '系统', '研究'])
     expect(SIDEBAR_GROUPS[0].items.map((item) => item.label)).toEqual(['今日概览', '投资顾问', '自选持仓'])
-    expect(SIDEBAR_GROUPS[1].items.map((item) => item.label)).toEqual(['研究助手'])
-    expect(SIDEBAR_GROUPS[2].items.map((item) => item.label)).toEqual(['任务中心'])
+    expect(SIDEBAR_GROUPS[1].items.map((item) => item.label)).toEqual(['任务中心'])
+    expect(SIDEBAR_GROUPS[2].items.map((item) => item.label)).toEqual(['研究助手'])
   })
 
   it('今日入口覆盖收盘简报、新闻线索、信号分析与投研台四个视图', () => {
@@ -50,7 +50,7 @@ describe('侧栏信息架构', () => {
     expect(holdings.match('/portfolio')).toBe(true)
     expect(holdings.match('/stock/600519')).toBe(true)
 
-    const research = SIDEBAR_GROUPS[1].items[0]
+    const research = SIDEBAR_GROUPS[2].items[0]
     expect(research.href).toBe('/agent')
     expect(research.match('/agent')).toBe(true)
     expect(research.match('/research')).toBe(true)

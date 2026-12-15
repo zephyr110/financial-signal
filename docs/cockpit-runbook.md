@@ -11,8 +11,8 @@
 | 日常 | 今日概览 | `/today` | 收盘简报；顶部可切到 `/` 新闻线索、`/analysis` 信号分析（含 `/signal/:id`、`/thread/:id`、`/analytics/value` 子页）、`/desk` 投研台 |
 | 日常 | 投资顾问 | `/paper` | 模拟盘概览与授权/暂停/恢复/重置；`/paper/agent` 复盘计划、决策、成交与事后正确率 |
 | 日常 | 自选持仓 | `/watchlist` | 自选与备注；`?tab=portfolio` 为持仓与暴露；`/stock/[code]` 单标的行情、公告与论点证据 |
-| 研究 | 研究助手 | `/agent` | 研究助手问答；`?tab=research` 为论点与日记 |
 | 系统 | 任务中心 | `/tasks` | 任务队列、进度、事件与失败原因 |
+| 研究 | 研究助手 | `/agent` | 研究助手问答；`?tab=research` 为论点与日记 |
 
 旧地址重定向（不丢查询参数）：
 

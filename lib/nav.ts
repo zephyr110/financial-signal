@@ -63,8 +63,8 @@ export const SYSTEM_ITEMS: NavItem[] = [
 
 export const SIDEBAR_GROUPS = [
   { label: '日常', items: TODAY_ITEMS },
-  { label: '研究', items: RESEARCH_ITEMS },
   { label: '系统', items: SYSTEM_ITEMS },
+  { label: '研究', items: RESEARCH_ITEMS },
 ]
 
 // 今日的四个视图；顺序即页内切换顺序。
