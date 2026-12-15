@@ -32,7 +32,7 @@ export function CockpitShell({
   isDemo?: boolean
   actions?: ReactNode
   headerAction?: ReactNode
-  /** 页内视图切换（TodayTabs / ViewTabs）：放左侧标题区下方，贴近内容入口。 */
+  /** 页内视图切换（TodayTabs / ViewTabs）：置顶于左侧页头，一行说明文案紧随其下。 */
   tabs?: ReactNode
   sourceHealth?: SourceHealth[]
   /** 简报生成时冻结的数据质量快照；只有 /today 传。 */
@@ -53,17 +53,17 @@ export function CockpitShell({
           <header className="flex flex-wrap items-start justify-between gap-3 pb-5 pt-6">
             <div className="min-w-0">
               <h1 className="sr-only">{title}</h1>
+              {tabs && <div>{tabs}</div>}
               {(eyebrow || asOf) && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground${tabs ? ' mt-2' : ''}`}>
                   {eyebrow && <span>{eyebrow}</span>}
                   {eyebrow && asOf && <span aria-hidden="true">·</span>}
                   {asOf && <span>更新 {formatTimeWithDate(asOf)}</span>}
                 </div>
               )}
               {subtitle && (
-                <p className="mt-1 max-w-2xl text-[13px] leading-5 text-muted-foreground">{subtitle}</p>
+                <p className={`max-w-2xl text-[13px] leading-5 text-muted-foreground ${tabs ? 'mt-2' : eyebrow || asOf ? 'mt-1' : ''}`}>{subtitle}</p>
               )}
-              {tabs && <div className="mt-3">{tabs}</div>}
             </div>
             {headerAction && <div className="shrink-0">{headerAction}</div>}
           </header>

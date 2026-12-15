@@ -110,8 +110,7 @@ export default function TodayPage({
         </Head>
         <CockpitShell
           title="今日概览"
-          eyebrow="收盘简报"
-          subtitle="收盘后先看事实，再判断原观点是否需要修正。"
+          subtitle="收盘后先看事实，再判断原观点是否需要修正"
           tabs={<TodayTabs />}
           sourceHealth={sourceHealth}
         >
@@ -181,8 +180,7 @@ export default function TodayPage({
       </Head>
       <CockpitShell
         title="今日概览"
-        eyebrow={formatDateCn(payload.tradeDate)}
-        subtitle={`第 ${payload.issueNo} 期 · 简报生成于 ${formatTime(payload.generatedAt)}`}
+        subtitle={`${formatDateCn(payload.tradeDate)} · 第 ${payload.issueNo} 期 · 简报生成于 ${formatTime(payload.generatedAt)}`}
         isDemo={payload.isDemo}
         tabs={<TodayTabs />}
         sourceHealth={sourceHealth}

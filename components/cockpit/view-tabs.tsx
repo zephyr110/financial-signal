@@ -11,7 +11,7 @@ export interface ViewTab {
 
 /**
  * 合并页的视图切换：每个 tab 是独立路由，今日概览、研究助手、自选持仓共用这一套胶囊样式。
- * 统一放在页面内容区页头左侧（标题/副标题下方，不进全局顶栏）；窄屏隐藏图标，避免四视图挤爆一行。
+ * 统一放在页面内容区页头左上（视图切换在上，一行说明文案在下，不进全局顶栏）；窄屏隐藏图标，避免四视图挤爆一行。
  */
 export function ViewTabs({ label, tabs }: { label: string; tabs: ViewTab[] }) {
   return (

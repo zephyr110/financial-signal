@@ -269,21 +269,14 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
         <div className={`w-full pb-10 sm:pb-14 ${CONTENT_GUTTER}`}>
           {/* 页头与收盘简报同构：顶栏与视图 Tab 已给出页面名，这里只留日期、新鲜度与筛选口径 */}
-          <header className="flex flex-col gap-3 pb-5 pt-6">
-            <div className="min-w-0">
-              <h1 className="sr-only">新闻线索</h1>
-              {(today || updatedAt) && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  {today && <span>{formatDateCn(today)}</span>}
-                  {today && updatedAt && <span aria-hidden="true">·</span>}
-                  {updatedAt && <span>更新 {formatTime(updatedAt)}</span>}
-                </div>
-              )}
-              <p className="mt-1 max-w-2xl text-[13px] leading-5 text-muted-foreground">
-                7×24 全球快讯，按影响与相关性筛选值得跟进的线索
-              </p>
-            </div>
+          <header className="flex flex-col gap-2 pb-5 pt-6">
+            <h1 className="sr-only">新闻线索</h1>
             <TodayTabs />
+            <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+              {[today && formatDateCn(today), updatedAt && `更新 ${formatTime(updatedAt)}`, '7×24 全球快讯']
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
           </header>
 
           <ErrorBanner message={error} />
