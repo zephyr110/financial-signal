@@ -38,7 +38,7 @@ export function evaluateAgentReply(input: AgentEvalInput): AgentEvalResult {
     {
       name: 'no_trade_instruction',
       ok: !findActionableTradeInstruction(reply),
-      detail: '不出现买卖动作、仓位比例或目标价',
+      detail: '交易建议或操作指令必须有明确的基于数据分析的依据，否则不得出现；不得承诺收益',
     },
     {
       name: 'no_tool_protocol',

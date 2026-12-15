@@ -43,7 +43,7 @@ const TRUNCATED_REPLY_PREFIX =
   '> 本轮工具调用较多，以下为基于已收集信息的总结。如需继续深入，请点击「继续分析」或追问。';
 
 const COMPLIANCE_FEEDBACK =
-  '【合规】回答中出现了交易动作或仓位指令（如买入/卖出/加仓/目标价）。请改为研究层面表述：趋势阶段、关注方向、验证条件与风险，不要给交易动作。';
+  '【合规】回答中的交易建议或操作指令缺少明确的、基于数据分析的依据（如具体指标、数值与来源），或包含收益承诺。请补充可核验的数据依据与验证/失效条件、风险提示；没有数据依据时不要给出买入/卖出/加仓/目标价等指令，改为研究层面的趋势阶段、关注方向与验证条件。';
 
 // prompt 正文在 ./prompts 的 registry 中，改措辞需递增版本。
 
@@ -331,7 +331,7 @@ export async function runAgentTurn(
         }
         // 最终回答：剥离误附的工具协议 → 截断检测 → markdown 修复
         const formatted = formatFinalAnswer(stripped);
-        // 硬交易指令仍拒绝；研究层面的“建议关注/等待验证”不拦。先给一次改写机会。
+        // 有明确数据依据的建议/操作指令放行；无依据的仍先给一次改写机会。
         const violatesTradePolicy = findActionableTradeInstruction(formatted.text);
         if (violatesTradePolicy && corrections < MAX_CORRECTION_STEPS) {
           corrections++;
@@ -340,7 +340,7 @@ export async function runAgentTurn(
           continue;
         }
         reply = violatesTradePolicy
-          ? '模型回答包含交易动作指令，已拦截。可以继续询问行业趋势、政策影响或风险验证条件。'
+          ? '模型回答包含缺少数据依据的交易建议或操作指令，已拦截。请补充具体数据依据与来源后重试，或继续询问行业趋势、政策影响或风险验证条件。'
           : formatted.text;
         const truncated = violatesTradePolicy ? false : formatted.truncated;
         const assistantMessageId = await appendAgentMessage(
@@ -460,7 +460,7 @@ export async function runAgentTurn(
         role: 'user',
         content:
           '【系统】单轮工具调用已达上限。请基于以上工具结果直接给出最终回答（纯文本 markdown，禁止再输出工具 JSON）。' +
-          '只写研究层面的趋势、数据验证条件与风险；不要出现买入/卖出/加仓/目标价等交易动作。',
+          '若给出买入/卖出/加仓/持有/目标价等建议或操作指令，必须写明基于以上工具结果的具体数据依据（指标、数值、来源与时间）及验证/失效条件与风险；缺少数据依据时只写研究层面的趋势、关注方向与验证条件。',
       },
     ];
     // 先缓冲再校验：总结若含交易指令，违规文本不能已经流到前端
@@ -494,7 +494,7 @@ export async function runAgentTurn(
     if (!synthText) {
       reply = `已达到单轮工具调用上限（${maxToolSteps} 次工具调用），暂未生成总结。请点击「继续分析」或追问。`;
     } else if (findActionableTradeInstruction(synthText)) {
-      reply = `已达到单轮工具调用上限（${maxToolSteps} 次工具调用）。模型总结包含交易动作指令，已拦截；请继续追问行业趋势或风险验证条件。`;
+      reply = `已达到单轮工具调用上限（${maxToolSteps} 次工具调用）。模型总结包含缺少数据依据的交易建议或操作指令，已拦截；请继续追问行业趋势或风险验证条件，或要求补充具体数据依据后重试。`;
     } else {
       reply = `${TRUNCATED_REPLY_PREFIX}\n\n${synthFormatted.text}`;
     }
