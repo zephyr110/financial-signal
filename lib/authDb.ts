@@ -34,6 +34,25 @@ async function ensureAuthSchema(db: Client): Promise<void> {
       expires_at TEXT NOT NULL,
       user_id    INTEGER REFERENCES app_account(id)
     );
+    CREATE TABLE IF NOT EXISTS app_auth_session (
+      id         TEXT PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES app_account(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_app_auth_session_user ON app_auth_session(user_id);
+    CREATE TABLE IF NOT EXISTS app_refresh_token (
+      token_hash TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES app_auth_session(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL,
+      used_at    TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_app_refresh_token_session ON app_refresh_token(session_id);
+    CREATE TABLE IF NOT EXISTS app_auth_config (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
   `);
 }
 

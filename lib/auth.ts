@@ -1,20 +1,32 @@
 import crypto from 'crypto';
+import type { Client } from '@libsql/client';
 import { getAuthDb } from './authDb';
 
 /**
- * 登录认证（单账号模式）：
+ * 双 token 登录认证（单账号模式）：
  * - app_account 存 scrypt 密码哈希 + 盐；首次启动种子账号 admin，初始密码
  *   取 ADMIN_INITIAL_PASSWORD（部署者可显式配置），否则随机生成并打印到日志一次
- *   —— 不再硬编码弱口令（admin1234 曾默认种子，公网部署后未改密即被接管）
- * - 登录成功签发随机 token 存 app_session（httpOnly cookie，30 天有效）
- * - middleware 与 /api/auth/me 校验 cookie → 账号名
+ * - access token：HMAC-SHA256 签名的 JWT（15 分钟），放 fs_session cookie；
+ *   校验时仍查 app_auth_session，logout/改密/重放撤销即时生效
+ * - refresh token：256 位随机串（30 天），放 fs_refresh cookie，库里只存 SHA-256；
+ *   每次刷新轮换一次（旧 token 记 used_at）；10 秒并发宽限内旧 token 可换新
+ *   access 但不轮换（不覆盖其他并发响应刚写的新 refresh cookie），超过宽限
+ *   再次使用视为重放并撤销整个会话
  */
 
 export const SESSION_COOKIE = 'fs_session';
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const REFRESH_COOKIE = 'fs_refresh';
+export const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000;
+export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** 兼容旧导出名：现在表示 access token 的有效期。 */
+export const SESSION_TTL_MS = ACCESS_TOKEN_TTL_MS;
+export const REFRESH_REUSE_GRACE_MS = 10 * 1000;
 
-/** 会话 token 存库前哈希（SHA-256）：DB 泄露时无法直接冒用会话；旧版明文
- * token 行在 v4 迁移后因 user_id 为 NULL 而自然失效（JOIN 匹配不到）。
+const ACCESS_TOKEN_TYP = 'access';
+const ACCESS_TOKEN_ALG = 'HS256';
+const ACCESS_SECRET_KEY = 'access_token_secret';
+
+/** token 存库前哈希（SHA-256）：DB 泄露时无法直接冒用会话。
  * 导出供测试直接复用（避免测试复制实现造成分叉）。 */
 export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -60,10 +72,185 @@ export async function ensureDefaultAccount(): Promise<void> {
   }
 }
 
+export interface SessionIdentity {
+  username: string;
+  userId: number;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
 export interface SetupAccountResult {
   ok: boolean;
   error?: string;
-  token?: string;
+  tokens?: AuthTokens;
+}
+
+function randomSessionId(): string {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function randomRefreshToken(): string {
+  // 256 位随机熵,固定 randomBytes(32) 熵源——不设 randomUUID fallback:
+  // globalThis.crypto 在 Node 19+ 才默认全局,Node 18 需 flag;fallback 反而
+  // 引入 Date.now+Math.random 弱熵路径(见 createAgentShare 同款注释)。
+  return crypto.randomBytes(32).toString('base64url');
+}
+
+function encodeBase64Url(input: Buffer | string): string {
+  return Buffer.from(input).toString('base64url');
+}
+
+/** 严格 base64url 解码：拒绝非规范编码，避免同一 token 有多种可接受写法。 */
+function decodeBase64Url(input: string): Buffer | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(input)) return null;
+  const buf = Buffer.from(input, 'base64url');
+  return buf.toString('base64url') === input ? buf : null;
+}
+
+let tokenSecretPromise: Promise<string> | undefined;
+
+async function loadTokenSecret(): Promise<string> {
+  const db = await getAuthDb();
+  // 签名密钥落库(而非进程内存随机):多实例/重启后 access token 仍可校验。
+  // INSERT OR IGNORE + SELECT 保证并发首启时所有实例读到同一把密钥。
+  await db.execute({
+    sql: 'INSERT OR IGNORE INTO app_auth_config (key, value) VALUES (?, ?)',
+    args: [ACCESS_SECRET_KEY, crypto.randomBytes(32).toString('hex')],
+  });
+  const row = await db.execute({
+    sql: 'SELECT value FROM app_auth_config WHERE key = ?',
+    args: [ACCESS_SECRET_KEY],
+  });
+  const value = row.rows[0] ? String(row.rows[0].value) : '';
+  if (!value) throw new Error('auth token secret unavailable');
+  return value;
+}
+
+async function getTokenSecret(): Promise<string> {
+  const fromEnv = process.env.AUTH_TOKEN_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (!tokenSecretPromise) {
+    tokenSecretPromise = loadTokenSecret().catch((err) => {
+      tokenSecretPromise = undefined;
+      throw err;
+    });
+  }
+  return tokenSecretPromise;
+}
+
+function signInput(signingInput: string, secret: string): string {
+  return crypto.createHmac('sha256', secret).update(signingInput).digest('base64url');
+}
+
+/** 签发 access token。nowMs/ttlMs 可注入，供测试构造过期令牌。 */
+export async function signAccessToken(
+  userId: number,
+  sessionId: string,
+  opts: { nowMs?: number; ttlMs?: number } = {},
+): Promise<string> {
+  const nowMs = opts.nowMs ?? Date.now();
+  const ttlMs = opts.ttlMs ?? ACCESS_TOKEN_TTL_MS;
+  const iat = Math.floor(nowMs / 1000);
+  const exp = Math.floor((nowMs + ttlMs) / 1000);
+  const header = encodeBase64Url(JSON.stringify({ alg: ACCESS_TOKEN_ALG, typ: 'JWT' }));
+  const payload = encodeBase64Url(JSON.stringify({
+    sub: String(userId),
+    sid: sessionId,
+    typ: ACCESS_TOKEN_TYP,
+    jti: crypto.randomBytes(12).toString('hex'),
+    iat,
+    exp,
+  }));
+  const signingInput = `${header}.${payload}`;
+  return `${signingInput}.${signInput(signingInput, await getTokenSecret())}`;
+}
+
+export interface VerifiedAccessToken {
+  userId: number;
+  sessionId: string;
+}
+
+export async function verifyAccessToken(
+  token: string | undefined | null,
+  opts: { nowMs?: number; ignoreExpiration?: boolean } = {},
+): Promise<VerifiedAccessToken | null> {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [headerPart, payloadPart, signaturePart] = parts;
+  const headerBuf = decodeBase64Url(headerPart);
+  const payloadBuf = decodeBase64Url(payloadPart);
+  const signatureBuf = decodeBase64Url(signaturePart);
+  if (!headerBuf || !payloadBuf || !signatureBuf) return null;
+
+  let header: Record<string, unknown>;
+  let payload: Record<string, unknown>;
+  try {
+    header = JSON.parse(headerBuf.toString('utf8'));
+    payload = JSON.parse(payloadBuf.toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!header || header.alg !== ACCESS_TOKEN_ALG || header.typ !== 'JWT') return null;
+
+  const expected = Buffer.from(await signInput(`${headerPart}.${payloadPart}`, await getTokenSecret()), 'base64url');
+  if (signatureBuf.length !== expected.length || !crypto.timingSafeEqual(signatureBuf, expected)) return null;
+
+  if (!payload || payload.typ !== ACCESS_TOKEN_TYP) return null;
+  if (typeof payload.sub !== 'string' || !/^[1-9]\d*$/.test(payload.sub)) return null;
+  if (typeof payload.sid !== 'string' || !payload.sid) return null;
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return null;
+  if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat)) return null;
+  const nowSec = Math.floor((opts.nowMs ?? Date.now()) / 1000);
+  if (!opts.ignoreExpiration && payload.exp <= nowSec) return null;
+  const userId = Number(payload.sub);
+  if (!Number.isSafeInteger(userId) || userId <= 0) return null;
+  return { userId, sessionId: payload.sid };
+}
+
+async function maybeCleanupAuth(db: Client, nowMs = Date.now()): Promise<void> {
+  if (Math.random() >= 0.05) return;
+  try {
+    const nowIso = new Date(nowMs).toISOString();
+    await db.batch([
+      { sql: 'DELETE FROM app_auth_session WHERE expires_at <= ?', args: [nowIso] },
+      {
+        sql: 'DELETE FROM app_refresh_token WHERE expires_at <= ? OR session_id NOT IN (SELECT id FROM app_auth_session)',
+        args: [nowIso],
+      },
+    ]);
+  } catch { /* 清理失败不影响主流程 */ }
+}
+
+async function createAuthSession(userId: number): Promise<AuthTokens> {
+  const db = await getAuthDb();
+  const now = Date.now();
+  const sessionId = randomSessionId();
+  const refreshToken = randomRefreshToken();
+  const expiresAt = new Date(now + REFRESH_TOKEN_TTL_MS).toISOString();
+  const accessToken = await signAccessToken(userId, sessionId, { nowMs: now });
+  await db.batch([
+    {
+      sql: 'INSERT INTO app_auth_session (id, user_id, expires_at) VALUES (?, ?, ?)',
+      args: [sessionId, userId, expiresAt],
+    },
+    {
+      sql: 'INSERT INTO app_refresh_token (token_hash, session_id, expires_at) VALUES (?, ?, ?)',
+      args: [hashToken(refreshToken), sessionId, expiresAt],
+    },
+  ]);
+  await maybeCleanupAuth(db, now);
+  return { accessToken, refreshToken };
+}
+
+async function revokeAuthSession(db: Client, sessionId: string): Promise<void> {
+  await db.batch([
+    { sql: 'DELETE FROM app_refresh_token WHERE session_id = ?', args: [sessionId] },
+    { sql: 'DELETE FROM app_auth_session WHERE id = ?', args: [sessionId] },
+  ]);
 }
 
 /** 桌面首启初始化账号(用户主动设置初始密码,替代不可见的随机种子密码)。
@@ -82,13 +269,8 @@ export async function setupAccount(username: string, password: string): Promise<
     args: [u, hash, salt],
   });
   if (inserted.rowsAffected === 0) return { ok: false, error: '账号已初始化' };
-  const token = crypto.randomBytes(32).toString('hex');
-  const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  await db.execute({
-    sql: 'INSERT INTO app_session (token, user_id, expires_at) VALUES (?, ?, ?)',
-    args: [hashToken(token), Number(inserted.lastInsertRowid), expires],
-  });
-  return { ok: true, token };
+  const tokens = await createAuthSession(Number(inserted.lastInsertRowid));
+  return { ok: true, tokens };
 }
 
 export function hashPassword(password: string): { hash: string; salt: string } {
@@ -104,8 +286,8 @@ export function verifyPassword(password: string, hash: string, salt: string): bo
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-/** 校验账号密码；成功签发会话 token 并返回（失败返回 null）。 */
-export async function login(username: string, password: string): Promise<string | null> {
+/** 校验账号密码；成功签发双 token 并返回（失败返回 null）。 */
+export async function login(username: string, password: string): Promise<AuthTokens | null> {
   await ensureDefaultAccount();
   const db = await getAuthDb();
   const row = await db.execute({
@@ -118,62 +300,27 @@ export async function login(username: string, password: string): Promise<string 
     return null;
   }
   const acc = row.rows[0] as Record<string, unknown>;
-
-  // B5:256 位随机熵,固定 randomBytes(32) 熵源——不设 randomUUID fallback:
-  // globalThis.crypto 在 Node 19+ 才默认全局,Node 18 需 flag;fallback 反而
-  // 引入 Date.now+Math.random 弱熵路径(见 createAgentShare 同款注释)。
-  // 存库前 SHA-256(B2),明文只出现在响应 cookie 里
-  const token = crypto.randomBytes(32).toString('hex');
-  const expires = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  await db.execute({
-    sql: 'INSERT INTO app_session (token, user_id, expires_at) VALUES (?, ?, ?)',
-    args: [hashToken(token), Number(acc.id), expires],
-  });
-  return token;
+  return createAuthSession(Number(acc.id));
 }
 
-export interface SessionIdentity {
-  username: string;
-  userId: number;
-}
-
-/** token 有效且未过期 → 返回账号名与账号 id；否则 null。
- * 滑动续期节流：仅当剩余有效期不足 1/3 时才延长 expires_at（原实现每次请求
- * 都 UPDATE 写库——每请求一次写放大）；顺带概率性清理过期会话（防表无限膨胀）。 */
+/** access token 有效、会话未过期/未撤销 → 返回账号名与账号 id；否则 null。 */
 export async function getSessionIdentity(token: string | undefined | null): Promise<SessionIdentity | null> {
   if (!token) return null;
+  const verified = await verifyAccessToken(token);
+  if (!verified) return null;
   const db = await getAuthDb();
-  const h = hashToken(token);
   const row = await db.execute({
-    sql: 'SELECT a.id, a.username, s.expires_at FROM app_session s JOIN app_account a ON a.id = s.user_id WHERE s.token = ? LIMIT 1',
-    args: [h],
+    sql: `SELECT s.id, s.user_id, s.expires_at, a.username
+          FROM app_auth_session s JOIN app_account a ON a.id = s.user_id
+          WHERE s.id = ? LIMIT 1`,
+    args: [verified.sessionId],
   });
   if (row.rows.length === 0) return null;
   const acc = row.rows[0] as Record<string, unknown>;
+  if (Number(acc.user_id) !== verified.userId) return null;
   const expiresAt = new Date(String(acc.expires_at)).getTime();
   if (Number.isNaN(expiresAt) || expiresAt <= Date.now()) return null;
-
-  const remaining = expiresAt - Date.now();
-  if (remaining < SESSION_TTL_MS / 3) {
-    // 续期失败不影响鉴权(Turso 远程瞬断时不能把有效会话打成 500),与清理同款兜底
-    try {
-      await db.execute({
-        sql: 'UPDATE app_session SET expires_at = ? WHERE token = ?',
-        args: [new Date(Date.now() + SESSION_TTL_MS).toISOString(), h],
-      });
-    } catch { /* 续期失败:会话仍有效到原期限 */ }
-  }
-  // 过期行清理:低概率触发即可(高频端点不该每次写库),失败不影响鉴权。
-  // OR user_id IS NULL:v4 迁移后旧明文死行(user_id 为 NULL,JOIN 匹配不到)顺带清除
-  if (Math.random() < 0.05) {
-    try {
-      await db.execute({
-        sql: 'DELETE FROM app_session WHERE expires_at <= ? OR user_id IS NULL',
-        args: [new Date().toISOString()],
-      });
-    } catch { /* 清理失败不影响主流程 */ }
-  }
-  const userId = Number(acc.id);
+  const userId = Number(acc.user_id);
   if (!Number.isInteger(userId) || userId <= 0) return null;
   return { username: String(acc.username), userId };
 }
@@ -183,10 +330,163 @@ export async function getSessionUser(token: string | undefined | null): Promise<
   return (await getSessionIdentity(token))?.username ?? null;
 }
 
-export async function logout(token: string | undefined | null): Promise<void> {
-  if (!token) return;
+export type RefreshResult =
+  | { ok: true; accessToken: string; refreshToken?: string; identity: SessionIdentity }
+  | { ok: false; reason: 'invalid' | 'reused' };
+
+interface RefreshRow {
+  session_id: string;
+  expires_at: string;
+  session_expires_at: string;
+  used_at: string | null;
+  user_id: number;
+  username: string;
+}
+
+async function loadRefreshRow(db: Client, tokenHash: string): Promise<RefreshRow | null> {
+  const row = await db.execute({
+    sql: `SELECT r.session_id, r.expires_at, r.used_at,
+                 s.expires_at AS session_expires_at, s.user_id, a.username
+          FROM app_refresh_token r
+          JOIN app_auth_session s ON s.id = r.session_id
+          JOIN app_account a ON a.id = s.user_id
+          WHERE r.token_hash = ? LIMIT 1`,
+    args: [tokenHash],
+  });
+  return row.rows.length > 0 ? (row.rows[0] as unknown as RefreshRow) : null;
+}
+
+function refreshRowIdentity(row: RefreshRow): SessionIdentity | null {
+  const userId = Number(row.user_id);
+  if (!Number.isInteger(userId) || userId <= 0) return null;
+  return { username: String(row.username), userId };
+}
+
+/** 轮换 refresh token：旧 token 在 10 秒宽限内重放只换 access（不轮换），
+ * 超过宽限重放则撤销整个会话；正常轮换换发新 refresh 并顺延 30 天。 */
+export async function refreshSession(
+  refreshToken: string | undefined | null,
+  opts: { nowMs?: number } = {},
+): Promise<RefreshResult> {
+  if (!refreshToken) return { ok: false, reason: 'invalid' };
   const db = await getAuthDb();
-  await db.execute({ sql: 'DELETE FROM app_session WHERE token = ?', args: [hashToken(token)] });
+  const nowMs = opts.nowMs ?? Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const tokenHash = hashToken(refreshToken);
+  const row = await loadRefreshRow(db, tokenHash);
+  if (!row) return { ok: false, reason: 'invalid' };
+
+  const refreshExpires = new Date(String(row.expires_at)).getTime();
+  const sessionExpires = new Date(String(row.session_expires_at)).getTime();
+  if (
+    Number.isNaN(refreshExpires) || refreshExpires <= nowMs
+    || Number.isNaN(sessionExpires) || sessionExpires <= nowMs
+  ) {
+    return { ok: false, reason: 'invalid' };
+  }
+  const identity = refreshRowIdentity(row);
+  if (!identity) return { ok: false, reason: 'invalid' };
+  const sessionId = String(row.session_id);
+
+  if (row.used_at) {
+    const usedAt = new Date(String(row.used_at)).getTime();
+    if (Number.isFinite(usedAt) && nowMs - usedAt <= REFRESH_REUSE_GRACE_MS) {
+      const accessToken = await signAccessToken(identity.userId, sessionId, { nowMs });
+      return { ok: true, accessToken, identity };
+    }
+    await revokeAuthSession(db, sessionId);
+    return { ok: false, reason: 'reused' };
+  }
+
+  const nextRefreshToken = randomRefreshToken();
+  const nextExpiresIso = new Date(nowMs + REFRESH_TOKEN_TTL_MS).toISOString();
+  const tx = await db.transaction('write');
+  let claimed = false;
+  try {
+    const claim = await tx.execute({
+      sql: 'UPDATE app_refresh_token SET used_at = ? WHERE token_hash = ? AND used_at IS NULL',
+      args: [nowIso, tokenHash],
+    });
+    if (claim.rowsAffected === 1) {
+      await tx.execute({
+        sql: 'INSERT INTO app_refresh_token (token_hash, session_id, expires_at) VALUES (?, ?, ?)',
+        args: [hashToken(nextRefreshToken), sessionId, nextExpiresIso],
+      });
+      await tx.execute({
+        sql: 'UPDATE app_auth_session SET expires_at = ? WHERE id = ?',
+        args: [nextExpiresIso, sessionId],
+      });
+      await tx.commit();
+      claimed = true;
+    } else {
+      await tx.rollback();
+    }
+  } catch (err) {
+    try { await tx.rollback(); } catch { /* 事务可能已关闭 */ }
+    throw err;
+  }
+
+  if (!claimed) {
+    // 并发请求已抢走轮换：重新读取，落在宽限期则只发 access、不覆盖新 refresh cookie。
+    const fresh = await loadRefreshRow(db, tokenHash);
+    if (!fresh) return { ok: false, reason: 'invalid' };
+    const freshIdentity = refreshRowIdentity(fresh);
+    const freshRefreshExpires = new Date(String(fresh.expires_at)).getTime();
+    const freshSessionExpires = new Date(String(fresh.session_expires_at)).getTime();
+    if (
+      !freshIdentity
+      || Number.isNaN(freshRefreshExpires) || freshRefreshExpires <= nowMs
+      || Number.isNaN(freshSessionExpires) || freshSessionExpires <= nowMs
+    ) {
+      return { ok: false, reason: 'invalid' };
+    }
+    const freshUsedAt = fresh.used_at ? new Date(String(fresh.used_at)).getTime() : NaN;
+    if (Number.isFinite(freshUsedAt) && nowMs - freshUsedAt <= REFRESH_REUSE_GRACE_MS) {
+      const accessToken = await signAccessToken(freshIdentity.userId, String(fresh.session_id), { nowMs });
+      return { ok: true, accessToken, identity: freshIdentity };
+    }
+    if (Number.isFinite(freshUsedAt)) {
+      await revokeAuthSession(db, String(fresh.session_id));
+      return { ok: false, reason: 'reused' };
+    }
+    return { ok: false, reason: 'invalid' };
+  }
+
+  const accessToken = await signAccessToken(identity.userId, sessionId, { nowMs });
+  await maybeCleanupAuth(db, nowMs);
+  return { ok: true, accessToken, refreshToken: nextRefreshToken, identity };
+}
+
+export interface LogoutTokens {
+  accessToken?: string | null;
+  refreshToken?: string | null;
+}
+
+/** 注销：凭 refresh 或（即使已过期的）access 找到会话，整族删除。 */
+export async function logout(tokens: LogoutTokens | null | undefined): Promise<void> {
+  const accessToken = tokens?.accessToken;
+  const refreshToken = tokens?.refreshToken;
+  if (!accessToken && !refreshToken) return;
+  const db = await getAuthDb();
+  const sessionIds = new Set<string>();
+  if (refreshToken) {
+    const row = await db.execute({
+      sql: 'SELECT session_id FROM app_refresh_token WHERE token_hash = ? LIMIT 1',
+      args: [hashToken(refreshToken)],
+    });
+    if (row.rows[0]?.session_id) sessionIds.add(String(row.rows[0].session_id));
+  }
+  if (accessToken) {
+    const verified = await verifyAccessToken(accessToken, { ignoreExpiration: true });
+    if (verified) sessionIds.add(verified.sessionId);
+  }
+  if (sessionIds.size === 0) return;
+  const statements = [];
+  for (const sid of sessionIds) {
+    statements.push({ sql: 'DELETE FROM app_refresh_token WHERE session_id = ?', args: [sid] });
+    statements.push({ sql: 'DELETE FROM app_auth_session WHERE id = ?', args: [sid] });
+  }
+  await db.batch(statements);
 }
 
 export interface ChangeAccountResult {
@@ -242,19 +542,41 @@ export async function changeAccount(opts: {
   } else {
     statements.push({ sql: 'UPDATE app_account SET username = ? WHERE id = ?', args: [nextUsername, acc.id] });
   }
-  // B1:凭据变更后吊销全部会话——已泄露的会话 cookie 不得在改密/改名后继续有效
-  // (单账号模式:清空即当前用户重登,成本可忽略)
+  // B1:凭据变更后吊销全部会话——已泄露的 access/refresh cookie 不得在改密/改名后继续有效
+  // (单账号模式:清空即当前用户重登,成本可忽略)；旧 app_session 表顺手清空
+  statements.push({ sql: 'DELETE FROM app_refresh_token', args: [] });
+  statements.push({ sql: 'DELETE FROM app_auth_session', args: [] });
   statements.push({ sql: 'DELETE FROM app_session', args: [] });
   await db.batch(statements);
   return { ok: true };
 }
 
-/** 会话 cookie 序列化（httpOnly + SameSite=Lax，生产环境加 Secure）。 */
+function cookieSuffix(): string {
+  return process.env.NODE_ENV === 'production' ? '; Secure' : '';
+}
+
+/** access token cookie（httpOnly + SameSite=Lax，生产环境加 Secure，15 分钟）。 */
 export function sessionCookie(token: string): string {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}${secure}`;
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(ACCESS_TOKEN_TTL_MS / 1000)}${cookieSuffix()}`;
+}
+
+/** refresh token cookie：Path=/ 是为了让 proxy 在所有受保护请求上都能静默轮换。 */
+export function refreshCookie(token: string): string {
+  return `${REFRESH_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(REFRESH_TOKEN_TTL_MS / 1000)}${cookieSuffix()}`;
 }
 
 export function clearSessionCookie(): string {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSuffix()}`;
+}
+
+export function clearRefreshCookie(): string {
+  return `${REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSuffix()}`;
+}
+
+export function authCookies(tokens: AuthTokens): string[] {
+  return [sessionCookie(tokens.accessToken), refreshCookie(tokens.refreshToken)];
+}
+
+export function clearAuthCookies(): string[] {
+  return [clearSessionCookie(), clearRefreshCookie()];
 }

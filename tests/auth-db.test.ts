@@ -2,6 +2,7 @@ import path from 'path'
 import os from 'os'
 import fs from 'fs'
 import { describe, it, expect, afterEach, afterAll, vi } from 'vitest'
+import { hashToken } from '../lib/auth'
 
 /**
  * 桌面端认证库分离:login 只写 auth.db,不得抢先创建 news_archive.db(首启欢迎页依赖主库文件缺失)。
@@ -16,6 +17,7 @@ function caseDir(name: string) {
 async function loadAuth(newsDb: string, seed = true) {
   delete process.env.TURSO_DATABASE_URL
   delete process.env.TURSO_AUTH_TOKEN
+  delete process.env.AUTH_TOKEN_SECRET
   process.env.DESKTOP_MODE = '1'
   if (seed) process.env.ADMIN_INITIAL_PASSWORD = 'seed-pass-123'
   else delete process.env.ADMIN_INITIAL_PASSWORD
@@ -33,31 +35,42 @@ describe('桌面端 auth.db 分离', () => {
     delete process.env.ADMIN_INITIAL_PASSWORD
     delete process.env.NEWS_DB_PATH
     delete process.env.AUTH_DB_PATH
+    delete process.env.AUTH_TOKEN_SECRET
   })
   afterAll(() => {
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  it('login 创建 auth.db 但不创建 news_archive.db', async () => {
+  it('login 创建 auth.db 但不创建 news_archive.db，双 token 表与 refresh 哈希只落在 auth.db', async () => {
     const c = caseDir('login')
     const newsDb = path.join(c, 'news.db')
     const authDb = path.join(c, 'auth.db')
     expect(fs.existsSync(newsDb)).toBe(false)
     expect(fs.existsSync(authDb)).toBe(false)
 
-    const { authMod } = await loadAuth(newsDb)
-    const token = await authMod.login('admin', 'seed-pass-123')
-    expect(token).not.toBeNull()
+    const { authDbMod, authMod } = await loadAuth(newsDb)
+    const tokens = await authMod.login('admin', 'seed-pass-123')
+    expect(tokens).not.toBeNull()
+    expect(tokens!.accessToken.split('.')).toHaveLength(3)
+    expect(tokens!.refreshToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
 
     expect(fs.existsSync(authDb)).toBe(true)
     expect(fs.existsSync(newsDb)).toBe(false)
+
+    const db = await authDbMod.getAuthDb()
+    const sessions = await db.execute({ sql: 'SELECT COUNT(*) as n FROM app_auth_session', args: [] })
+    expect(Number(sessions.rows[0].n)).toBe(1)
+    const refreshes = await db.execute({ sql: 'SELECT token_hash FROM app_refresh_token', args: [] })
+    expect(refreshes.rows).toHaveLength(1)
+    expect(String(refreshes.rows[0].token_hash)).toBe(hashToken(tokens!.refreshToken))
+    expect(String(refreshes.rows[0].token_hash)).not.toBe(tokens!.refreshToken)
   })
 
   it('getSessionUser 从 auth.db 校验,不触发主库', async () => {
     const newsDb = path.join(caseDir('session'), 'news.db')
     const { authMod } = await loadAuth(newsDb)
-    const token = await authMod.login('admin', 'seed-pass-123')
-    expect(await authMod.getSessionUser(token)).toBe('admin')
+    const tokens = (await authMod.login('admin', 'seed-pass-123'))!
+    expect(await authMod.getSessionUser(tokens.accessToken)).toBe('admin')
     expect(fs.existsSync(newsDb)).toBe(false)
   })
 
@@ -72,17 +85,23 @@ describe('桌面端 auth.db 分离', () => {
     expect(await authMod.login('admin', 'whatever')).toBeNull()
   })
 
-  it('setupAccount 创建账号并直接签发可用会话;重复 setup 拒绝', async () => {
+  it('setupAccount 创建账号并直接签发可用双 token;重复 setup 拒绝', async () => {
     const newsDb = path.join(caseDir('setup'), 'news.db')
     const { authDbMod, authMod } = await loadAuth(newsDb, false)
     const r = await authMod.setupAccount('admin', 'my-pass-123')
     expect(r.ok).toBe(true)
-    expect(r.token).toMatch(/^[0-9a-f]{64}$/)
-    expect(await authMod.getSessionUser(r.token!)).toBe('admin')
+    expect(r.tokens).toBeTruthy()
+    expect(r.tokens!.accessToken.split('.')).toHaveLength(3)
+    expect(r.tokens!.refreshToken).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(await authMod.getSessionUser(r.tokens!.accessToken)).toBe('admin')
+    const rotated = await authMod.refreshSession(r.tokens!.refreshToken)
+    expect(rotated.ok).toBe(true)
 
     const db = await authDbMod.getAuthDb()
     const rows = await db.execute({ sql: 'SELECT COUNT(*) as n FROM app_account', args: [] })
     expect(Number(rows.rows[0].n)).toBe(1)
+    const refreshes = await db.execute({ sql: 'SELECT COUNT(*) as n FROM app_refresh_token', args: [] })
+    expect(Number(refreshes.rows[0].n)).toBe(2) // setup 的 refresh + 轮换出的新 refresh
 
     const again = await authMod.setupAccount('admin', 'another-pass-1')
     expect(again.ok).toBe(false)

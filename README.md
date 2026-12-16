@@ -157,7 +157,7 @@ pnpm typecheck  # tsc --noEmit
 pnpm paper-rebuild  # ledger rebuild check (exit 0 consistent / 1 drift / 2 error)
 ```
 
-Copy `.env.example` to `.env.local` and fill in what you need. The app is behind a single-user login gate (`proxy.ts`); the first account is seeded on first run.
+Copy `.env.example` to `.env.local` and fill in what you need. The app is behind a single-user login gate (`proxy.ts`); the first account is seeded on first run. Sessions use a 15-minute signed access token (`fs_session`, HttpOnly) plus a 30-day rotating refresh token (`fs_refresh`, stored hashed); `proxy.ts` transparently refreshes expired access tokens on protected requests, and reuse of a rotated refresh token beyond a 10-second grace window revokes the session.
 
 ## Configuration
 
@@ -175,6 +175,7 @@ Copy `.env.example` to `.env.local` and fill in what you need. The app is behind
 | `DB_CONFIG_PATH` | Where the Settings storage choice is saved (server/self-host only; the desktop app always uses its data directory) | `db-config.json` beside `NEWS_DB_PATH` |
 | `NEWS_DB_PATH` | Local SQLite path | `news_archive.db` |
 | `AUTH_DB_PATH` | Separate auth database (desktop) | beside `NEWS_DB_PATH` |
+| `AUTH_TOKEN_SECRET` | HMAC secret for access tokens; if unset, a random secret is generated once and persisted in the auth database (`app_auth_config`) | auto-generated |
 | `BACKUP_DIR` | Directory for local database backups and manifests | `backups/` beside the database |
 
 Resolution order: explicit `DB_BACKEND` → Vercel (Turso required) → in-app setting → local file. A leftover `TURSO_DATABASE_URL` alone is ignored, so stale credentials cannot silently redirect an existing install. In-app credentials are written only to `db-config.json` (mode 0600, git-ignored) beside the database; switching the backend or changing Turso credentials requires an app restart.
