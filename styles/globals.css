@@ -12,6 +12,8 @@
     --card-foreground: #1a1a1a;
     --popover: #ffffff;
     --popover-foreground: #1a1a1a;
+    --tooltip: #1a1a1a;
+    --tooltip-foreground: #fafafa;
     --primary: #2563eb;
     --primary-foreground: #ffffff;
     --secondary: #f3f4f6;
@@ -49,6 +51,9 @@
     --card-foreground: #e5e5e5;
     --popover: #141414;
     --popover-foreground: #e5e5e5;
+    /* 深色浮层高一档，避免贴在 #141414 卡片上融在一起 */
+    --tooltip: #27272a;
+    --tooltip-foreground: #f4f4f5;
     --primary: #3b82f6;
     --primary-foreground: #ffffff;
     --secondary: #1f1f1f;
@@ -121,6 +126,8 @@
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
+  --color-tooltip-foreground: var(--tooltip-foreground);
+  --color-tooltip: var(--tooltip);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-foreground: var(--foreground);
