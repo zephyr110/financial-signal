@@ -199,6 +199,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 25, name: '论点巡检与研究值守', up: migrationResearchDesk },
   { version: 26, name: '研究任务计划（Playbook）', up: migrationResearchPlay },
   { version: 27, name: '模拟盘预授权（本金/风险档位/授权哈希）', up: migrationPaperAuthorizations },
+  { version: 28, name: '双 token 认证会话/刷新令牌/签名密钥配置', up: migrationDualTokenAuthSchema },
 ];
 
 /** 当前代码期望的最新 schema 版本；恢复演练用它对照备份库的版本。 */
@@ -1143,6 +1144,40 @@ async function migrationPaperAuthorizations(db) {
       JOIN paper_accounts a ON a.experiment_id = e.id AND a.kind = 'user'
       LEFT JOIN paper_policy_versions p ON p.version = e.policy_version
       WHERE e.status = 'active' AND e.initial_cash_cents > 0;
+    `)
+    await tx.commit()
+  } catch (err) {
+    try { await tx.rollback() } catch { /* tx already closed */ }
+    throw err
+  }
+}
+
+/** v28：双 token 认证。access JWT 校验挂在 app_auth_session（登出/改密/重放可即时撤销），
+ *  refresh 轮换记录在 app_refresh_token（只存 SHA-256，used_at 支持重放检测与并发宽限），
+ *  签名密钥持久化在 app_auth_config，多实例/重启后 access 仍可校验。 */
+async function migrationDualTokenAuthSchema(db) {
+  const tx = await db.transaction('write')
+  try {
+    await tx.executeMultiple(`
+      CREATE TABLE IF NOT EXISTS app_auth_session (
+        id         TEXT PRIMARY KEY,
+        user_id    INTEGER NOT NULL REFERENCES app_account(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_app_auth_session_user ON app_auth_session(user_id);
+      CREATE TABLE IF NOT EXISTS app_refresh_token (
+        token_hash TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES app_auth_session(id),
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        expires_at TEXT NOT NULL,
+        used_at    TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_app_refresh_token_session ON app_refresh_token(session_id);
+      CREATE TABLE IF NOT EXISTS app_auth_config (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
     `)
     await tx.commit()
   } catch (err) {

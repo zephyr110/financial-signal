@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import handler from '../pages/api/auth/setup'
-import { setupAccount, sessionCookie } from '../lib/auth'
+import { setupAccount, authCookies } from '../lib/auth'
 
 // 只测 handler 门禁与响应:setupAccount 的账号逻辑在 lib/auth 自身测试覆盖(auth-db.test.ts)
 vi.mock('../lib/auth', () => ({
   setupAccount: vi.fn(),
-  sessionCookie: vi.fn(() => 'fs_session=mock-token; Path=/; HttpOnly; SameSite=Lax'),
+  authCookies: vi.fn(() => [
+    'fs_session=mock-access; Path=/; HttpOnly; SameSite=Lax; Max-Age=900',
+    'fs_refresh=mock-refresh; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000',
+  ]),
 }))
 
 function mockReq(method = 'POST', body: unknown = {}) {
@@ -18,7 +21,7 @@ function mockRes() {
     _body: null,
     _headers: {},
     status(code: number) { this._status = code; return this },
-    setHeader(name: string, value: string) { this._headers[name] = value; return this },
+    setHeader(name: string, value: any) { this._headers[name] = value; return this },
     json(body: unknown) { this._body = body; return this },
   }
   return res
@@ -27,6 +30,7 @@ function mockRes() {
 describe('POST /api/auth/setup', () => {
   beforeEach(() => {
     vi.mocked(setupAccount).mockReset()
+    vi.mocked(authCookies).mockClear()
     delete process.env.DESKTOP_MODE
   })
   afterEach(() => {
@@ -40,15 +44,29 @@ describe('POST /api/auth/setup', () => {
     expect(setupAccount).not.toHaveBeenCalled()
   })
 
-  it('桌面模式创建成功 → 200 + Set-Cookie 会话', async () => {
+  it('桌面模式创建成功 → 200 + Set-Cookie 写 access 与 refresh 两个 cookie', async () => {
     process.env.DESKTOP_MODE = '1'
-    vi.mocked(setupAccount).mockResolvedValue({ ok: true, token: 'token-123' })
+    const tokens = { accessToken: 'token-123', refreshToken: 'refresh-123' }
+    vi.mocked(setupAccount).mockResolvedValue({ ok: true, tokens })
     const res = mockRes()
     await handler(mockReq('POST', { username: 'admin', password: 'my-pass-123' }), res)
     expect(res._status).toBe(200)
     expect(res._body).toEqual({ ok: true })
     expect(setupAccount).toHaveBeenCalledWith('admin', 'my-pass-123')
-    expect(res._headers['Set-Cookie']).toContain('fs_session=mock-token')
+    expect(authCookies).toHaveBeenCalledWith(tokens)
+    expect(res._headers['Set-Cookie']).toEqual([
+      'fs_session=mock-access; Path=/; HttpOnly; SameSite=Lax; Max-Age=900',
+      'fs_refresh=mock-refresh; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000',
+    ])
+  })
+
+  it('result.ok 但缺 tokens → 500，不写 cookie', async () => {
+    process.env.DESKTOP_MODE = '1'
+    vi.mocked(setupAccount).mockResolvedValue({ ok: true })
+    const res = mockRes()
+    await handler(mockReq('POST', { username: 'admin', password: 'my-pass-123' }), res)
+    expect(res._status).toBe(500)
+    expect(res._headers['Set-Cookie']).toBeUndefined()
   })
 
   it('桌面模式校验失败 → 400 透传 error(如账号已初始化)', async () => {
