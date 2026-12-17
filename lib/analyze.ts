@@ -376,7 +376,15 @@ export async function detectEventThreads(hoursBack = 24) {
         parsed = JSON.parse(jsonrepair(raw));
       } catch { parsed = {}; parseMethod = 'fallback'; }
     }
-    const threads = parsed?.event_threads || [];
+    // 模型超时/不可用或输出不可解析必须抛出让 pipeline_run 记 failed：
+    // 以前吞掉错误返回空数组会被记成 success 0 条，6h 新鲜度窗口内不再重试。
+    if (parseMethod === 'fallback') {
+      throw new Error(`模型输出无法解析为事件线索 JSON（${content.length} 字符）`);
+    }
+    const threads = parsed?.event_threads;
+    if (!Array.isArray(threads)) {
+      throw new Error('模型输出缺少 event_threads 数组');
+    }
     console.log(`[event-threads] Detected ${threads.length} event threads (parse: ${parseMethod}).`);
     if (threads.length > 0) {
       await saveEventThreads(threads);
@@ -418,6 +426,6 @@ export async function detectEventThreads(hoursBack = 24) {
     };
   } catch (err) {
     console.error('[event-threads] Failed:', err.message);
-    return { threads: [], highSignalCount: news.length, error: err.message };
+    throw err;
   }
 }

@@ -120,11 +120,12 @@ export async function computePaperNav(accountId: string, tradeDate: string): Pro
 }
 
 async function benchmarkReturn(input: {
-  code: string
+  code?: string
   tradeDate: string
 }): Promise<{ code: string; closeCents: number | null; prevCloseCents: number | null; returnBp: number | null }> {
   const db = await getDb()
-  const code = input.code || PAPER_BENCHMARK_CODE
+  // 基准固定为上证指数：旧实验的 benchmarkCode 可能是已下线的 H00300（行情表无此代码）。
+  const code = PAPER_BENCHMARK_CODE
   const r = await db.execute({
     sql: `SELECT trade_date, close FROM market_bars
           WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
@@ -160,7 +161,7 @@ export async function runPaperNavAndReconcile(input: {
   const db = await getDb()
 
   async function recordDate(date: string): Promise<{ navs: Record<string, number>; reconciliations: Record<string, string> }> {
-    const benchmark = await benchmarkReturn({ code: experiment.benchmarkCode, tradeDate: date })
+    const benchmark = await benchmarkReturn({ code: PAPER_BENCHMARK_CODE, tradeDate: date })
     const reconciliations: Record<string, string> = {}
     const navs: Record<string, number> = {}
     for (const account of accounts) {
@@ -323,7 +324,7 @@ export async function runPaperCards(input: {
 
   const bundle = await loadPaperFeatureBundle({
     tradeDate: barsDate,
-    benchmarkCode: experiment.benchmarkCode,
+    benchmarkCode: PAPER_BENCHMARK_CODE,
     symbols: [...new Set([...universe, ...holdings.map((h) => h.symbolCode)])],
     positions: holdings,
     policy,
@@ -876,7 +877,7 @@ interface DailyFacts {
 async function loadDailyFacts(experiment: PaperExperimentRow, tradeDate: string): Promise<DailyFacts> {
   const db = await getDb()
   const accounts = await listPaperAccounts(experiment.id)
-  const benchmark = await benchmarkReturn({ code: experiment.benchmarkCode, tradeDate })
+  const benchmark = await benchmarkReturn({ code: PAPER_BENCHMARK_CODE, tradeDate })
   const user = accountOf(accounts, 'user')
   const accountFacts: DailyFacts['accounts'] = {}
   const reconciliations: Record<string, string> = {}

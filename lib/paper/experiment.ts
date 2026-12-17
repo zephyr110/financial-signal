@@ -505,11 +505,10 @@ export async function resetPaperExperiment(input: {
   }
   const benchmarkCode = PAPER_BENCHMARK_CODE
   const benchmarkChanged = old.benchmarkCode !== benchmarkCode
-  if (benchmarkChanged) {
-    protocol.benchmark = { code: benchmarkCode, basis: 'price_index', note: '价格指数，不含股息' }
-    baseline.benchmarkCode = benchmarkCode
-    baseline.benchmarkBasis = 'price_index'
-  }
+  // 即使基准未变也写回规范值，避免旧协议里的 H00300 被复制给新实验。
+  protocol.benchmark = { code: benchmarkCode, basis: 'price_index', note: '价格指数，不含股息' }
+  baseline.benchmarkCode = benchmarkCode
+  baseline.benchmarkBasis = 'price_index'
   const { policy: oldPolicy } = await getPaperExperimentPolicy(old.id)
   const oldTier = paperRiskTierOfPolicy(oldPolicy)
   const nextTier = input.riskTier ?? oldTier

@@ -150,6 +150,34 @@ export async function isJobBackingOff(
   return startedAt != null && Date.now() - startedAt < minIntervalMs;
 }
 
+/** 失败后的最短重试间隔：调度器每 15 分钟一轮，没有退避失败会每轮堆一条。 */
+export const PIPELINE_FAILURE_BACKOFF_MS = 30 * 60 * 1000;
+
+export interface LatestPipelineRun {
+  status: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+}
+
+/** 某 job 最近一次运行（含失败），供界面解释「为什么没有数据」与显示失败原因。 */
+export async function getLatestJobRun(jobName: PipelineJob): Promise<LatestPipelineRun | null> {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `SELECT status, started_at, finished_at, error FROM pipeline_run
+          WHERE job_name = ? ORDER BY started_at DESC LIMIT 1`,
+    args: [jobName],
+  });
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    status: String(row.status || ''),
+    startedAt: row.started_at == null ? null : String(row.started_at),
+    finishedAt: row.finished_at == null ? null : String(row.finished_at),
+    error: row.error == null ? null : String(row.error),
+  };
+}
+
 /**
  * 包裹一次管线任务：开始写状态 → 执行 → 成功/失败写终态。
  * getItems 从任务返回值提取处理条数（无则记 null）。

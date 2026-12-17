@@ -861,7 +861,7 @@ export async function buildAgentContext(input: {
   const universe = [...new Set([...universeR.rows.map((r) => str(r.symbol_code)), ...holdings.map((p) => p.symbolCode)])]
   const bundle = await loadPaperFeatureBundle({
     tradeDate: input.barsDate,
-    benchmarkCode: input.experiment.benchmarkCode,
+    benchmarkCode: PAPER_BENCHMARK_CODE,
     symbols: universe,
     positions: holdings.map((p) => ({ symbolCode: p.symbolCode, totalQty: p.totalQty })),
     policy: input.policy,

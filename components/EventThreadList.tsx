@@ -26,17 +26,34 @@ const confidenceIcons = {
   medium: { icon: AlertCircle, color: "text-muted-foreground" },
 };
 
+export interface EventThreadRunStatus {
+  status: string;
+  error: string | null;
+  finishedAt?: string | null;
+}
+
 export default function EventThreadList({
   threads,
   focusThreadId,
+  status,
 }: {
   threads?: any[];
   focusThreadId?: string | null;
+  status?: EventThreadRunStatus | null;
 }) {
   return (
     <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
       {!threads || threads.length === 0 ? (
-        <EmptyData message="暂无事件线索，数据分析完成后自动生成" className="min-h-40" />
+        status?.status === "failed" ? (
+          <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-4 py-6 text-center text-[13px] text-muted-foreground">
+            <AlertCircle className="size-6 shrink-0 text-amber-500" aria-hidden="true" />
+            <span className="max-w-md leading-relaxed">
+              事件线索生成失败{status.error ? `：${status.error}` : ""}，系统会自动重试
+            </span>
+          </div>
+        ) : (
+          <EmptyData message="暂无事件线索，数据分析完成后自动生成" className="min-h-40" />
+        )
       ) : (
         <div className="max-h-80 overflow-y-auto overscroll-contain p-1.5 pr-3 [scrollbar-gutter:stable]">
           {/* 内边距给卡片 ring 留出绘制空间，也避免滚动条压住卡片右边 */}

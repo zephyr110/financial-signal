@@ -62,4 +62,22 @@ describe('事件线索定位', () => {
     expect(screen.getByText('目标观察点').closest('[inert]')).not.toBeNull()
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
+
+  it('无数据且最近一次生成失败时展示失败原因而非普通空态', () => {
+    render(
+      <EventThreadList
+        threads={[]}
+        status={{ status: 'failed', error: '模型服务连接失败（timeout）' }}
+      />,
+    )
+
+    expect(screen.getByText(/事件线索生成失败：模型服务连接失败/)).toBeInTheDocument()
+    expect(screen.queryByText('暂无事件线索，数据分析完成后自动生成')).not.toBeInTheDocument()
+  })
+
+  it('无数据且最近一次成功时保持普通空态', () => {
+    render(<EventThreadList threads={[]} status={{ status: 'success', error: null }} />)
+
+    expect(screen.getByText('暂无事件线索，数据分析完成后自动生成')).toBeInTheDocument()
+  })
 })

@@ -9,7 +9,7 @@ import IndustryBarChart from "../components/IndustryBarChart";
 import CompanyHeatmap from "../components/CompanyHeatmap";
 import IndustryTrendChart from "../components/IndustryTrendChart";
 import SentimentChart from "../components/SentimentChart";
-import EventThreadList from "../components/EventThreadList";
+import EventThreadList, { type EventThreadRunStatus } from "../components/EventThreadList";
 import BacktestPanel from "../components/BacktestPanel";
 import TimeRangeFilter from "../components/TimeRangeFilter";
 import ClientOnly from "../components/ClientOnly";
@@ -26,6 +26,7 @@ import SearchBar from "../components/SearchBar";
 import SignalSearchResults from "../components/SignalSearchResults";
 import WatchlistPanel from "../components/WatchlistPanel";
 import { getAnalyzedNews, getAnalysisStats, getIndustryHeatmap, getIndustryTrend, getEventThreads, getCompanyHeatmap, getSentimentBreakdown } from "../lib/db";
+import { getLatestJobRun } from "../lib/pipeline";
 import { getTodayMarketData } from "../lib/market";
 import { formatDate } from "../lib/format";
 import { aggregateSentimentRows } from "@/lib/sentiment";
@@ -130,6 +131,7 @@ export default function Analysis({
   heatmap: ssgHeatmap,
   trend: ssgTrend,
   threads: ssgThreads,
+  threadsStatus: ssgThreadsStatus,
   companyHeatmap: ssgCompanyHeatmap,
   sentimentBreakdown: ssgSentimentBreakdown,
   marketToday: ssgMarketToday,
@@ -146,6 +148,7 @@ export default function Analysis({
   const [heatmap, setHeatmap] = useState(ssgHeatmap || []);
   const [trend, setTrend] = useState(ssgTrend || []);
   const [threads, setThreads] = useState(ssgThreads || []);
+  const [threadsStatus, setThreadsStatus] = useState<EventThreadRunStatus | null>(ssgThreadsStatus ?? null);
   const [serverSentimentBreakdown, setServerSentimentBreakdown] = useState<any[]>(ssgSentimentBreakdown || []);
   const [companyHeatmap, setCompanyHeatmap] = useState(ssgCompanyHeatmap || []);
   const [marketToday, setMarketToday] = useState<any[]>(ssgMarketToday || []);
@@ -220,6 +223,7 @@ export default function Analysis({
       setHeatmap(data.heatmap || []);
       setTrend(data.trend || []);
       setThreads(data.threads || []);
+      setThreadsStatus(data.threadsStatus ?? null);
       setServerSentimentBreakdown(data.sentimentBreakdown || []);
       setCompanyHeatmap(data.companyHeatmap || []);
       setMarketToday(data.marketToday || []);
@@ -304,6 +308,7 @@ export default function Analysis({
       setHeatmap(data.heatmap || []);
       setTrend(data.trend || []);
       setThreads(data.threads || []);
+      setThreadsStatus(data.threadsStatus ?? null);
       setServerSentimentBreakdown(data.sentimentBreakdown || []);
       setCompanyHeatmap(data.companyHeatmap || []);
       setMarketToday(data.marketToday || []);
@@ -712,7 +717,7 @@ export default function Analysis({
             <p className="text-xs text-muted-foreground mb-3">
               基于近24小时高信号新闻生成
             </p>
-            <EventThreadList threads={filteredThreads} focusThreadId={focusThreadId} />
+            <EventThreadList threads={filteredThreads} focusThreadId={focusThreadId} status={threadsStatus} />
           </div>
 
           <div id="backtest" className="scroll-mt-28">
@@ -816,12 +821,13 @@ export async function getStaticProps() {
   const remote = isRemoteDbConfigured();
   const dataMode = remote ? "remote" : "local";
   try {
-    const [news, stats, heatmap, trend, threads, companyHeatmap, sentimentRows, marketToday] = await Promise.all([
+    const [news, stats, heatmap, trend, threads, threadsStatus, companyHeatmap, sentimentRows, marketToday] = await Promise.all([
       getAnalyzedNews({ minScore: 1, hoursBack: 24, limit: 50 }),
       getAnalysisStats(24),
       getIndustryHeatmap(24),
       getIndustryTrend(168),
       getEventThreads(24, 200),
+      getLatestJobRun('event-threads'),
       getCompanyHeatmap(24),
       getSentimentBreakdown(24),
       getTodayMarketData(8),
@@ -843,6 +849,7 @@ export async function getStaticProps() {
         heatmap: heatmap || [],
         trend: trend || [],
         threads: threads || [],
+        threadsStatus: threadsStatus || null,
         error: null,
         companyHeatmap: companyHeatmap || [],
         sentimentBreakdown: aggregateSentimentRows(sentimentRows),
@@ -860,6 +867,7 @@ export async function getStaticProps() {
         heatmap: [],
         trend: [],
         threads: [],
+        threadsStatus: null,
         error: "暂时无法获取分析数据，请稍后刷新",
         companyHeatmap: [],
         sentimentBreakdown: [],

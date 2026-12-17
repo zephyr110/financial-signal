@@ -200,6 +200,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 26, name: '研究任务计划（Playbook）', up: migrationResearchPlay },
   { version: 27, name: '模拟盘预授权（本金/风险档位/授权哈希）', up: migrationPaperAuthorizations },
   { version: 28, name: '双 token 认证会话/刷新令牌/签名密钥配置', up: migrationDualTokenAuthSchema },
+  { version: 29, name: '模拟盘基准统一为上证指数并回填净值基准快照', up: migrationPaperBenchmarkNormalization },
 ];
 
 /** 当前代码期望的最新 schema 版本；恢复演练用它对照备份库的版本。 */
@@ -1179,6 +1180,120 @@ async function migrationDualTokenAuthSchema(db) {
         value TEXT NOT NULL
       );
     `)
+    await tx.commit()
+  } catch (err) {
+    try { await tx.rollback() } catch { /* tx already closed */ }
+    throw err
+  }
+}
+
+/**
+ * v29：基准统一为上证指数（000001.SH）。
+ * 旧实验可能仍记着 H00300（中证全指全收益），但行情表只有价格指数，
+ * 导致 benchmarkCode 查不到基准、paper_nav.benchmark_json 的 close 为 null。
+ * 同时改写协议/基线 JSON，并用已有行情回填空快照（无行情时保留 null）。
+ */
+async function migrationPaperBenchmarkNormalization(db) {
+  const target = '000001.SH';
+  const canonicalProtocolBenchmark = { code: target, basis: 'price_index', note: '价格指数，不含股息' };
+  const parseObject = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const tx = await db.transaction('write');
+  try {
+    // paper_nav 是 append-only；迁移在事务内短暂移除 UPDATE 触发器，完成后按原样重建。
+    await tx.execute('DROP TRIGGER IF EXISTS paper_nav_no_update');
+
+    const experiments = await tx.execute({
+      sql: 'SELECT id, benchmark_code, protocol_json, baseline_json FROM paper_experiments',
+      args: [],
+    });
+    for (const row of experiments.rows) {
+      const id = String(row.id);
+      const protocol = parseObject(row.protocol_json);
+      const baseline = parseObject(row.baseline_json);
+      let protocolJson = null;
+      if (protocol && protocol.benchmark?.code !== target) {
+        protocol.benchmark = canonicalProtocolBenchmark;
+        protocolJson = JSON.stringify(protocol);
+      }
+      let baselineJson = null;
+      if (baseline && (baseline.benchmarkCode !== target || baseline.benchmarkBasis !== 'price_index')) {
+        baseline.benchmarkCode = target;
+        baseline.benchmarkBasis = 'price_index';
+        baselineJson = JSON.stringify(baseline);
+      }
+      const codeChanged = String(row.benchmark_code || '') !== target;
+      if (!protocolJson && !baselineJson && !codeChanged) continue;
+      await tx.execute({
+        sql: `UPDATE paper_experiments
+              SET benchmark_code = ?, protocol_json = ?, baseline_json = ?
+              WHERE id = ?`,
+        args: [
+          target,
+          protocolJson ?? String(row.protocol_json || '{}'),
+          baselineJson ?? String(row.baseline_json || '{}'),
+          id,
+        ],
+      });
+    }
+
+    const navRows = await tx.execute({
+      sql: 'SELECT account_id, trade_date, benchmark_json FROM paper_nav',
+      args: [],
+    });
+    for (const row of navRows.rows) {
+      const benchmark = parseObject(row.benchmark_json) || {};
+      const codeChanged = benchmark.code !== target;
+      const closeMissing = benchmark.closeCents == null;
+      if (!codeChanged && !closeMissing) continue;
+      const next: Record<string, unknown> = { ...benchmark, code: target };
+      if (next.basis == null) next.basis = 'close';
+      if (closeMissing) {
+        const tradeDate = String(row.trade_date);
+        const bar = await tx.execute({
+          sql: `SELECT close FROM market_bars WHERE code = ? AND trade_date = ? AND adjust_type = 'raw' LIMIT 1`,
+          args: [target, tradeDate],
+        });
+        const closeNum = bar.rows[0]?.close == null ? null : Number(bar.rows[0].close);
+        const closeCents = closeNum != null && Number.isFinite(closeNum) ? Math.round(closeNum * 100) : null;
+        if (closeCents != null) {
+          const prev = await tx.execute({
+            sql: `SELECT close FROM market_bars WHERE code = ? AND trade_date < ? AND adjust_type = 'raw'
+                  ORDER BY trade_date DESC LIMIT 1`,
+            args: [target, tradeDate],
+          });
+          const prevNum = prev.rows[0]?.close == null ? null : Number(prev.rows[0].close);
+          const prevCloseCents = prevNum != null && Number.isFinite(prevNum) ? Math.round(prevNum * 100) : null;
+          const returnBp = prevCloseCents != null && prevCloseCents > 0
+            ? Math.round((closeCents - prevCloseCents) * 10_000 / prevCloseCents)
+            : null;
+          next.closeCents = closeCents;
+          next.prevCloseCents = prevCloseCents;
+          next.returnBp = returnBp;
+        } else {
+          next.closeCents = benchmark.closeCents ?? null;
+          next.prevCloseCents = benchmark.prevCloseCents ?? null;
+          next.returnBp = benchmark.returnBp ?? null;
+        }
+      }
+      await tx.execute({
+        sql: 'UPDATE paper_nav SET benchmark_json = ? WHERE account_id = ? AND trade_date = ?',
+        args: [JSON.stringify(next), String(row.account_id), String(row.trade_date)],
+      });
+    }
+
+    await tx.executeMultiple(`
+      CREATE TRIGGER IF NOT EXISTS paper_nav_no_update
+        BEFORE UPDATE ON paper_nav
+        BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;
+    `);
     await tx.commit()
   } catch (err) {
     try { await tx.rollback() } catch { /* tx already closed */ }
