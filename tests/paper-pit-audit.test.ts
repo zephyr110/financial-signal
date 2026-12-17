@@ -246,7 +246,6 @@ describe('前视审计：日线 / 涨跌停 / 停牌 / 元数据', () => {
   it('注入未来行情与状态后，历史特征包与结算输入逐字段不变', async () => {
     const bundleInput = {
       tradeDate: D1,
-      benchmarkCode: BENCH,
       symbols: [SYMBOL_A],
       positions: [],
       policy: DEFAULT_PAPER_POLICY,

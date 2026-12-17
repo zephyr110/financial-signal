@@ -514,18 +514,25 @@ async function loadNavSeries(accountId: string): Promise<PaperSummary['nav']['se
   const db = await getDb()
   // 覆盖整个 250 日计划的净值曲线，走势图与逐日表共用这一份数据。
   const r = await db.execute({
-    sql: `SELECT trade_date, total_equity_cents, daily_return_bp, drawdown_bp, benchmark_json
-          FROM paper_nav WHERE account_id = ? ORDER BY trade_date DESC LIMIT 260`,
-    args: [accountId],
+    // 读时再用上证指数行情兜底：旧快照（H00300 或空 close）不必等迁移也能画出基准线。
+    // 取 <= 当日最近收盘，与运行时 benchmarkReturn 同口径（缺行情日沿用上一交易日）。
+    sql: `SELECT n.trade_date, n.total_equity_cents, n.daily_return_bp, n.drawdown_bp, n.benchmark_json,
+                 (SELECT m.close FROM market_bars m
+                  WHERE m.code = ? AND m.adjust_type = 'raw' AND m.trade_date <= n.trade_date
+                  ORDER BY m.trade_date DESC LIMIT 1) AS market_close
+          FROM paper_nav n WHERE n.account_id = ? ORDER BY n.trade_date DESC LIMIT 260`,
+    args: [PAPER_BENCHMARK_CODE, accountId],
   })
   return r.rows.map((row) => {
     const benchmark = parseJsonColumn<Record<string, unknown>>(row.benchmark_json, {})
+    const storedClose = nullableNum(benchmark.closeCents)
+    const marketClose = nullableNum(row.market_close)
     return {
       tradeDate: str(row.trade_date),
       totalEquityCents: num(row.total_equity_cents),
       dailyReturnBp: nullableNum(row.daily_return_bp),
       drawdownBp: nullableNum(row.drawdown_bp),
-      benchmarkCloseCents: nullableNum(benchmark.closeCents),
+      benchmarkCloseCents: storedClose ?? (marketClose != null ? Math.round(marketClose * 100) : null),
     }
   }).reverse()
 }

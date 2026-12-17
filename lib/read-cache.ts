@@ -17,6 +17,8 @@ export const READ_CACHE_TTL = {
   search: 2 * 60 * 1000,
   /** 健康检查 pipeline 聚合 */
   pipelineHealth: 15 * 60 * 1000,
+  /** 最新 job 运行状态（分析页 30s 轮询，短 TTL 防止每次直查 pipeline_run） */
+  jobStatus: 2 * 60 * 1000,
 } as const;
 
 function cacheEnabled(): boolean {

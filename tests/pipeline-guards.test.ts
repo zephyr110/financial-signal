@@ -6,7 +6,8 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 /**
  * 管线运行记录的清理与退避：
  * - 崩溃遗留的 running 行超过 6h 要收尾为 failed，健康统计不能永远显示“运行中”；
- * - 失败后的 30 分钟退避必须只看最近一次运行；
+ * - 失败退避从 finished_at 起算，且只看最近一次运行；
+ * - 读状态时过期的 running 归一为 failed，不伪装成正常运行；
  * - 收盘后的新鲜度按“当日收盘时刻”算，上午的成功不能挡住收盘后的修正。
  */
 
@@ -104,6 +105,52 @@ describe('isJobBackingOff', () => {
   it('running 也算退避，避免同一 job 并发抓取', async () => {
     await insertRun({ status: 'running', startedAt: new Date().toISOString() })
     await expect(pipeline.isJobBackingOff('fetch-market', 30 * 60_000)).resolves.toBe(true)
+  })
+
+  it('失败退避从 finished_at 起算，而不是开始时刻', async () => {
+    const now = Date.now()
+    await insertRun({
+      status: 'failed',
+      startedAt: new Date(now - 40 * 60_000).toISOString(),
+      finishedAt: new Date(now - 5 * 60_000).toISOString(),
+      error: 'upstream',
+    })
+    await expect(pipeline.isJobBackingOff('fetch-market', 15 * 60_000)).resolves.toBe(true)
+  })
+})
+
+describe('getLatestJobRun', () => {
+  it('超时仍为 running 的行归一为 failed，避免界面一直显示空态', async () => {
+    const now = Date.now()
+    await insertRun({ status: 'running', startedAt: new Date(now - 20 * 60_000).toISOString() })
+    const latest = await pipeline.getLatestJobRun('fetch-market')
+    expect(latest?.status).toBe('failed')
+    expect(latest?.error).toContain('超时')
+  })
+
+  it('刚开始的 running 保持 running', async () => {
+    await insertRun({ status: 'running', startedAt: new Date(Date.now() - 5 * 60_000).toISOString() })
+    const latest = await pipeline.getLatestJobRun('fetch-market')
+    expect(latest?.status).toBe('running')
+  })
+})
+
+describe('pipelineSkipReason', () => {
+  it('先判新鲜成功，再判失败退避，都不命中返回 null', async () => {
+    const now = Date.now()
+    const recent = new Date(now - 60_000).toISOString()
+    await insertRun({ status: 'success', startedAt: recent, finishedAt: recent })
+    await expect(pipeline.pipelineSkipReason('fetch-market', 6 * 3600_000)).resolves.toBe('fresh')
+
+    const db = await dbModule.getDb()
+    await db.execute({ sql: 'DELETE FROM pipeline_run' })
+    await insertRun({ status: 'failed', startedAt: recent, finishedAt: recent, error: 'boom' })
+    await expect(pipeline.pipelineSkipReason('fetch-market', 6 * 3600_000)).resolves.toBe('backoff')
+
+    const old = new Date(now - 20 * 60_000).toISOString()
+    await db.execute({ sql: 'DELETE FROM pipeline_run' })
+    await insertRun({ status: 'failed', startedAt: old, finishedAt: old, error: 'boom' })
+    await expect(pipeline.pipelineSkipReason('fetch-market', 6 * 3600_000)).resolves.toBeNull()
   })
 })
 

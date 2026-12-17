@@ -7,6 +7,11 @@ import { ftsMatchQuery, hasFtsTable } from './search/fts';
 import crypto from 'crypto';
 import { readDbConfig, resolveDbTarget, type DbTarget } from './db-config';
 
+/** paper_nav 只追加：v19 建表与 v29 迁移重建共用，避免两处 DDL 漂移。 */
+const PAPER_NAV_NO_UPDATE_TRIGGER_SQL = `CREATE TRIGGER IF NOT EXISTS paper_nav_no_update
+  BEFORE UPDATE ON paper_nav
+  BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;`;
+
 /**
  * 默认本地文件 SQLite；Turso 仅在设置里显式选择或 DB_BACKEND=turso 时使用。
  * 环境里遗留的 TURSO_* 不再隐式生效——远程配额耗尽不会把整站拖到不可用。
@@ -200,6 +205,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 26, name: '研究任务计划（Playbook）', up: migrationResearchPlay },
   { version: 27, name: '模拟盘预授权（本金/风险档位/授权哈希）', up: migrationPaperAuthorizations },
   { version: 28, name: '双 token 认证会话/刷新令牌/签名密钥配置', up: migrationDualTokenAuthSchema },
+  { version: 29, name: '模拟盘基准统一为上证指数并回填净值基准快照', up: migrationPaperBenchmarkNormalization },
 ];
 
 /** 当前代码期望的最新 schema 版本；恢复演练用它对照备份库的版本。 */
@@ -1186,6 +1192,111 @@ async function migrationDualTokenAuthSchema(db) {
   }
 }
 
+/**
+ * v29：基准统一为上证指数（000001.SH）。
+ * 旧实验可能仍记着 H00300（中证全指全收益），但行情表只有价格指数，
+ * 导致 benchmarkCode 查不到基准、paper_nav.benchmark_json 的 close 为 null。
+ * 同时改写协议/基线 JSON，并用已有行情回填空快照（无行情时保留 null）。
+ */
+async function migrationPaperBenchmarkNormalization(db) {
+  const target = '000001.SH';
+  const canonicalProtocolBenchmark = { code: target, basis: 'price_index', note: '价格指数，不含股息' };
+  const parseObject = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const tx = await db.transaction('write');
+  try {
+    // paper_nav 是 append-only；迁移在事务内短暂移除 UPDATE 触发器，完成后按原样重建。
+    await tx.execute('DROP TRIGGER IF EXISTS paper_nav_no_update');
+
+    const experiments = await tx.execute({
+      sql: 'SELECT id, benchmark_code, protocol_json, baseline_json FROM paper_experiments',
+      args: [],
+    });
+    for (const row of experiments.rows) {
+      const id = String(row.id);
+      const protocol = parseObject(row.protocol_json);
+      const baseline = parseObject(row.baseline_json);
+      let protocolJson = null;
+      if (protocol && protocol.benchmark?.code !== target) {
+        protocol.benchmark = canonicalProtocolBenchmark;
+        protocolJson = JSON.stringify(protocol);
+      }
+      let baselineJson = null;
+      if (baseline && (baseline.benchmarkCode !== target || baseline.benchmarkBasis !== 'price_index')) {
+        baseline.benchmarkCode = target;
+        baseline.benchmarkBasis = 'price_index';
+        baselineJson = JSON.stringify(baseline);
+      }
+      const codeChanged = String(row.benchmark_code || '') !== target;
+      if (!protocolJson && !baselineJson && !codeChanged) continue;
+      await tx.execute({
+        sql: `UPDATE paper_experiments
+              SET benchmark_code = ?, protocol_json = ?, baseline_json = ?
+              WHERE id = ?`,
+        args: [
+          target,
+          protocolJson ?? String(row.protocol_json || '{}'),
+          baselineJson ?? String(row.baseline_json || '{}'),
+          id,
+        ],
+      });
+    }
+
+    const navRows = await tx.execute({
+      sql: 'SELECT account_id, trade_date, benchmark_json FROM paper_nav',
+      args: [],
+    });
+    for (const row of navRows.rows) {
+      const benchmark = parseObject(row.benchmark_json) || {};
+      const codeChanged = benchmark.code !== target;
+      const closeMissing = benchmark.closeCents == null;
+      if (!codeChanged && !closeMissing) continue;
+      const next: Record<string, unknown> = { ...benchmark, code: target };
+      if (next.basis == null) next.basis = 'close';
+      // 换了基准代码或原快照缺 close 都必须重算：旧指数的非空点位保留下来会贴错标签。
+      // 口径与运行时 benchmarkReturn 一致：<= 当日最近两根，缺行情日沿用上一交易日收盘。
+      const tradeDate = String(row.trade_date);
+      const bars = await tx.execute({
+        sql: `SELECT close FROM market_bars
+              WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
+              ORDER BY trade_date DESC LIMIT 2`,
+        args: [target, tradeDate],
+      });
+      const closeCentsAt = (index: number): number | null => {
+        const value = bars.rows[index]?.close;
+        if (value == null) return null;
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.round(n * 100) : null;
+      };
+      const closeCents = closeCentsAt(0);
+      const prevCloseCents = closeCentsAt(1);
+      const returnBp = closeCents != null && prevCloseCents != null && prevCloseCents > 0
+        ? Math.round((closeCents - prevCloseCents) * 10_000 / prevCloseCents)
+        : null;
+      next.closeCents = closeCents;
+      next.prevCloseCents = prevCloseCents;
+      next.returnBp = returnBp;
+      await tx.execute({
+        sql: 'UPDATE paper_nav SET benchmark_json = ? WHERE account_id = ? AND trade_date = ?',
+        args: [JSON.stringify(next), String(row.account_id), String(row.trade_date)],
+      });
+    }
+
+    await tx.executeMultiple(PAPER_NAV_NO_UPDATE_TRIGGER_SQL);
+    await tx.commit()
+  } catch (err) {
+    try { await tx.rollback() } catch { /* tx already closed */ }
+    throw err
+  }
+}
+
 async function migrationAgentActionResearchPlayTypes(db) {
   const hasMain = await tableExists(db, 'agent_action')
   const hasTmp = await tableExists(db, 'agent_action_v26')
@@ -1781,9 +1892,7 @@ async function migrationPaperSchema(db) {
       CREATE TRIGGER IF NOT EXISTS paper_fills_no_delete
         BEFORE DELETE ON paper_fills
         BEGIN SELECT RAISE(ABORT, 'paper_fills is append-only'); END;
-      CREATE TRIGGER IF NOT EXISTS paper_nav_no_update
-        BEFORE UPDATE ON paper_nav
-        BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;
+      ${PAPER_NAV_NO_UPDATE_TRIGGER_SQL}
       CREATE TRIGGER IF NOT EXISTS paper_nav_no_delete
         BEFORE DELETE ON paper_nav
         BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;

@@ -1,5 +1,6 @@
 import { getDb } from '../db'
 import { averageDailyTurnoverCents, resolveBoard } from './market'
+import { PAPER_BENCHMARK_CODE } from './metrics'
 import {
   evaluateMarketGate,
   type CardCandidateFeatures,
@@ -208,28 +209,22 @@ async function loadStatus(symbolCode: string, tradeDate: string): Promise<Market
   }
 }
 
-async function loadBenchmarkBars(benchmarkCode: string, tradeDate: string): Promise<{ code: string; bars: BarRow[] }> {
+async function loadBenchmarkBars(tradeDate: string): Promise<{ code: string; bars: BarRow[] }> {
   const db = await getDb()
-  const codes = [benchmarkCode, '000001.SH', '399001.SZ']
-  for (const code of codes) {
-    if (!code) continue
-    const r = await db.execute({
-      sql: `SELECT trade_date, open, high, low, close, volume, amount
-            FROM market_bars
-            WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
-            ORDER BY trade_date DESC LIMIT 61`,
-      args: [code, tradeDate],
-    })
-    if (r.rows.length) {
-      return {
-        code,
-        bars: r.rows
-          .map((row) => normalizeBar(row as Record<string, unknown>))
-          .filter((bar): bar is BarRow => bar !== null),
-      }
-    }
+  // 基准在这里钉死为上证指数：不接受调用方传参，也不再静默回退深成指。
+  const r = await db.execute({
+    sql: `SELECT trade_date, open, high, low, close, volume, amount
+          FROM market_bars
+          WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
+          ORDER BY trade_date DESC LIMIT 61`,
+    args: [PAPER_BENCHMARK_CODE, tradeDate],
+  })
+  return {
+    code: PAPER_BENCHMARK_CODE,
+    bars: r.rows
+      .map((row) => normalizeBar(row as Record<string, unknown>))
+      .filter((bar): bar is BarRow => bar !== null),
   }
-  return { code: benchmarkCode, bars: [] }
 }
 
 async function loadBreadth(tradeDate: string): Promise<number | null> {
@@ -246,10 +241,9 @@ async function loadBreadth(tradeDate: string): Promise<number | null> {
 
 export async function loadPaperMarketGate(input: {
   tradeDate: string
-  benchmarkCode: string
   policy: PaperPolicy
 }): Promise<{ gate: MarketGateResult; facts: PaperFeatureBundle['gateFacts']; quality: DataQuality }> {
-  const { code, bars } = await loadBenchmarkBars(input.benchmarkCode, input.tradeDate)
+  const { code, bars } = await loadBenchmarkBars(input.tradeDate)
   const closes = bars.map((bar) => Math.round(bar.close * 100))
   const ma20 = avg(closes.slice(0, 20))
   const ma60 = avg(closes.slice(0, 60))
@@ -373,7 +367,6 @@ function evidenceFor(input: {
 /** 一次装载全宇宙特征；行业强度按同一批标的统计，避免每只票各算一套。 */
 export async function loadPaperFeatureBundle(input: {
   tradeDate: string
-  benchmarkCode: string
   symbols: string[]
   positions: HeldPositionInput[]
   policy: PaperPolicy
@@ -383,7 +376,6 @@ export async function loadPaperFeatureBundle(input: {
   const heldBySymbol = new Map(input.positions.map((p) => [p.symbolCode, p]))
   const { gate, facts, quality: gateQuality } = await loadPaperMarketGate({
     tradeDate: input.tradeDate,
-    benchmarkCode: input.benchmarkCode,
     policy: input.policy,
   })
 

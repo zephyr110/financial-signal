@@ -1,6 +1,7 @@
 import { getAnalyzedNews, getAnalyzedNewsFocus, getAnalysisStatsWithComparison, getIndustryHeatmap, getIndustryTrend, getEventThreads, getEventThreadFocus, getCompanyHeatmap, getSentimentBreakdown } from '../../lib/db';
 import { aggregateSentimentRows } from '../../lib/sentiment';
 import { getTodayMarketData } from '../../lib/market';
+import { getLatestJobRun } from '../../lib/pipeline';
 import { safeParse } from '../../lib/utils';
 
 function clampInt(value: any, fallback: number, min: number, max: number): number {
@@ -59,13 +60,14 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const [news, focusNews, statsComparison, heatmap, trend, threads, focusThread, companyHeatmap, marketToday, sentimentRows] = await Promise.all([
+    const [news, focusNews, statsComparison, heatmap, trend, threads, threadsStatus, focusThread, companyHeatmap, marketToday, sentimentRows] = await Promise.all([
       getAnalyzedNews({ minScore, hoursBack, limit: 50, cursor, industries }),
       getAnalyzedNewsFocus(focusSignalId),
       getAnalysisStatsWithComparison(hoursBack, hoursBack, industries),
       getIndustryHeatmap(hoursBack, industries),
       getIndustryTrend(trendHours, industries),
       getEventThreads(hoursBack, 200, industries),
+      getLatestJobRun('event-threads'),
       getEventThreadFocus(focusThreadId),
       getCompanyHeatmap(hoursBack, industries),
       getTodayMarketData(8),
@@ -92,6 +94,7 @@ export default async function handler(req: any, res: any) {
       heatmap,
       trend,
       threads,
+      threadsStatus,
       nextCursor: nextCursorFromItems(items),
       sentimentBreakdown,
       companyHeatmap,

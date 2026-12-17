@@ -62,4 +62,79 @@ describe('事件线索定位', () => {
     expect(screen.getByText('目标观察点').closest('[inert]')).not.toBeNull()
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
+
+  it('无数据且最近一次生成失败时展示失败原因而非普通空态', () => {
+    render(
+      <EventThreadList
+        threads={[]}
+        status={{ status: 'failed', error: '模型服务连接失败（timeout）' }}
+      />,
+    )
+
+    expect(screen.getByText(/事件线索生成失败：模型服务连接失败/)).toBeInTheDocument()
+    expect(screen.queryByText('暂无事件线索，数据分析完成后自动生成')).not.toBeInTheDocument()
+  })
+
+  it('无数据且最近一次成功时保持普通空态', () => {
+    render(<EventThreadList threads={[]} status={{ status: 'success', error: null }} />)
+
+    expect(screen.getByText('暂无事件线索，数据分析完成后自动生成')).toBeInTheDocument()
+  })
+
+  it('已有旧线索时最近一次失败仍要显示失败横幅并保留列表', () => {
+    render(
+      <EventThreadList
+        threads={threads}
+        status={{ status: 'failed', error: '模型服务连接失败（timeout）' }}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/事件线索生成失败：模型服务连接失败/)
+    expect(screen.getByRole('button', { name: /目标线索/ })).toBeInTheDocument()
+  })
+
+  it('关注行业筛选为空时给出筛选空态，不冒充生成失败', () => {
+    render(
+      <EventThreadList
+        threads={[]}
+        filterActive
+        status={{ status: 'success', error: null }}
+      />,
+    )
+
+    expect(
+      screen.getByText('当前关注行业下暂无事件线索，可清除关注筛选查看全部'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('暂无事件线索，数据分析完成后自动生成')).not.toBeInTheDocument()
+  })
+
+  it('筛选为空且确实失败时同时显示失败横幅与筛选空态', () => {
+    render(
+      <EventThreadList
+        threads={[]}
+        filterActive
+        status={{ status: 'failed', error: '模型服务连接失败' }}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/事件线索生成失败/)
+    expect(
+      screen.getByText('当前关注行业下暂无事件线索，可清除关注筛选查看全部'),
+    ).toBeInTheDocument()
+  })
+
+  it('配置类错误提示检查模型设置，不承诺自动重试', () => {
+    render(
+      <EventThreadList
+        threads={[]}
+        status={{
+          status: 'failed',
+          error: 'LLM_API_KEY not configured. Configure it in 设置 → 模型.',
+        }}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/请检查 设置 → 模型 配置/)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/系统会自动重试/)
+  })
 })
