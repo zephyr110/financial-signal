@@ -120,7 +120,6 @@ export async function computePaperNav(accountId: string, tradeDate: string): Pro
 }
 
 async function benchmarkReturn(input: {
-  code?: string
   tradeDate: string
 }): Promise<{ code: string; closeCents: number | null; prevCloseCents: number | null; returnBp: number | null }> {
   const db = await getDb()
@@ -161,7 +160,7 @@ export async function runPaperNavAndReconcile(input: {
   const db = await getDb()
 
   async function recordDate(date: string): Promise<{ navs: Record<string, number>; reconciliations: Record<string, string> }> {
-    const benchmark = await benchmarkReturn({ code: PAPER_BENCHMARK_CODE, tradeDate: date })
+    const benchmark = await benchmarkReturn({ tradeDate: date })
     const reconciliations: Record<string, string> = {}
     const navs: Record<string, number> = {}
     for (const account of accounts) {
@@ -324,7 +323,6 @@ export async function runPaperCards(input: {
 
   const bundle = await loadPaperFeatureBundle({
     tradeDate: barsDate,
-    benchmarkCode: PAPER_BENCHMARK_CODE,
     symbols: [...new Set([...universe, ...holdings.map((h) => h.symbolCode)])],
     positions: holdings,
     policy,
@@ -877,7 +875,7 @@ interface DailyFacts {
 async function loadDailyFacts(experiment: PaperExperimentRow, tradeDate: string): Promise<DailyFacts> {
   const db = await getDb()
   const accounts = await listPaperAccounts(experiment.id)
-  const benchmark = await benchmarkReturn({ code: PAPER_BENCHMARK_CODE, tradeDate })
+  const benchmark = await benchmarkReturn({ tradeDate })
   const user = accountOf(accounts, 'user')
   const accountFacts: DailyFacts['accounts'] = {}
   const reconciliations: Record<string, string> = {}

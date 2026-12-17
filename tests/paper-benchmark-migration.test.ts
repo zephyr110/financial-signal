@@ -104,6 +104,17 @@ beforeAll(async () => {
     cashCents: INITIAL,
     marketValueCents: 0,
     totalEquityCents: INITIAL,
+    // 旧指数下的非空错误点位：迁移换基准代码后必须按上证指数重算，不能保留旧值。
+    benchmark: { code: 'H00300', closeCents: 999999, prevCloseCents: 999001, returnBp: 12, basis: 'close' },
+    now: NOW,
+  })
+  await repo.recordPaperNav({
+    accountId: shadowId,
+    tradeDate: '2026-12-20',
+    cashCents: INITIAL,
+    marketValueCents: 0,
+    totalEquityCents: INITIAL,
+    // 当天没有行情：回填应沿用上一交易日（12-18）收盘，而不是留 null。
     benchmark: { code: 'H00300', closeCents: null, prevCloseCents: null, returnBp: null, basis: 'close' },
     now: NOW,
   })
@@ -168,7 +179,25 @@ describe('v29 模拟盘基准归一与快照回填', () => {
       sql: "SELECT benchmark_json FROM paper_nav WHERE account_id = ? AND trade_date = '2026-12-17'",
       args: [shadowId],
     })
-    expect(JSON.parse(String(shadow.rows[0].benchmark_json)).closeCents).toBe(361604)
+    expect(JSON.parse(String(shadow.rows[0].benchmark_json))).toEqual({
+      code: TARGET,
+      closeCents: 361604,
+      prevCloseCents: 362214,
+      returnBp: -17,
+      basis: 'close',
+    })
+
+    const gap = await db2.execute({
+      sql: "SELECT benchmark_json FROM paper_nav WHERE account_id = ? AND trade_date = '2026-12-20'",
+      args: [shadowId],
+    })
+    expect(JSON.parse(String(gap.rows[0].benchmark_json))).toEqual({
+      code: TARGET,
+      closeCents: 360000,
+      prevCloseCents: 361604,
+      returnBp: -44,
+      basis: 'close',
+    })
   })
 
   it('append-only 触发器在迁移后恢复', async () => {
@@ -191,12 +220,23 @@ describe('v29 模拟盘基准归一与快照回填', () => {
       benchmark: {},
       now: NOW,
     })
+    await repo2.recordPaperNav({
+      accountId: userId,
+      tradeDate: '2026-12-19',
+      cashCents: INITIAL,
+      marketValueCents: 0,
+      totalEquityCents: INITIAL,
+      benchmark: {},
+      now: NOW,
+    })
     const summaryMod = await import('../lib/paper/summary')
     const summary = await summaryMod.buildPaperSummary({ now: NOW })
     const series = summary.nav.series
     const byDate = new Map(series.map((p) => [p.tradeDate, p]))
     expect(byDate.get('2026-12-16')?.benchmarkCloseCents).toBe(362214)
     expect(byDate.get('2026-12-18')?.benchmarkCloseCents).toBe(360000)
+    // 12-19 没有行情，兜底取 <= 当日的最近收盘（12-18），不能因为精确匹配缺失而变 null。
+    expect(byDate.get('2026-12-19')?.benchmarkCloseCents).toBe(360000)
   })
 
   it('重置时即使基准未变也把旧协议/基线写回规范值', async () => {
@@ -216,6 +256,15 @@ describe('v29 模拟盘基准归一与快照回填', () => {
     const baseline = JSON.parse(result.created.experiment.baselineJson)
     expect(baseline.benchmarkCode).toBe(TARGET)
     expect(baseline.benchmarkBasis).toBe('price_index')
+    // 列值已是新基准但 JSON 内容被归一：也要刷新 lockedAt 并在审计里记下旧基准。
+    expect(protocol.lockedAt).toBe(NOW)
+    const auditR = await db2.execute({
+      sql: "SELECT payload_json FROM paper_audit_log WHERE action = 'experiment.reset' AND entity_id = ? ORDER BY id DESC LIMIT 1",
+      args: [experimentId],
+    })
+    const payload = JSON.parse(String(auditR.rows[0].payload_json))
+    expect(payload.benchmarkCodeFrom).toBe('H00300')
+    expect(payload.benchmarkCodeTo).toBe(TARGET)
   })
 
   it('再次重跑迁移幂等：版本回到 29，数据不变，触发器仍在', async () => {

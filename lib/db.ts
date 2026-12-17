@@ -7,6 +7,11 @@ import { ftsMatchQuery, hasFtsTable } from './search/fts';
 import crypto from 'crypto';
 import { readDbConfig, resolveDbTarget, type DbTarget } from './db-config';
 
+/** paper_nav 只追加：v19 建表与 v29 迁移重建共用，避免两处 DDL 漂移。 */
+const PAPER_NAV_NO_UPDATE_TRIGGER_SQL = `CREATE TRIGGER IF NOT EXISTS paper_nav_no_update
+  BEFORE UPDATE ON paper_nav
+  BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;`;
+
 /**
  * 默认本地文件 SQLite；Turso 仅在设置里显式选择或 DB_BACKEND=turso 时使用。
  * 环境里遗留的 TURSO_* 不再隐式生效——远程配额耗尽不会把整站拖到不可用。
@@ -1255,45 +1260,36 @@ async function migrationPaperBenchmarkNormalization(db) {
       if (!codeChanged && !closeMissing) continue;
       const next: Record<string, unknown> = { ...benchmark, code: target };
       if (next.basis == null) next.basis = 'close';
-      if (closeMissing) {
-        const tradeDate = String(row.trade_date);
-        const bar = await tx.execute({
-          sql: `SELECT close FROM market_bars WHERE code = ? AND trade_date = ? AND adjust_type = 'raw' LIMIT 1`,
-          args: [target, tradeDate],
-        });
-        const closeNum = bar.rows[0]?.close == null ? null : Number(bar.rows[0].close);
-        const closeCents = closeNum != null && Number.isFinite(closeNum) ? Math.round(closeNum * 100) : null;
-        if (closeCents != null) {
-          const prev = await tx.execute({
-            sql: `SELECT close FROM market_bars WHERE code = ? AND trade_date < ? AND adjust_type = 'raw'
-                  ORDER BY trade_date DESC LIMIT 1`,
-            args: [target, tradeDate],
-          });
-          const prevNum = prev.rows[0]?.close == null ? null : Number(prev.rows[0].close);
-          const prevCloseCents = prevNum != null && Number.isFinite(prevNum) ? Math.round(prevNum * 100) : null;
-          const returnBp = prevCloseCents != null && prevCloseCents > 0
-            ? Math.round((closeCents - prevCloseCents) * 10_000 / prevCloseCents)
-            : null;
-          next.closeCents = closeCents;
-          next.prevCloseCents = prevCloseCents;
-          next.returnBp = returnBp;
-        } else {
-          next.closeCents = benchmark.closeCents ?? null;
-          next.prevCloseCents = benchmark.prevCloseCents ?? null;
-          next.returnBp = benchmark.returnBp ?? null;
-        }
-      }
+      // 换了基准代码或原快照缺 close 都必须重算：旧指数的非空点位保留下来会贴错标签。
+      // 口径与运行时 benchmarkReturn 一致：<= 当日最近两根，缺行情日沿用上一交易日收盘。
+      const tradeDate = String(row.trade_date);
+      const bars = await tx.execute({
+        sql: `SELECT close FROM market_bars
+              WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
+              ORDER BY trade_date DESC LIMIT 2`,
+        args: [target, tradeDate],
+      });
+      const closeCentsAt = (index: number): number | null => {
+        const value = bars.rows[index]?.close;
+        if (value == null) return null;
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.round(n * 100) : null;
+      };
+      const closeCents = closeCentsAt(0);
+      const prevCloseCents = closeCentsAt(1);
+      const returnBp = closeCents != null && prevCloseCents != null && prevCloseCents > 0
+        ? Math.round((closeCents - prevCloseCents) * 10_000 / prevCloseCents)
+        : null;
+      next.closeCents = closeCents;
+      next.prevCloseCents = prevCloseCents;
+      next.returnBp = returnBp;
       await tx.execute({
         sql: 'UPDATE paper_nav SET benchmark_json = ? WHERE account_id = ? AND trade_date = ?',
         args: [JSON.stringify(next), String(row.account_id), String(row.trade_date)],
       });
     }
 
-    await tx.executeMultiple(`
-      CREATE TRIGGER IF NOT EXISTS paper_nav_no_update
-        BEFORE UPDATE ON paper_nav
-        BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;
-    `);
+    await tx.executeMultiple(PAPER_NAV_NO_UPDATE_TRIGGER_SQL);
     await tx.commit()
   } catch (err) {
     try { await tx.rollback() } catch { /* tx already closed */ }
@@ -1896,9 +1892,7 @@ async function migrationPaperSchema(db) {
       CREATE TRIGGER IF NOT EXISTS paper_fills_no_delete
         BEFORE DELETE ON paper_fills
         BEGIN SELECT RAISE(ABORT, 'paper_fills is append-only'); END;
-      CREATE TRIGGER IF NOT EXISTS paper_nav_no_update
-        BEFORE UPDATE ON paper_nav
-        BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;
+      ${PAPER_NAV_NO_UPDATE_TRIGGER_SQL}
       CREATE TRIGGER IF NOT EXISTS paper_nav_no_delete
         BEFORE DELETE ON paper_nav
         BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;

@@ -374,16 +374,32 @@ export async function detectEventThreads(hoursBack = 24) {
       try {
         const { jsonrepair } = await import('jsonrepair');
         parsed = JSON.parse(jsonrepair(raw));
-      } catch { parsed = {}; parseMethod = 'fallback'; }
+      } catch {
+        throw new Error(`模型输出无法解析为事件线索 JSON（${content.length} 字符）`);
+      }
     }
     // 模型超时/不可用或输出不可解析必须抛出让 pipeline_run 记 failed：
     // 以前吞掉错误返回空数组会被记成 success 0 条，6h 新鲜度窗口内不再重试。
-    if (parseMethod === 'fallback') {
-      throw new Error(`模型输出无法解析为事件线索 JSON（${content.length} 字符）`);
-    }
     const threads = parsed?.event_threads;
     if (!Array.isArray(threads)) {
       throw new Error('模型输出缺少 event_threads 数组');
+    }
+    // 截断响应常被 jsonrepair 补成合法 JSON（'{"event_threads": [' → []），
+    // 必须在落库前拒收，否则残缺线索进库或被记成 success 0 条锁 6h。
+    let openBraces = 0, openBrackets = 0, inStr = false, esc = false;
+    for (const ch of content) {
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (ch === '{') openBraces++;
+      if (ch === '}') openBraces--;
+      if (ch === '[') openBrackets++;
+      if (ch === ']') openBrackets--;
+    }
+    const isTruncated = openBraces !== 0 || openBrackets !== 0;
+    if (isTruncated) {
+      throw new Error(`模型输出被截断，事件线索不完整（${content.length} 字符）`);
     }
     console.log(`[event-threads] Detected ${threads.length} event threads (parse: ${parseMethod}).`);
     if (threads.length > 0) {
@@ -400,19 +416,6 @@ export async function detectEventThreads(hoursBack = 24) {
         },
       });
     }
-    // Check if LLM response was truncated (unclosed braces/brackets)
-    let openBraces = 0, openBrackets = 0, inStr = false, esc = false;
-    for (const ch of content) {
-      if (esc) { esc = false; continue; }
-      if (ch === '\\') { esc = true; continue; }
-      if (ch === '"') { inStr = !inStr; continue; }
-      if (inStr) continue;
-      if (ch === '{') openBraces++;
-      if (ch === '}') openBraces--;
-      if (ch === '[') openBrackets++;
-      if (ch === ']') openBrackets--;
-    }
-    const isTruncated = openBraces !== 0 || openBrackets !== 0;
 
     return {
       threads,

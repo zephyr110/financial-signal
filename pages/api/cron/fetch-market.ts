@@ -5,25 +5,24 @@ import {
   withPipelineRun,
   isJobFreshSince,
   isJobBackingOff,
+  PIPELINE_FAILURE_BACKOFF_MS,
 } from '../../../lib/pipeline';
 import { isChinaMarketOpen } from '../../../lib/china-calendar';
 import { todayShanghai } from '../../../lib/cockpit/format';
 import { shanghaiClock } from '../../../lib/cockpit/market-hours';
-
-/** 上游故障后的退避窗口；调度器每 15 分钟一轮，没有它失败会堆成每轮一次。 */
-const FETCH_BACKOFF_MS = 30 * 60 * 1000;
 
 /**
  * Phase 4: Fetch market data + run backtest.
  * GET /api/cron/fetch-market?batch=<optional>&force=1
  *
  * 收盘门槛：saveMarketData 把抓到的价格写成当天日线，15:05 前是盘中价。
- * 桌面调度器整天每 15 分钟调一次，没有门槛会把上午的价当成收盘价写死。
+ * 桌面调度器整天每 30 分钟调一次，没有门槛会把上午的价当成收盘价写死。
  * force 只绕过当日新鲜度与失败退避，不绕收盘门槛——盘中写入本身就是错的。
  *
  * 节流：回测是全量重建（30 天窗口 × 全市场指数，单次数万行读取）。
  * 只认“当日收盘后”的成功，而不是滚动 6h：上午的成功不能挡住收盘后的修正。
- * 失败后 30 分钟内不再重试，避免上游（东财 push2）不可达时每轮堆一条失败。
+ * 失败后 15 分钟内不再重试（退避短于 30 分钟调度周期，下一 tick 能真正重试），
+ * 避免上游（东财 push2）不可达时每轮堆一条失败。
  * 周末、法定节假日与调休补班日不跑行情；新闻/政策分析走独立 cron，不受影响。
  */
 export default async function handler(req, res) {
@@ -42,7 +41,7 @@ export default async function handler(req, res) {
       if (await isJobFreshSince('fetch-market', marketCloseAt(tradeDate))) {
         return res.status(200).json({ ok: true, skipped: 'fresh (after close)', tradeDate });
       }
-      if (await isJobBackingOff('fetch-market', FETCH_BACKOFF_MS)) {
+      if (await isJobBackingOff('fetch-market', PIPELINE_FAILURE_BACKOFF_MS)) {
         return res.status(200).json({ ok: true, skipped: 'backoff', tradeDate });
       }
     }

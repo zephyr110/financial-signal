@@ -6,6 +6,8 @@
  * 是否跳过空转、以及 /api/health 聚合展示 24h 各段成功率/耗时。
  */
 import { getDb } from './db';
+import { cachedRead, clearReadCache, readCacheKey, READ_CACHE_TTL } from './read-cache';
+import { sanitizeErrorMessage } from './safe-json';
 
 export const PIPELINE_JOBS = [
   'fetch',
@@ -40,6 +42,9 @@ function parseDbTime(value: unknown): number | null {
 /** 进程崩溃会留下 running 行；超过 6h 仍未收尾的一律视为失败。 */
 export const STALE_PIPELINE_RUN_MS = 6 * 60 * 60 * 1000;
 
+/** 读状态时超过这个时长仍为 running 的视为运行被中断；正常单次 job 远短于此。 */
+export const STALE_RUNNING_FAILURE_MS = 15 * 60 * 1000;
+
 /**
  * 把陈旧的 running 行收尾为 failed，健康统计才不会把它们算成永远在跑。
  * 逐行按 UTC 解析而不是 SQL 字符串比较：两种时间格式混存时字典序不可靠。
@@ -64,6 +69,7 @@ export async function reapStalePipelineRuns(
     });
     reaped += Number(update.rowsAffected || 0);
   }
+  if (reaped > 0) clearReadCache('latestJobRun|');
   return reaped;
 }
 
@@ -82,6 +88,7 @@ export async function startPipelineRun(jobName: PipelineJob, batchId: string): P
           VALUES (?, ?, ?, 'running', ?)`,
     args: [jobName, batchId, retryCount, new Date().toISOString()],
   });
+  clearReadCache('latestJobRun|');
   return rowId(result.lastInsertRowid);
 }
 
@@ -91,10 +98,13 @@ export async function finishPipelineRun(
 ): Promise<void> {
   if (!runId) return;
   const db = await getDb();
+  // 上游响应原文可能带 URL / 主机名 / key 片段，落库前先脱敏。
+  const safeError = error == null ? null : sanitizeErrorMessage(error).slice(0, 500);
   await db.execute({
     sql: 'UPDATE pipeline_run SET status = ?, finished_at = ?, items_processed = ?, error = ? WHERE id = ?',
-    args: [ok ? 'success' : 'failed', new Date().toISOString(), items, error, runId],
+    args: [ok ? 'success' : 'failed', new Date().toISOString(), items, safeError, runId],
   });
+  clearReadCache('latestJobRun|');
 }
 
 /**
@@ -130,9 +140,9 @@ export async function isJobFreshSince(jobName: PipelineJob, sinceMs: number): Pr
 
 /**
  * 最近一次运行不是成功且仍在退避窗口内。
- * 上游持续故障时，调度器每个 tick 都会来问一次；实测东财 push2 不可达时
- * 每 15 分钟重试只会堆失败记录，退避让重试降到 30 分钟一次。
- * running 也算：避免同一 job 并发重复抓取。
+ * 上游持续故障时调度器每个 tick 都会来问一次；退避窗口必须短于调度周期，
+ * 否则下一个 tick 略早于整窗口时又被跳过，重试被拖到再下一轮。
+ * 失败从 finished_at 起算（「失败后」的间隔），running 没有 finished_at 时用 started_at 防并发。
  */
 export async function isJobBackingOff(
   jobName: PipelineJob,
@@ -140,18 +150,39 @@ export async function isJobBackingOff(
 ): Promise<boolean> {
   const db = await getDb();
   const result = await db.execute({
-    sql: `SELECT status, started_at FROM pipeline_run
+    sql: `SELECT status, started_at, finished_at FROM pipeline_run
           WHERE job_name = ? ORDER BY started_at DESC LIMIT 1`,
     args: [jobName],
   });
   const row = result.rows[0];
   if (!row || row.status === 'success') return false;
-  const startedAt = parseDbTime(row.started_at);
-  return startedAt != null && Date.now() - startedAt < minIntervalMs;
+  const anchor = row.status === 'running'
+    ? parseDbTime(row.started_at)
+    : parseDbTime(row.finished_at) ?? parseDbTime(row.started_at);
+  return anchor != null && Date.now() - anchor < minIntervalMs;
 }
 
-/** 失败后的最短重试间隔：调度器每 15 分钟一轮，没有退避失败会每轮堆一条。 */
-export const PIPELINE_FAILURE_BACKOFF_MS = 30 * 60 * 1000;
+/**
+ * 失败后的最短重试间隔。调度器每 30 分钟一轮：取半周期，
+ * 从 finished_at 起算才能保证下一个 30 分钟 tick 一定已过退避窗。
+ */
+export const PIPELINE_FAILURE_BACKOFF_MS = 15 * 60 * 1000;
+
+/** 事件线索生成成功后 6h 内不重复调 LLM。 */
+export const EVENT_THREADS_FRESH_MS = 6 * 60 * 60 * 1000;
+
+export type PipelineSkipReason = 'fresh' | 'backoff';
+
+/** cron 与新闻任务共用的跳过闸门，顺序固定：先新鲜度，再失败退避。 */
+export async function pipelineSkipReason(
+  jobName: PipelineJob,
+  freshMs: number,
+  backoffMs = PIPELINE_FAILURE_BACKOFF_MS,
+): Promise<PipelineSkipReason | null> {
+  if (await isJobFresh(jobName, freshMs)) return 'fresh';
+  if (await isJobBackingOff(jobName, backoffMs)) return 'backoff';
+  return null;
+}
 
 export interface LatestPipelineRun {
   status: string;
@@ -160,8 +191,7 @@ export interface LatestPipelineRun {
   error: string | null;
 }
 
-/** 某 job 最近一次运行（含失败），供界面解释「为什么没有数据」与显示失败原因。 */
-export async function getLatestJobRun(jobName: PipelineJob): Promise<LatestPipelineRun | null> {
+async function loadLatestJobRun(jobName: PipelineJob): Promise<LatestPipelineRun | null> {
   const db = await getDb();
   const result = await db.execute({
     sql: `SELECT status, started_at, finished_at, error FROM pipeline_run
@@ -170,17 +200,63 @@ export async function getLatestJobRun(jobName: PipelineJob): Promise<LatestPipel
   });
   const row = result.rows[0];
   if (!row) return null;
+  const startedAt = row.started_at == null ? null : String(row.started_at);
+  const status = String(row.status || '');
+  const startedMs = parseDbTime(row.started_at);
+  // 强杀/断电留下的 running 行不会自己收尾；读侧按超时归一成 failed，
+  // 否则界面只认 failed，用户看到的是「暂无数据」而不是失败提示。
+  if (status === 'running' && startedMs != null && Date.now() - startedMs > STALE_RUNNING_FAILURE_MS) {
+    return {
+      status: 'failed',
+      startedAt,
+      finishedAt: null,
+      error: '任务运行超时未完成（可能被中断）',
+    };
+  }
   return {
-    status: String(row.status || ''),
-    startedAt: row.started_at == null ? null : String(row.started_at),
+    status,
+    startedAt,
     finishedAt: row.finished_at == null ? null : String(row.finished_at),
-    error: row.error == null ? null : String(row.error),
+    error: row.error == null ? null : sanitizeErrorMessage(String(row.error)),
   };
+}
+
+/** 某 job 最近一次运行（含失败），供界面解释「为什么没有数据」与显示失败原因。 */
+export async function getLatestJobRun(jobName: PipelineJob): Promise<LatestPipelineRun | null> {
+  return cachedRead(
+    readCacheKey(['latestJobRun', jobName]),
+    READ_CACHE_TTL.jobStatus,
+    () => loadLatestJobRun(jobName),
+  );
+}
+
+const PIPELINE_FAILURE_RECORDED = Symbol('pipelineFailureRecorded');
+
+/** 异常是否已成功写入 pipeline_run 的 failed 行；调用方据此区分业务失败与基础设施故障。 */
+export function isRecordedPipelineFailure(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as any)[PIPELINE_FAILURE_RECORDED] === true;
+}
+
+function markRecordedPipelineFailure(error: unknown): Error {
+  if (error instanceof Error) {
+    try {
+      (error as any)[PIPELINE_FAILURE_RECORDED] = true;
+    } catch { /* 冻结的 Error 走下面包装 */ }
+    if (isRecordedPipelineFailure(error)) return error;
+    const wrapped = new Error(error.message);
+    wrapped.name = error.name;
+    (wrapped as any)[PIPELINE_FAILURE_RECORDED] = true;
+    return wrapped;
+  }
+  const wrapped = new Error(String(error));
+  (wrapped as any)[PIPELINE_FAILURE_RECORDED] = true;
+  return wrapped;
 }
 
 /**
  * 包裹一次管线任务：开始写状态 → 执行 → 成功/失败写终态。
  * getItems 从任务返回值提取处理条数（无则记 null）。
+ * 失败时若终态落库失败，原样抛出且不带标记，让上层按基础设施异常重试。
  */
 export async function withPipelineRun<T>(
   jobName: PipelineJob,
@@ -195,8 +271,16 @@ export async function withPipelineRun<T>(
     return result;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    await finishPipelineRun(runId, { ok: false, error: msg.slice(0, 500) });
-    throw error;
+    try {
+      await finishPipelineRun(runId, { ok: false, error: msg.slice(0, 500) });
+    } catch (recordError) {
+      console.error(
+        '[pipeline] failed to record run failure:',
+        recordError instanceof Error ? recordError.message : recordError,
+      );
+      throw error;
+    }
+    throw markRecordedPipelineFailure(error);
   }
 }
 

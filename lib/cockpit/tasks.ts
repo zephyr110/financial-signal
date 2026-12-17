@@ -10,7 +10,14 @@ import { createNotification } from './notifications'
 import { answerBriefQuestion, llmConfigured } from './narrative'
 import { archiveNews } from '../archive'
 import { analyzeUnanalyzedNews, deepAnalyzeSignals, detectEventThreads } from '../analyze'
-import { defaultBatchId, isJobFresh, isJobFreshSince, isJobBackingOff, PIPELINE_FAILURE_BACKOFF_MS, withPipelineRun } from '../pipeline'
+import {
+  defaultBatchId,
+  isJobFreshSince,
+  isRecordedPipelineFailure,
+  pipelineSkipReason,
+  EVENT_THREADS_FRESH_MS,
+  withPipelineRun,
+} from '../pipeline'
 import { fetchMarketData, marketCloseAt, runBacktest, saveMarketData } from '../market'
 import { ingestMarket } from './sources/market'
 import { ingestMargin } from './sources/margin'
@@ -600,11 +607,8 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
       let threads = 0
       let threadsSkipped = false
       let threadsError: string | null = null
-      // 与 cron 端点保持同一个 6h 节流；否则 30 分钟一轮会把 LLM 用量推高 12 倍。
-      if (await isJobFresh('event-threads', 6 * 3600 * 1000)) {
-        threadsSkipped = true
-      } else if (await isJobBackingOff('event-threads', PIPELINE_FAILURE_BACKOFF_MS)) {
-        // 上一轮失败还在退避窗内：跳过，避免每轮都重打上游模型。
+      // 与 cron 端点共用同一个 6h 节流 + 失败退避闸门；否则 30 分钟一轮会把 LLM 用量推高 12 倍。
+      if (await pipelineSkipReason('event-threads', EVENT_THREADS_FRESH_MS)) {
         threadsSkipped = true
       } else {
         try {
@@ -616,9 +620,10 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
           )
           threads = events.threads?.length || 0
         } catch (err) {
-          // 事件线索是新闻管线的收尾一步：失败已记入 pipeline_run 并按退避重试，
-          // 不拖垮已完成的抓取与打分。
-          threadsError = err instanceof Error ? err.message : String(err)
+          // 只有已成功记入 pipeline_run 的业务失败才吞掉（按退避重试，不拖垮抓取与打分）；
+          // start/finish 落库失败等基础设施异常必须上抛，让任务中心重试整条任务。
+          if (!isRecordedPipelineFailure(err)) throw err
+          threadsError = sanitizeErrorMessage(err instanceof Error ? err.message : String(err))
         }
       }
 

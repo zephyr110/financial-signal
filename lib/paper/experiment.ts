@@ -496,6 +496,9 @@ export async function resetPaperExperiment(input: {
   const protocol = JSON.parse(old.protocolJson || '{}') as Record<string, unknown>
   const baseline = JSON.parse(old.baselineJson || '{}') as Record<string, unknown>
   const config = JSON.parse(old.configJson || '{}') as Record<string, unknown>
+  const oldProtocolBenchmark = protocol.benchmark as Record<string, unknown> | undefined
+  const oldProtocolBenchmarkCode = typeof oldProtocolBenchmark?.code === 'string' ? oldProtocolBenchmark.code : null
+  const oldBaselineBenchmarkCode = typeof baseline.benchmarkCode === 'string' ? baseline.benchmarkCode : null
   // 规则与费用随重置原样复制；本金、基准、风险档位变化会写入新实验的协议与基线。
   if (cashChanged) {
     protocol.initialCashCents = nextCash
@@ -504,7 +507,18 @@ export async function resetPaperExperiment(input: {
     baseline.capturedAt = now
   }
   const benchmarkCode = PAPER_BENCHMARK_CODE
+  // 列值可能已是新基准但协议/基线 JSON 仍残留旧代码（如 H00300）：内容归一也算基准变更，
+  // 否则 lockedAt 不刷新、审计也看不出基准被改过。
+  const protocolBenchmarkDirty = oldProtocolBenchmark?.code !== benchmarkCode
+    || oldProtocolBenchmark?.basis !== 'price_index'
+  const baselineBenchmarkDirty = baseline.benchmarkCode !== benchmarkCode
+    || baseline.benchmarkBasis !== 'price_index'
   const benchmarkChanged = old.benchmarkCode !== benchmarkCode
+    || protocolBenchmarkDirty
+    || baselineBenchmarkDirty
+  const benchmarkCodeFrom = old.benchmarkCode !== benchmarkCode
+    ? old.benchmarkCode
+    : oldProtocolBenchmarkCode ?? oldBaselineBenchmarkCode ?? old.benchmarkCode
   // 即使基准未变也写回规范值，避免旧协议里的 H00300 被复制给新实验。
   protocol.benchmark = { code: benchmarkCode, basis: 'price_index', note: '价格指数，不含股息' }
   baseline.benchmarkCode = benchmarkCode
@@ -594,7 +608,7 @@ export async function resetPaperExperiment(input: {
       policyUpgraded,
       riskTierFrom: oldTier,
       riskTierTo: nextTier,
-      benchmarkCodeFrom: old.benchmarkCode,
+      benchmarkCodeFrom,
       benchmarkCodeTo: benchmarkCode,
     }, now)
     await audit(tx, 'experiment.reset.created', old.id, {

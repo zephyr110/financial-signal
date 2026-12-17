@@ -717,7 +717,12 @@ export default function Analysis({
             <p className="text-xs text-muted-foreground mb-3">
               基于近24小时高信号新闻生成
             </p>
-            <EventThreadList threads={filteredThreads} focusThreadId={focusThreadId} status={threadsStatus} />
+            <EventThreadList
+              threads={filteredThreads}
+              focusThreadId={focusThreadId}
+              status={threadsStatus}
+              filterActive={watchedEff.length > 0}
+            />
           </div>
 
           <div id="backtest" className="scroll-mt-28">

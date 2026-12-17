@@ -36,25 +36,36 @@ export default function EventThreadList({
   threads,
   focusThreadId,
   status,
+  filterActive = false,
 }: {
   threads?: any[];
   focusThreadId?: string | null;
   status?: EventThreadRunStatus | null;
+  /** 是否启用了关注行业筛选：用于区分「筛选为空」与「还没有线索」 */
+  filterActive?: boolean;
 }) {
+  const failed = status?.status === "failed";
+  const hasThreads = !!threads && threads.length > 0;
+  // 配置/鉴权类错误重试不会自愈：提示去检查设置，不承诺自动重试。
+  const configError = /not configured|API[ _-]?Key|未配置|unauthori[sz]ed|401|403/i.test(status?.error || "");
+  const errorSuffix = status?.error ? `：${status.error}` : "";
   return (
     <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
-      {!threads || threads.length === 0 ? (
-        status?.status === "failed" ? (
-          <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-4 py-6 text-center text-[13px] text-muted-foreground">
-            <AlertCircle className="size-6 shrink-0 text-amber-500" aria-hidden="true" />
-            <span className="max-w-md leading-relaxed">
-              事件线索生成失败{status.error ? `：${status.error}` : ""}，系统会自动重试
-            </span>
-          </div>
-        ) : (
-          <EmptyData message="暂无事件线索，数据分析完成后自动生成" className="min-h-40" />
-        )
-      ) : (
+      {failed && (
+        <div
+          role="alert"
+          className={cn(
+            "flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[13px] text-muted-foreground",
+            (hasThreads || filterActive) && "mb-3",
+          )}
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+          <span className="leading-relaxed">
+            事件线索生成失败{errorSuffix}，{configError ? "请检查 设置 → 模型 配置" : "系统会自动重试"}
+          </span>
+        </div>
+      )}
+      {hasThreads ? (
         <div className="max-h-80 overflow-y-auto overscroll-contain p-1.5 pr-3 [scrollbar-gutter:stable]">
           {/* 内边距给卡片 ring 留出绘制空间，也避免滚动条压住卡片右边 */}
           <div className="space-y-3">
@@ -67,6 +78,10 @@ export default function EventThreadList({
             ))}
           </div>
         </div>
+      ) : filterActive ? (
+        <EmptyData message="当前关注行业下暂无事件线索，可清除关注筛选查看全部" className="min-h-40" />
+      ) : failed ? null : (
+        <EmptyData message="暂无事件线索，数据分析完成后自动生成" className="min-h-40" />
       )}
     </div>
   );

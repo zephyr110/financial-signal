@@ -515,10 +515,11 @@ async function loadNavSeries(accountId: string): Promise<PaperSummary['nav']['se
   // 覆盖整个 250 日计划的净值曲线，走势图与逐日表共用这一份数据。
   const r = await db.execute({
     // 读时再用上证指数行情兜底：旧快照（H00300 或空 close）不必等迁移也能画出基准线。
+    // 取 <= 当日最近收盘，与运行时 benchmarkReturn 同口径（缺行情日沿用上一交易日）。
     sql: `SELECT n.trade_date, n.total_equity_cents, n.daily_return_bp, n.drawdown_bp, n.benchmark_json,
                  (SELECT m.close FROM market_bars m
-                  WHERE m.code = ? AND m.adjust_type = 'raw' AND m.trade_date = n.trade_date
-                  LIMIT 1) AS market_close
+                  WHERE m.code = ? AND m.adjust_type = 'raw' AND m.trade_date <= n.trade_date
+                  ORDER BY m.trade_date DESC LIMIT 1) AS market_close
           FROM paper_nav n WHERE n.account_id = ? ORDER BY n.trade_date DESC LIMIT 260`,
     args: [PAPER_BENCHMARK_CODE, accountId],
   })
