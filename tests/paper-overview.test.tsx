@@ -352,6 +352,9 @@ describe('PaperOverview', () => {
     expect(screen.getByText(/成交 1,100 股 × ¥81.70/)).toBeInTheDocument()
     expect(screen.getByText(/成交额 ¥89,870.00/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /完整战绩/ })).toHaveAttribute('href', '/paper/agent')
+    // 分割线两端内缩（与 /paper/agent 的决策列表同一套规则）
+    const section = screen.getByRole('heading', { name: '投资顾问的决策与执行' }).closest('section')
+    expect(section?.querySelector('ul.ck-agent-rows')).not.toBeNull()
   })
 
   it('决策依据在页内展开：证据、反证、复核条件、计划与最多亏损', () => {

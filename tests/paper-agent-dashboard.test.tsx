@@ -199,6 +199,8 @@ describe('AgentDashboardView', () => {
 
     expect(screen.getByText('浦发银行')).toBeInTheDocument()
     expect(screen.getByText('站上 20 日均线且量能回升')).toBeInTheDocument()
+    const disclosure = screen.getByRole('heading', { name: '证据与证伪', level: 3 }).closest('.ck-disclosure')
+    expect(disclosure).toHaveClass('ck-disclosure--compact', 'mt-3')
     expect(screen.getByText('收盘价高于 20 日均线')).toBeInTheDocument()
     expect(screen.getByText('板块资金净流出')).toBeInTheDocument()
     expect(screen.getByText(/收盘跌破 11\.00/)).toBeInTheDocument()
