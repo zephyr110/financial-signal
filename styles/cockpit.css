@@ -1269,15 +1269,23 @@ a.ck-chip:hover {
 }
 
 .ck-impact {
+  position: relative;
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   gap: 10px;
   padding: 12px var(--ck-panel-pad);
-  border-top: 1px solid var(--ck-line);
 }
 
-.ck-impact:first-child {
-  border-top: 0;
+/* 分割线两端内缩到行内边距，不顶到卡片圆角 */
+.ck-impact + .ck-impact::before {
+  position: absolute;
+  top: 0;
+  right: var(--ck-panel-pad);
+  left: var(--ck-panel-pad);
+  height: 1px;
+  background: var(--ck-line);
+  content: "";
+  pointer-events: none;
 }
 
 .ck-impact-code {
@@ -1335,13 +1343,21 @@ a.ck-chip:hover {
 }
 
 .ck-doc {
+  position: relative;
   display: block;
   padding: 12px var(--ck-panel-pad);
-  border-top: 1px solid var(--ck-line);
 }
 
-.ck-doc:first-child {
-  border-top: 0;
+/* 分割线两端内缩到行内边距，不顶到卡片圆角 */
+.ck-doc + .ck-doc::before {
+  position: absolute;
+  top: 0;
+  right: var(--ck-panel-pad);
+  left: var(--ck-panel-pad);
+  height: 1px;
+  background: var(--ck-line);
+  content: "";
+  pointer-events: none;
 }
 
 .ck-doc:hover {
