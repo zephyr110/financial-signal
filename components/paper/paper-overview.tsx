@@ -218,7 +218,7 @@ function DecisionDetails({ decision }: { decision: PaperDecision }) {
     : `执行状态：${agentDecisionStatusLabel(decision.status, false)}${decision.statusReason ? ` · ${reasonLabel(decision.statusReason)}` : ''}`
 
   return (
-    <div className="grid gap-2.5 border-t bg-muted/25 px-4 py-3 text-[12px] leading-5">
+    <div className="relative grid gap-2.5 bg-muted/25 px-4 py-3 text-[12px] leading-5 before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border before:content-['']">
       <TextList title="证据" items={decision.evidence} fallback="没有留下证据条目。" />
       <TextList title="反证" items={decision.counterEvidence} fallback="没有记录反证。" />
       <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -238,7 +238,7 @@ function DecisionDetails({ decision }: { decision: PaperDecision }) {
 function DecisionRow({ decision }: { decision: PaperDecision }) {
   const fill = decision.fill
   return (
-    <li className="border-t first:border-t-0">
+    <li>
       <details className="group">
         <summary className="grid cursor-pointer list-none gap-1.5 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <div className="flex flex-wrap items-center gap-2">
@@ -307,7 +307,7 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
             </div>
           )}
           {agent.decisions.length > 0 && (
-            <ul className="ck-card mt-3 overflow-hidden">
+            <ul className="ck-card ck-agent-rows mt-3 overflow-hidden">
               {agent.decisions.map((decision) => <DecisionRow decision={decision} key={decision.id} />)}
             </ul>
           )}
