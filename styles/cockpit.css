@@ -952,6 +952,23 @@ a.ck-chip:hover {
   display: none;
 }
 
+/* 行内次级折叠（计划与决策的「证据与证伪」）：标题降到行正文同级，不压过行标题 */
+.ck-disclosure--compact .ck-disclosure-head {
+  min-height: 40px;
+  padding: 8px 16px;
+  color: var(--ck-muted);
+  font-size: 13px;
+}
+
+.ck-disclosure--compact .ck-disclosure-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.ck-disclosure--compact .ck-disclosure-body {
+  padding: 0 16px 12px;
+}
+
 /* 首屏内的次级说明：叙述、置信度构成、简报数据质量 */
 .ck-hero-extra {
   margin: 12px var(--ck-hero-pad) 0;

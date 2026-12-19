@@ -200,7 +200,12 @@ function DecisionRow({ decision, horizon }: { decision: AgentDecisionView; horiz
         </div>
         <OutcomeChips decision={decision} activeHorizon={horizon} />
       </div>
-      <Disclosure title="证据与证伪" hint={`${decision.evidence.length} 条证据 · ${decision.counterEvidence.length} 条反证`} headingLevel={3}>
+      <Disclosure
+        className="ck-disclosure--compact mt-3"
+        title="证据与证伪"
+        hint={`${decision.evidence.length} 条证据 · ${decision.counterEvidence.length} 条反证`}
+        headingLevel={3}
+      >
         <div className="grid gap-2 text-[13px] leading-5">
           {decision.plannedQty != null && (
             <p>
