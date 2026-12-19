@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import Head from "next/head";
 import type { GetServerSideProps } from "next";
-import { MessageSquareText, Send, Loader2, Copy, Check, Share2, Pencil, X, BookOpen, ThumbsUp, ThumbsDown, RefreshCw, Globe } from "lucide-react";
-import { getToolLabel } from "@/lib/agent/tool-labels";
-import { sanitizeAnswerText, sanitizeToolSummary } from "@/lib/safe-json";
+import { MessageSquareText, Send, Loader2, Copy, Check, Share2, Pencil, X, ThumbsUp, ThumbsDown, RefreshCw, Globe, ArrowDown } from "lucide-react";
+import { sanitizeAnswerText } from "@/lib/safe-json";
 import type { JournalEntry, SourceHealth, ThesisView } from "@/lib/cockpit/types";
 import { todayShanghai } from "@/lib/cockpit/format";
 import { ensureCockpitDemoSeed } from "@/lib/cockpit/demo";
@@ -16,6 +15,7 @@ import SessionSidebarGroup from "../components/SessionSidebarGroup";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentMarkdown } from "@/components/agent-markdown";
 import { AgentProcessingBlock } from "@/components/AgentProcessingBlock";
+import { AgentSources } from "@/components/AgentSources";
 import { BranchSwitcher } from "@/components/BranchSwitcher";
 import { looksLikeJson, stripToolProtocolFromAnswer } from "@/lib/agent/format";
 import {
@@ -30,6 +30,27 @@ import { Button } from "../components/ui/button";
 import { Alert, AlertTitle, AlertDescription } from "../components/ui/alert";
 import { Hint } from "../components/ui/hint";
 import { Textarea } from "../components/ui/textarea";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageFooter,
+  MessageGroup,
+} from "../components/ui/message";
+import { Bubble, BubbleContent } from "../components/ui/bubble";
+import { Marker, MarkerContent } from "../components/ui/marker";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "../components/ui/input-group";
+import {
+  Trace,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "../components/ui/trace";
 import { cn } from "@/lib/utils";
 import { CONTENT_GUTTER } from "@/lib/layout-classes";
 import { http, HttpError } from "@/lib/http/client";
@@ -73,6 +94,8 @@ function AgentChatPage() {
   // 正在编辑的用户消息（仅 hist-* 有数据库 id，可编辑重发）
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
+  // 已上滑离开底部时显示「回到最新」按钮
+  const [showScrollDown, setShowScrollDown] = useState(false);
   // 贴底跟随：内容增长时瞬时钉到底部，用户上滑离开后暂停，回到底部再恢复
   const stickyBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
@@ -159,6 +182,18 @@ function AgentChatPage() {
     el.scrollTop = el.scrollHeight;
   }, []);
 
+  // 用户点击「回到最新」：恢复贴底跟随并滚到底部
+  const scrollToLatest = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    stickyBottomRef.current = true;
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+    setShowScrollDown(false);
+  }, []);
+
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -177,6 +212,7 @@ function AgentChatPage() {
       if (distance < 40) stickyBottomRef.current = true;
       else if (el.scrollTop < lastScrollTopRef.current) stickyBottomRef.current = false;
       lastScrollTopRef.current = el.scrollTop;
+      setShowScrollDown(distance >= 40);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
@@ -238,6 +274,7 @@ function AgentChatPage() {
         setEditingId(null);
         setEditingDraft("");
         stickyBottomRef.current = true;
+        setShowScrollDown(false);
       }
       setError(null);
       setStreamError(null);
@@ -296,6 +333,7 @@ function AgentChatPage() {
       if ((!text && !regenerating) || loading || switching) return;
       // 用户刚发出消息：即便此前上滑阅读，也回到贴底跟随
       stickyBottomRef.current = true;
+      setShowScrollDown(false);
       lastTurnRef.current = { text, ...(opts || {}) };
       setInput("");
       setError(null);
@@ -647,6 +685,8 @@ function AgentChatPage() {
     setMessages([]);
     setError(null);
     setStreamError(null);
+    stickyBottomRef.current = true;
+    setShowScrollDown(false);
     lastTurnRef.current = null;
     inputRef.current?.focus();
   }, [persistSession]);
@@ -704,6 +744,14 @@ function AgentChatPage() {
     [send]
   );
 
+  const onSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      send();
+    },
+    [send]
+  );
+
   const isEmpty = messages.length === 0 && !loading && !loadingHistory;
   const lastAssistantIndex = messages.reduce(
     (last, m, index) => (m.role === "assistant" ? index : last),
@@ -738,8 +786,9 @@ function AgentChatPage() {
           />
         }
       >
-        {/* 消息流（自身滚动，输入区贴底） */}
-        <div ref={scrollContainerRef} className="agent-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {/* 消息流（自身滚动，输入区贴底）；外层 relative 供「回到最新」按钮悬浮 */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={scrollContainerRef} className="agent-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
             <style jsx global>{`
               /* 滚动条占 6px 布局宽；stable 保证无滚动条时也不跳，输入区右侧据此补 6px */
               .agent-scroll { scrollbar-gutter: stable; }
@@ -803,7 +852,7 @@ function AgentChatPage() {
                 </Alert>
               )}
 
-              <div className="space-y-5">
+              <MessageGroup className="gap-5">
               {loadingHistory && (
                 <div className="flex items-center justify-center text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -813,46 +862,26 @@ function AgentChatPage() {
 
               {isEmpty && (
                 <div className="w-full text-center">
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary mb-4">
+                  <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <MessageSquareText className="h-6 w-6" />
                   </span>
-                  <p className="text-sm text-foreground font-medium">想研究点什么？</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    可以试试这些方向，或直接输入你的问题
+                  <p className="text-sm font-medium text-foreground">想研究点什么？</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    可以试试下方推荐问题，或直接输入你的问题
                   </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
-                    {SUGGESTIONS.map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => void submitMessage(q)}
-                        disabled={loading || switching}
-                        className={cn(
-                          "rounded-full border bg-background px-3 py-1.5 text-xs text-muted-foreground",
-                          "transition-colors hover:text-foreground hover:border-primary/50 hover:bg-accent",
-                          "disabled:opacity-40"
-                        )}
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
 
               {messages.map((m, index) => {
                 if (m.role === "system") {
                   return (
-                    <div key={m.id} className="text-center text-xs text-muted-foreground py-1">
-                      {sanitizeAnswerText(m.content)}
-                    </div>
+                    <Marker key={m.id} variant="separator" role="status" className="py-1 text-xs">
+                      <MarkerContent>{sanitizeAnswerText(m.content)}</MarkerContent>
+                    </Marker>
                   );
                 }
 
-                const isUser = m.role === "user";
-                const isAssistant = m.role === "assistant";
-
-                if (isAssistant) {
+                if (m.role === "assistant") {
                   const processing =
                     m.processing ??
                     (m.toolCall
@@ -867,43 +896,23 @@ function AgentChatPage() {
                   const hasContent = Boolean(m.content.trim());
 
                   if (!showProcessing && !hasContent) return null;
+                  const copied = copiedId === m.id;
 
                   return (
-                    <div key={m.id} className="group flex items-start gap-3">
-                      <AgentAvatar />
+                    <Message key={m.id} className="items-start gap-3">
+                      <MessageAvatar className="min-w-0 self-start group-has-data-[slot=message-footer]/message:translate-y-0">
+                        <AgentAvatar />
+                      </MessageAvatar>
                       {/* w-full 固定列宽：否则列按内容收缩，思考期间折叠块宽度会随标签在
                           “思考中/正在调用工具”之间反复伸缩，答案流式时又跳到正文宽度 */}
-                      <div className="flex w-full min-w-0 max-w-[85%] flex-col gap-2.5 xl:max-w-[960px]">
+                      <MessageContent className="max-w-[85%] gap-2.5 xl:max-w-[960px]">
                         {showProcessing && processing && (
                           <AgentProcessingBlock processing={processing} />
                         )}
                         {hasContent && (
                           <>
                             <AgentMarkdown content={m.content} streaming={Boolean(m.streaming)} />
-                            {(() => {
-                              const sources = (processing?.tools ?? []).filter(
-                                (tool) => tool.status === "done" || tool.status === "error"
-                              );
-                              if (sources.length === 0) return null;
-                              return (
-                                <details className="group/sources rounded-lg border bg-muted/30 px-3 py-2 text-xs">
-                                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-muted-foreground">
-                                    <BookOpen className="size-3.5" />
-                                    来源与工具记录（{sources.length}）
-                                  </summary>
-                                  <ul className="mt-2 space-y-1.5">
-                                    {sources.map((tool, index) => (
-                                      <li key={`${tool.name}-${index}`} className="flex gap-2 text-muted-foreground">
-                                        <span className={cn("shrink-0 font-medium", tool.status === "error" ? "text-destructive" : "text-foreground/80")}>
-                                          {getToolLabel(tool.name)}
-                                        </span>
-                                        <span className="min-w-0 break-words">{tool.summary ? sanitizeToolSummary(tool.summary) : "已执行"}</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </details>
-                              );
-                            })()}
+                            <AgentSources tools={processing?.tools ?? []} />
                             {m.truncated && !loading && !switching && (
                               <Button
                                 type="button"
@@ -915,167 +924,160 @@ function AgentChatPage() {
                                 继续分析
                               </Button>
                             )}
-                            <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover-none:opacity-100">
-                              {m.versions && (
-                                <BranchSwitcher
-                                  versions={m.versions}
-                                  disabled={loading || switching}
-                                  onSelect={(id) => void switchVersion(id)}
-                                  className="mr-1"
-                                />
-                              )}
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => void copyMessage(m.id, sanitizeAnswerText(m.content))}
-                                aria-label="复制回复"
-                              >
-                                {copiedId === m.id ? (
-                                  <>
-                                    <Check className="text-positive" />
-                                    已复制
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy />
-                                    复制
-                                  </>
+                            {!m.streaming && (
+                              <MessageFooter className="gap-0.5 px-0">
+                                {m.versions && (
+                                  <BranchSwitcher
+                                    versions={m.versions}
+                                    disabled={loading || switching}
+                                    onSelect={(id) => void switchVersion(id)}
+                                    className="mr-1"
+                                  />
                                 )}
-                              </Button>
-                              {index === lastAssistantIndex &&
-                                m.id.startsWith("hist-") &&
-                                !m.streaming && (
+                                <Hint content={copied ? "已复制" : "复制回复"}>
                                   <Button
                                     type="button"
                                     variant="ghost"
-                                    size="xs"
-                                    onClick={() => regenerateReply(m)}
-                                    disabled={loading || switching}
-                                    aria-label="重新生成回复"
+                                    size="icon-sm"
+                                    onClick={() => void copyMessage(m.id, sanitizeAnswerText(m.content))}
+                                    aria-label={copied ? "已复制回复" : "复制回复"}
                                   >
-                                    <RefreshCw />
-                                    重新生成
+                                    {copied ? <Check className="text-positive" /> : <Copy />}
                                   </Button>
-                                )}
-                              <Hint content="生成会话分享链接">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="xs"
-                                  onClick={() => void shareConversation()}
-                                  aria-label="分享会话"
-                                >
-                                  {copiedId === "share" ? (
-                                    <>
-                                      <Check className="text-positive" />
-                                      已复制
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Share2 />
-                                      分享
-                                    </>
+                                </Hint>
+                                {index === lastAssistantIndex &&
+                                  m.id.startsWith("hist-") && (
+                                    <Hint content="重新生成">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        onClick={() => regenerateReply(m)}
+                                        disabled={loading || switching}
+                                        aria-label="重新生成回复"
+                                      >
+                                        <RefreshCw />
+                                      </Button>
+                                    </Hint>
                                   )}
-                                </Button>
-                              </Hint>
-                              {m.turnId && (
-                                <>
-                                  <Hint content="回答有帮助">
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="xs"
-                                      onClick={() => void sendFeedback(m, "up")}
-                                      aria-label="回答有帮助"
-                                      aria-pressed={m.feedback === "up"}
-                                      className={cn(m.feedback === "up" && "text-positive")}
-                                    >
-                                      <ThumbsUp />
-                                    </Button>
-                                  </Hint>
-                                  <Hint content="回答需改进">
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="xs"
-                                      onClick={() => void sendFeedback(m, "down")}
-                                      aria-label="回答需改进"
-                                      aria-pressed={m.feedback === "down"}
-                                      className={cn(m.feedback === "down" && "text-destructive")}
-                                    >
-                                      <ThumbsDown />
-                                    </Button>
-                                  </Hint>
-                                </>
-                              )}
-                            </div>
+                                <Hint content={copiedId === "share" ? "已复制链接" : "生成会话分享链接"}>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    onClick={() => void shareConversation()}
+                                    aria-label="分享会话"
+                                  >
+                                    {copiedId === "share" ? (
+                                      <Check className="text-positive" />
+                                    ) : (
+                                      <Share2 />
+                                    )}
+                                  </Button>
+                                </Hint>
+                                {m.turnId && (
+                                  <>
+                                    <Hint content="回答有帮助">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        onClick={() => void sendFeedback(m, "up")}
+                                        aria-label="回答有帮助"
+                                        aria-pressed={m.feedback === "up"}
+                                        className={cn(m.feedback === "up" && "text-positive")}
+                                      >
+                                        <ThumbsUp />
+                                      </Button>
+                                    </Hint>
+                                    <Hint content="回答需改进">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        onClick={() => void sendFeedback(m, "down")}
+                                        aria-label="回答需改进"
+                                        aria-pressed={m.feedback === "down"}
+                                        className={cn(m.feedback === "down" && "text-destructive")}
+                                      >
+                                        <ThumbsDown />
+                                      </Button>
+                                    </Hint>
+                                  </>
+                                )}
+                              </MessageFooter>
+                            )}
                           </>
                         )}
-                      </div>
-                    </div>
+                      </MessageContent>
+                    </Message>
                   );
                 }
 
                 // 仅带数据库 id 的历史消息可编辑（乐观/流式消息等服务端落库后替换为 hist-*）
-                const editable = isUser && m.id.startsWith("hist-");
+                const editable = m.id.startsWith("hist-");
                 const isEditing = editingId === m.id;
+                const copied = copiedId === m.id;
                 return (
-                  <div
-                    key={m.id}
-                    className="group flex justify-end gap-3"
-                  >
-                    <div className="flex max-w-[85%] flex-col items-end gap-1 text-sm xl:max-w-[960px]">
-                      <div className="leading-relaxed rounded-tl-2xl rounded-bl-2xl rounded-br-2xl rounded-tr-none bg-primary px-3 py-2 text-primary-foreground shadow-sm">
-                        {isEditing ? (
-                          <div className="flex flex-col">
-                            <Textarea
-                              value={editingDraft}
-                              onChange={(e) => setEditingDraft(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                                if (e.key === "Enter" && !e.shiftKey) {
-                                  e.preventDefault();
-                                  void sendEdit(m, editingDraft);
-                                } else if (e.key === "Escape") {
-                                  setEditingId(null);
-                                  setEditingDraft("");
-                                }
-                              }}
-                              rows={Math.max(2, m.content.split("\n").length)}
-                              maxLength={2000}
-                              autoFocus
-                              className="min-h-0 resize-y border-0 bg-transparent px-0 py-0 text-primary-foreground shadow-none focus-visible:ring-0 placeholder:text-primary-foreground/80"
-                            />
-                            <div className="mt-2 flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingId(null);
-                                  setEditingDraft("");
+                  <Message key={m.id} align="end" className="gap-3">
+                    <MessageContent className="max-w-[85%] items-end gap-1.5 xl:max-w-[960px]">
+                      <Bubble
+                        align="end"
+                        variant="muted"
+                        className={cn("max-w-full", isEditing && "w-full")}
+                      >
+                        <BubbleContent className={cn(isEditing && "w-full")}>
+                          {isEditing ? (
+                            <div className="flex flex-col">
+                              <Textarea
+                                value={editingDraft}
+                                onChange={(e) => setEditingDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                                  if (e.key === "Enter" && !e.shiftKey) {
+                                    e.preventDefault();
+                                    void sendEdit(m, editingDraft);
+                                  } else if (e.key === "Escape") {
+                                    setEditingId(null);
+                                    setEditingDraft("");
+                                  }
                                 }}
-                                className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] text-primary-foreground/80 transition-colors hover:bg-primary-foreground/10"
-                              >
-                                <X className="size-3.5" />
-                                取消
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void sendEdit(m, editingDraft)}
-                                disabled={loading || !editingDraft.trim()}
-                                className="inline-flex h-6 items-center gap-1 rounded-md bg-primary-foreground px-2 text-[11px] font-medium text-primary transition-opacity hover:opacity-90 disabled:opacity-40"
-                              >
-                                <Send className="size-3.5" />
-                                发送
-                              </button>
+                                rows={Math.max(2, m.content.split("\n").length)}
+                                maxLength={2000}
+                                autoFocus
+                                className="min-h-0 resize-y border-0 bg-transparent px-0 py-0 text-foreground shadow-none focus-visible:ring-0"
+                              />
+                              <div className="mt-2 flex items-center justify-end gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="xs"
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setEditingDraft("");
+                                  }}
+                                >
+                                  <X />
+                                  取消
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  onClick={() => void sendEdit(m, editingDraft)}
+                                  disabled={loading || !editingDraft.trim()}
+                                >
+                                  <Send />
+                                  发送
+                                </Button>
+                              </div>
                             </div>
-                          </div>
-                        ) : (
-                          <div className="whitespace-pre-wrap">{m.content}</div>
-                        )}
-                      </div>
+                          ) : (
+                            <div className="whitespace-pre-wrap">{m.content}</div>
+                          )}
+                        </BubbleContent>
+                      </Bubble>
                       {!isEditing && (
-                        <div className="flex flex-row items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover-none:opacity-100">
+                        <MessageFooter className="gap-0.5 px-0">
                           {m.versions && (
                             <BranchSwitcher
                               versions={m.versions}
@@ -1085,104 +1087,146 @@ function AgentChatPage() {
                             />
                           )}
                           {editable && (
+                            <Hint content="编辑消息">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => {
+                                  setEditingDraft(m.content);
+                                  setEditingId(m.id);
+                                }}
+                                disabled={loading || switching}
+                                aria-label="编辑消息"
+                              >
+                                <Pencil />
+                              </Button>
+                            </Hint>
+                          )}
+                          <Hint content={copied ? "已复制" : "复制消息"}>
                             <Button
                               type="button"
                               variant="ghost"
-                              size="xs"
-                              onClick={() => {
-                                setEditingDraft(m.content);
-                                setEditingId(m.id);
-                              }}
-                              disabled={loading || switching}
-                              aria-label="编辑消息"
+                              size="icon-sm"
+                              onClick={() => void copyMessage(m.id, m.content)}
+                              aria-label={copied ? "已复制消息" : "复制消息"}
                             >
-                              <Pencil />
-                              编辑
+                              {copied ? <Check className="text-positive" /> : <Copy />}
                             </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => void copyMessage(m.id, m.content)}
-                            aria-label="复制消息"
-                          >
-                            {copiedId === m.id ? (
-                              <>
-                                <Check className="text-positive" />
-                                已复制
-                              </>
-                            ) : (
-                              <>
-                                <Copy />
-                                复制
-                              </>
-                            )}
-                          </Button>
-                        </div>
+                          </Hint>
+                        </MessageFooter>
                       )}
-                    </div>
-                  </div>
+                    </MessageContent>
+                  </Message>
                 );
               })}
 
               {loading && !messages.some((m) => m.processing?.active) && (
-                <div className="flex items-start gap-3">
-                  <AgentAvatar />
-                  <div className="inline-flex items-center gap-2 rounded-xl bg-card px-3.5 py-2.5 text-sm text-muted-foreground ring-1 ring-foreground/10">
-                    <Loader2 className="size-3.5 animate-spin" />
-                    正在连接…
-                  </div>
-                </div>
+                <Message className="items-start gap-3">
+                  <MessageAvatar className="min-w-0 self-start">
+                    <AgentAvatar />
+                  </MessageAvatar>
+                  <MessageContent>
+                    <Trace>
+                      <TraceLine status="running" className="min-h-7">
+                        <TraceIcon>
+                          <Loader2 className="animate-spin" />
+                        </TraceIcon>
+                        <TraceTitle className="font-medium">正在连接…</TraceTitle>
+                      </TraceLine>
+                    </Trace>
+                  </MessageContent>
+                </Message>
               )}
-              </div>{/* space-y-5 消息列表 */}
+              </MessageGroup>{/* 消息列表 */}
               </div>{/* 消息流内容列 */}
-            </div>{/* agent-scroll 滚动区 */}
+          </div>{/* agent-scroll 滚动区 */}
+          {messages.length > 0 && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              aria-label="回到最新消息"
+              aria-hidden={!showScrollDown}
+              tabIndex={showScrollDown ? 0 : -1}
+              data-active={showScrollDown}
+              onClick={scrollToLatest}
+              className={cn(
+                "absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border bg-background shadow-sm transition-[translate,scale,opacity] duration-200 hover:bg-muted",
+                showScrollDown
+                  ? "scale-100 opacity-100"
+                  : "pointer-events-none translate-y-2 scale-95 opacity-0",
+              )}
+            >
+              <ArrowDown className="size-4" />
+            </Button>
+          )}
+        </div>{/* agent-scroll 外层 relative */}
 
             {/* 输入区：与消息流内容列对齐；右侧多 6px 抵掉滚动条占位 */}
             <div className="shrink-0 bg-background pb-4 pl-4 pr-[22px] pt-3 sm:pb-5 sm:pl-6 sm:pr-[30px]">
-              <div className="mx-auto w-full rounded-2xl border bg-card p-2 shadow-sm transition-all focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 sm:w-1/2">
-                <Textarea
-                  ref={inputRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={onKeyDown}
-                  placeholder="询问政策影响、行业趋势、事件进展…（Enter 发送，Shift+Enter 换行）"
-                  rows={3}
-                  maxLength={2000}
-                  className="max-h-[200px] min-h-20 resize-none overflow-hidden border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0"
-                />
-                <div className="mt-1 flex items-center justify-between gap-1.5">
-                  <Hint content="开启后本轮可联网检索最新的财经新闻、行情与政策">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={toggleWebSearch}
-                      aria-pressed={webSearch}
-                      className={cn(
-                        "h-8 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs",
-                        webSearch && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
-                      )}
-                    >
-                      <Globe className="size-4" />
-                      联网
-                    </Button>
-                  </Hint>
-                  <Button
-                    size="icon"
-                    className="h-9 w-9 shrink-0 rounded-xl"
-                    onClick={send}
-                    disabled={loading || loadingHistory || switching || !input.trim()}
-                    aria-label="发送"
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </div>
+              <div className="mx-auto w-full sm:w-1/2">
+                {isEmpty && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {SUGGESTIONS.map((q) => (
+                      <Button
+                        key={q}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                        onClick={() => void submitMessage(q)}
+                        disabled={loading || switching}
+                      >
+                        {q}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                <form onSubmit={onSubmit}>
+                  <InputGroup className="rounded-2xl bg-card p-2 shadow-sm dark:bg-card">
+                    <InputGroupTextarea
+                      ref={inputRef}
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={onKeyDown}
+                      placeholder="询问政策影响、行业趋势、事件进展…（Enter 发送，Shift+Enter 换行）"
+                      rows={3}
+                      maxLength={2000}
+                      className="max-h-[200px] min-h-20 overflow-hidden px-2 py-1.5 text-base md:text-sm"
+                    />
+                    <InputGroupAddon align="block-end" className="gap-1.5 px-1 pb-0 pt-1">
+                      <Hint content="开启后本轮可联网检索最新的财经新闻、行情与政策">
+                        <InputGroupButton
+                          size="sm"
+                          onClick={toggleWebSearch}
+                          aria-pressed={webSearch}
+                          className={cn(
+                            "h-8 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs",
+                            webSearch && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
+                          )}
+                        >
+                          <Globe className="size-4" />
+                          联网
+                        </InputGroupButton>
+                      </Hint>
+                      <InputGroupButton
+                        type="submit"
+                        size="icon-sm"
+                        variant="default"
+                        className="ml-auto size-9 rounded-xl"
+                        disabled={loading || loadingHistory || switching || !input.trim()}
+                        aria-label="发送"
+                      >
+                        <Send className="size-4" />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </form>
+                <p className="mt-2.5 px-1 text-center text-xs text-muted-foreground">
+                  回答由 AI 基于已入库信号整理，仅供参考，不构成投资建议
+                </p>
               </div>
-              <p className="mt-2.5 px-1 text-center text-xs text-muted-foreground">
-                回答由 AI 基于已入库信号整理，仅供参考，不构成投资建议
-              </p>
             </div>
       </AppShell>
     </>
