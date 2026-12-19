@@ -48,10 +48,9 @@ function SelectValue({
   );
 }
 
-// alignItemWithTrigger 默认关闭：下拉框从触发器下方展开，避免长列表把选中项顶到触发器位置。
+// 全局固定关闭 alignItemWithTrigger：下拉框从触发器下方展开，不把选中项叠到触发器上。
 function SelectContent({
   className = undefined,
-  alignItemWithTrigger = false,
   sideOffset = 4,
   children = undefined,
   ...props
@@ -61,7 +60,7 @@ function SelectContent({
       <SelectPrimitive.Positioner
         data-slot="select-positioner"
         className="isolate z-50 outline-none"
-        alignItemWithTrigger={alignItemWithTrigger}
+        alignItemWithTrigger={false}
         sideOffset={sideOffset}>
         <SelectPrimitive.Popup
           data-slot="select-content"

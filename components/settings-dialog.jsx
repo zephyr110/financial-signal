@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { Badge } from "./ui/badge";
 import { Input } from "./ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Button } from "./ui/button";
 import { Hint } from "./ui/hint";
 import { DataHealthCard } from "./cockpit/data-health-card";
@@ -61,6 +62,10 @@ function RefreshSettingsCard({
   save,
   disabled,
 }) {
+  const intervalSelectOptions = intervalOptions.map((option) => ({
+    value: String(option.value),
+    label: option.label,
+  }));
   return (
     <div className="space-y-3 rounded-lg bg-muted p-4">
       <div className="flex items-center justify-between gap-3">
@@ -94,17 +99,21 @@ function RefreshSettingsCard({
       </div>
       <div className="space-y-2">
         <label htmlFor={intervalId} className="text-sm font-medium">{intervalLabel}</label>
-        <select
-          id={intervalId}
-          value={intervalValue}
-          onChange={(e) => onInterval(e.target.value)}
+        <Select
+          items={intervalSelectOptions}
+          value={String(intervalValue)}
+          onValueChange={onInterval}
           disabled={disabled || !enabled}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
         >
-          {intervalOptions.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
+          <SelectTrigger id={intervalId} className="bg-background text-base md:text-sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {intervalSelectOptions.map((option) => (
+              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <p className="text-xs text-muted-foreground">{description}</p>
       {save}
@@ -499,7 +508,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
         <div className="flex min-h-0 flex-1 max-sm:flex-col">
           {/* 左栏：标题与分组导航共处一列，标题同时充当弹窗无障碍名 */}
           <div className="w-44 shrink-0 border-r border-border p-3 pt-4 max-sm:w-full max-sm:border-r-0 max-sm:border-b">
-            <DialogHeader className="h-10 justify-center gap-0 px-2.5 text-left">
+            <DialogHeader className="mb-3 h-10 justify-center gap-0 px-2.5 text-left">
               <DialogTitle>设置</DialogTitle>
               <DialogDescription className="sr-only">账号、外观与服务配置</DialogDescription>
             </DialogHeader>
@@ -538,7 +547,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
           {/* 右侧：面板叠在同一个 grid 格子里，高度天然等于最高的面板，切换不抽动 */}
           <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
-            <div className="p-6 sm:pt-10">
+            <div className="p-6 sm:pt-14">
               {error && (
                 <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</div>
               )}
