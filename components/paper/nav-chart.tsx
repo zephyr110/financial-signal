@@ -48,7 +48,7 @@ export function NavChart({
   const points: NavPoint[] = range === 'all' ? usable : usable.slice(-range)
   if (points.length < 2) {
     return (
-      <div className="flex h-12 items-center justify-center rounded-lg border border-dashed text-[11px] text-muted-foreground">
+      <div className="flex h-12 items-center justify-center rounded-lg border border-dashed text-caption text-muted-foreground">
         净值点不足两个，先等几个交易日
       </div>
     )
@@ -212,7 +212,7 @@ export function NavChart({
             y={baseCents}
             stroke="var(--border)"
             strokeDasharray="3 3"
-            label={{ value: '区间起点', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 10 }}
+            label={{ value: '区间起点', position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 11 }}
           />
           <ChartTooltip
             cursor={{ stroke: 'var(--border)', strokeDasharray: '2 2' }}

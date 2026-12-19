@@ -16,7 +16,7 @@ const TAG_TONE: Record<Tone, string> = {
 export function Tag({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span className={cn(
-      'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4',
+      'inline-flex items-center rounded-full border px-2 py-0.5 text-micro font-medium leading-4',
       TAG_TONE[tone],
     )}>
       {children}

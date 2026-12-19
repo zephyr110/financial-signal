@@ -83,7 +83,7 @@ export default function CompanyHeatmap({ data }: CompanyHeatmapProps) {
         </BarChart>
       </ChartContainer>
 
-      <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-1">
+      <p className="text-micro text-muted-foreground mt-1">
         Top 10 被提及公司 · 仅统计 ≥3 分信号 · 柱色深浅 = 平均信号强度
       </p>
     </div>

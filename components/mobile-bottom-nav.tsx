@@ -23,7 +23,7 @@ export function MobileBottomNav() {
               href={item.href}
               aria-current={active ? (current ? 'page' : 'true') : undefined}
               className={cn(
-                'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors duration-150',
+                'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-micro transition-colors duration-150',
                 active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
               )}
             >

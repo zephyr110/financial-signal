@@ -52,7 +52,7 @@ export default function TrendDelta({
       // close enough to zero
       formatted = "持平";
       return (
-        <span className={cn("inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] text-muted-foreground", className)}>
+        <span className={cn("inline-flex items-center gap-0.5 text-micro text-muted-foreground", className)}>
           <Minus className="h-3 w-3" />
           <span>{formatted}</span>
         </span>
@@ -70,7 +70,7 @@ export default function TrendDelta({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 text-[10px] sm:text-[11px] font-medium",
+        "inline-flex items-center gap-0.5 text-micro font-medium",
         isZero
           ? "text-muted-foreground"
           : diff > 0

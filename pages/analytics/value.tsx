@@ -161,7 +161,7 @@ export default function ValueReportPage() {
                   <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                 )}
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
+                  <p className="text-body font-semibold text-foreground">
                     当前结论：{VERDICT_LABELS[verdict] || verdict}
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -174,7 +174,7 @@ export default function ValueReportPage() {
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
                 {/* ── 5 项指标 ── */}
                 <div className="rounded-xl border bg-card p-4 sm:p-5 xl:col-span-2">
-                  <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-semibold text-foreground">
+                  <h2 className="mb-3 flex items-center gap-1.5 type-section-title">
                     <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                     指标与阈值对照
                   </h2>
@@ -241,7 +241,7 @@ export default function ValueReportPage() {
 
                 {/* ── 参考指标 ── */}
                 <div className="rounded-xl border bg-card p-4 sm:p-5">
-                  <h2 className="flex items-center gap-1.5 text-[15px] font-semibold text-foreground">
+                  <h2 className="flex items-center gap-1.5 type-section-title">
                     <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
                     参考指标
                   </h2>
@@ -255,7 +255,7 @@ export default function ValueReportPage() {
                     ].map((r) => (
                       <div key={r.label} className="rounded-lg border bg-background p-3">
                         <p className="text-xs text-muted-foreground">{r.label}</p>
-                        <p className="mt-1 text-sm font-semibold tabular-nums text-foreground">
+                        <p className="mt-1 type-metric-sm">
                           {(r.value * 100).toFixed(1)}%
                         </p>
                       </div>

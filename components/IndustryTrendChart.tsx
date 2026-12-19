@@ -100,7 +100,7 @@ export default function IndustryTrendChart({ data, watched }) {
             />
           }
         />
-        <ChartLegend content={<ChartLegendContent className="text-[11px]" />} />
+        <ChartLegend content={<ChartLegendContent className="text-micro" />} />
         {series.map((item) => (
           <Line
             key={item.key}

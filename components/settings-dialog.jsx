@@ -70,7 +70,7 @@ function RefreshSettingsCard({
     <div className="space-y-3 rounded-lg bg-muted p-4">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-medium">{title}</span>
-        <Badge variant="outline" className="rounded-full px-2 py-0 text-[11px] font-normal text-muted-foreground">
+        <Badge variant="outline" className="rounded-full px-2 py-0 text-micro font-normal text-muted-foreground">
           {enabled ? "已开启" : "已暂停"}
         </Badge>
       </div>
@@ -92,7 +92,7 @@ function RefreshSettingsCard({
               )}
             >
               <span className="block text-sm font-medium">{label}</span>
-              <span className="mt-0.5 block text-[11px] text-muted-foreground">{desc}</span>
+              <span className="mt-0.5 block text-caption text-muted-foreground">{desc}</span>
             </button>
           );
         })}
@@ -570,7 +570,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{username || "—"}</p>
                       <p className="mt-1 text-xs text-muted-foreground">当前登录账号</p>
-                      <Badge variant="outline" className="mt-2 rounded-full px-2 py-0 text-[11px] font-normal text-muted-foreground">
+                      <Badge variant="outline" className="mt-2 rounded-full px-2 py-0 text-micro font-normal text-muted-foreground">
                         单用户
                       </Badge>
                     </div>
@@ -834,7 +834,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                   <div className="space-y-3 rounded-lg bg-muted p-4">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-sm font-medium">数据库存储</span>
-                      <Badge variant="outline" className="rounded-full px-2 py-0 text-[11px] font-normal text-muted-foreground">
+                      <Badge variant="outline" className="rounded-full px-2 py-0 text-micro font-normal text-muted-foreground">
                         当前：{storage.activeBackend === "turso" ? "Turso 云端" : "本地数据库"}
                       </Badge>
                     </div>
@@ -863,7 +863,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                             )}
                           >
                             <span className="block text-sm font-medium">{title}</span>
-                            <span className="mt-0.5 block text-[11px] text-muted-foreground">{desc}</span>
+                            <span className="mt-0.5 block text-caption text-muted-foreground">{desc}</span>
                           </button>
                         );
                       })}

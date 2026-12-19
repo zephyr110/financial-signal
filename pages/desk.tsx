@@ -86,7 +86,7 @@ function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
   if (!quotes.length) return null
   return (
     <section className="overflow-hidden rounded-lg border border-border/60" aria-label="行情快照">
-      <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-caption text-muted-foreground">
         <span className="flex items-center gap-1"><Timer className="size-3.5" />行情快照</span>
       </div>
       {quotes.map((quote) => (
@@ -100,11 +100,11 @@ function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
   const ageSeconds = quoteAgeSeconds(quote.tradeTime)
   const fresh = quoteFetchedRecently(quote.fetchedAt)
   return (
-    <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-[13px] after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
+    <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-body-sm after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
       <div className="min-w-0">
         <p className="truncate font-medium">{quote.name || quote.code}</p>
         {/* 年龄按行情时间现算：只写抓取时间会把三周前的收盘读成“刚刚更新” */}
-        <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
+        <p className="text-micro text-muted-foreground" suppressHydrationWarning>
           {quote.code} · 行情时间 {formatTime(quote.tradeTime)} · {ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}
         </p>
       </div>
@@ -125,11 +125,11 @@ function OverseasRow({ quote, mounted }: { quote: OverseasQuoteView; mounted: bo
   // 服务端与首次客户端渲染都不出标签，挂载后再揭示，避免阈值跨过时的结构 hydration 不一致。
   const showStale = mounted && stale
   return (
-    <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-[13px] after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
+    <div className="relative flex items-center justify-between gap-2 px-4 py-2 text-body-sm after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
       <div className="min-w-0">
         <p className="truncate font-medium">{OVERSEAS_NAME[quote.symbol] || quote.symbol}</p>
         {/* 相对时间随渲染时刻变化，SSR 与 hydration 必然不同 */}
-        <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
+        <p className="text-micro text-muted-foreground" suppressHydrationWarning>
           {quote.delayMinutes ? `源延迟 ${quote.delayMinutes} 分钟 · ` : ''}
           行情时间 {formatTimeWithDate(quote.tradeTime)}
           {ageSeconds == null
@@ -334,29 +334,29 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
             <header className="flex flex-col gap-2 pb-4 pt-6">
               <h1 className="sr-only">投研台</h1>
               <TodayTabs />
-              <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+              <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">
                 市场判断、行业台账与风险预警
               </p>
             </header>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-4 py-2 text-[13px] text-muted-foreground ring-1 ring-foreground/10">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-4 py-2 text-body-sm text-muted-foreground ring-1 ring-foreground/10">
               <span className="flex items-center gap-1.5 font-medium text-foreground">
                 <Radar className="size-3.5" />
                 交易日 {snapshot.tradeDate || status.tradeDate || '—'}
               </span>
               {updatedAt && <span suppressHydrationWarning>数据更新 {freshness(updatedAt)}</span>}
-              {isDemo && <Badge variant="outline" className="h-5 px-1.5 text-[11px]">示例数据</Badge>}
+              {isDemo && <Badge variant="outline" className="h-5 px-1.5 text-micro">示例数据</Badge>}
               {unhealthy.length > 0 && (
                 <span className="flex items-center gap-1 text-chart-5">
                   <ShieldAlert className="size-3.5" />{unhealthy.length} 个数据源异常
                 </span>
               )}
-              <span className="ml-auto hidden text-xs lg:inline">仅供个人研究参考，不构成投资建议</span>
+              <span className="ml-auto hidden text-caption lg:inline">仅供个人研究参考，不构成投资建议</span>
             </div>
           </div>
 
           {error && (
             <div className={`shrink-0 pt-2 ${CONTENT_GUTTER}`}>
-              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2 text-[13px] text-destructive" role="alert">{error}</div>
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2 text-body-sm text-destructive" role="alert">{error}</div>
             </div>
           )}
 
@@ -364,8 +364,8 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <Gauge className="size-8 text-muted-foreground" />
               <div>
-                <p className="text-[15px] font-medium">{loadError ? '投研台数据加载失败' : '还没有投研快照'}</p>
-                <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                <p className="text-title-sm font-medium">{loadError ? '投研台数据加载失败' : '还没有投研快照'}</p>
+                <p className="mt-1 text-body-sm leading-5 text-muted-foreground">
                   {loadError || '点击下方按钮拉取行情与公告，生成最近交易日的市场与行业判断。'}
                 </p>
               </div>
@@ -408,14 +408,14 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                       <div className="flex flex-wrap items-center gap-2">
                         <StanceBadge stance={snapshot.market.stance} />
                         <ConfidenceBadge confidence={snapshot.market.confidence} />
-                        <span className="text-[13px] tabular-nums text-muted-foreground">评分 {snapshot.market.score.toFixed(1)}</span>
+                        <span className="text-body-sm tabular-nums text-muted-foreground">评分 {snapshot.market.score.toFixed(1)}</span>
                       </div>
-                      <p className="mt-2 text-[15px] font-semibold leading-6 tracking-tight">{snapshot.market.headline}</p>
-                      <p className="mt-1 line-clamp-3 text-[13px] leading-5 text-muted-foreground">{snapshot.market.summary}</p>
+                      <p className="mt-2 text-title-sm font-semibold leading-6 tracking-tight">{snapshot.market.headline}</p>
+                      <p className="mt-1 line-clamp-3 text-body-sm leading-5 text-muted-foreground">{snapshot.market.summary}</p>
                       {snapshot.market.drivers.length > 0 && (
                         <ul className="mt-2 space-y-0.5">
                           {snapshot.market.drivers.slice(0, 2).map((driver) => (
-                            <li key={driver} className="flex gap-1.5 text-xs leading-4 text-muted-foreground">
+                            <li key={driver} className="flex gap-1.5 text-caption leading-4 text-muted-foreground">
                               <TrendingUp className="mt-0.5 size-3 shrink-0 text-chart-3" />
                               <span className="line-clamp-1">{driver}</span>
                             </li>
@@ -425,7 +425,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                     </button>
                     <div className="space-y-2 p-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
                       <section className="overflow-hidden rounded-lg border border-border/60" aria-label="外盘隔夜行情">
-                        <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-xs text-muted-foreground">
+                        <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-caption text-muted-foreground">
                           <span className="flex items-center gap-1"><CloudSun className="size-3.5" />外盘隔夜</span>
                           <span>按标的标注行情时间</span>
                         </div>
@@ -469,7 +469,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                     type="button"
                     disabled={busyAllAlerts}
                     onClick={() => void acknowledgeAll()}
-                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                   >
                     {busyAllAlerts && <Loader2 className="size-3 animate-spin" />}
                     全部已读

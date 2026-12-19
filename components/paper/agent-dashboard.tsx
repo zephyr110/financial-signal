@@ -63,7 +63,7 @@ function Segmented<T extends string | number>({
               value === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )
             : cn(
-              'inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px] font-medium',
+              'inline-flex min-h-7 items-center rounded-full border px-2.5 text-micro font-medium',
               value === key ? 'border-primary/30 bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground',
             )}
         >
@@ -88,9 +88,9 @@ function HeroStat({
 }) {
   return (
     <div className="bg-card p-3">
-      <span className="block text-[11px] text-muted-foreground">{label}</span>
-      <b className={cn('mt-0.5 block text-lg font-semibold tabular-nums', tone)}>{value}</b>
-      <span className="block text-[11px] leading-4 text-muted-foreground">{note}</span>
+      <span className="block text-caption text-muted-foreground">{label}</span>
+      <b className={cn('mt-0.5 block text-heading font-semibold tabular-nums', tone)}>{value}</b>
+      <span className="block text-caption leading-4 text-muted-foreground">{note}</span>
     </div>
   )
 }
@@ -99,12 +99,12 @@ function AccuracyTable({ stats, horizon }: { stats: AgentHorizonAccuracy; horizo
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="ck-card ck-card-pad">
-        <h3 className="ck-section-title text-sm">按动作</h3>
+        <h3 className="ck-section-title">按动作</h3>
         <p className="ck-section-detail">同一动作在不同方向下的命中率；已评估样本不足 5 条时只显示计数，不显示百分比。空仓的 hold 不计方向样本；avoid 按看空、持仓的 hold 按看多计入。</p>
         <div className="mt-2 grid gap-1.5">
-          {stats.byAction.length === 0 && <p className="text-[12px] text-muted-foreground">还没有 T+{horizon} 结果。</p>}
+          {stats.byAction.length === 0 && <p className="text-caption text-muted-foreground">还没有 T+{horizon} 结果。</p>}
           {stats.byAction.map((bucket) => (
-            <div className="flex items-center justify-between gap-3 rounded-md border px-2.5 py-1.5 text-[12px]" key={bucket.key}>
+            <div className="flex items-center justify-between gap-3 rounded-md border px-2.5 py-1.5 text-caption" key={bucket.key}>
               <span className="font-medium">{bucket.label}</span>
               <span className="text-muted-foreground">
                 {bucket.evaluated} 条 · 方向 {pct(bucket.directionHitRate)} · alpha {pct(bucket.alphaHitRate)}
@@ -117,13 +117,13 @@ function AccuracyTable({ stats, horizon }: { stats: AgentHorizonAccuracy; horizo
         </div>
       </div>
       <div className="ck-card ck-card-pad">
-        <h3 className="ck-section-title text-sm">置信度校准</h3>
+        <h3 className="ck-section-title">置信度校准</h3>
         <p className="ck-section-detail">高置信决策是否真的更准；偏差会直接暴露模型过度自信。</p>
         <div className="mt-2 grid gap-2">
-          {stats.byConviction.length === 0 && <p className="text-[12px] text-muted-foreground">还没有可校准的样本。</p>}
+          {stats.byConviction.length === 0 && <p className="text-caption text-muted-foreground">还没有可校准的样本。</p>}
           {stats.byConviction.map((bucket) => (
             <div className="grid gap-1" key={bucket.key}>
-              <div className="flex items-center justify-between text-[12px]">
+              <div className="flex items-center justify-between text-caption">
                 <span className="font-medium">{bucket.key}</span>
                 <span className="text-muted-foreground">{bucket.evaluated} 条</span>
                 <span className={cn('tabular-nums', positiveTone(bucket.avgAlphaBp))}>{formatBpPct(bucket.avgAlphaBp)}</span>
@@ -150,7 +150,7 @@ function OutcomeChips({
   activeHorizon?: Horizon
 }) {
   if (!decision.outcomes.length) {
-    return <span className="text-[11px] text-muted-foreground">结果待评估</span>
+    return <span className="text-caption text-muted-foreground">结果待评估</span>
   }
   return (
     <span className="flex flex-wrap gap-1.5">
@@ -161,7 +161,7 @@ function OutcomeChips({
         >
           <span
             className={cn(
-              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] tabular-nums',
+              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-micro tabular-nums',
               outcome.alphaHit == null
                 ? 'border-border bg-muted/60 text-muted-foreground'
                 : outcome.alphaHit
@@ -186,17 +186,17 @@ function DecisionRow({ decision, horizon }: { decision: AgentDecisionView; horiz
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <b className="text-[13px] font-semibold">{decision.symbolName}</b>
-            <span className="text-[11px] text-muted-foreground">{decision.symbolCode}</span>
+            <b className="text-body-sm font-semibold">{decision.symbolName}</b>
+            <span className="text-caption text-muted-foreground">{decision.symbolCode}</span>
             <Tag tone="accent">{decision.actionLabel}</Tag>
-            <span className="text-[11px] text-muted-foreground">置信 {decision.conviction}</span>
-            <span className="text-[11px] text-muted-foreground">· {formatShortDate(decision.decidedForDate)}</span>
-            <span className="text-[11px] text-chart-5">
+            <span className="text-caption text-muted-foreground">置信 {decision.conviction}</span>
+            <span className="text-caption text-muted-foreground">· {formatShortDate(decision.decidedForDate)}</span>
+            <span className="text-caption text-chart-5">
               {agentDecisionStatusLabel(decision.status, decision.orderStatus === 'filled')}
               {decision.statusReason ? `（${reasonLabel(decision.statusReason)}）` : ''}
             </span>
           </div>
-          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">{decision.thesis}</p>
+          <p className="mt-1 text-body-sm leading-5 text-muted-foreground">{decision.thesis}</p>
         </div>
         <OutcomeChips decision={decision} activeHorizon={horizon} />
       </div>
@@ -206,7 +206,7 @@ function DecisionRow({ decision, horizon }: { decision: AgentDecisionView; horiz
         hint={`${decision.evidence.length} 条证据 · ${decision.counterEvidence.length} 条反证`}
         headingLevel={3}
       >
-        <div className="grid gap-2 text-[13px] leading-5">
+        <div className="grid gap-2 text-body-sm leading-5">
           {decision.plannedQty != null && (
             <p>
               计划 {decision.plannedQty} 股
@@ -250,7 +250,7 @@ function RunDetailPanel({
     <div className="ck-card ck-card-pad grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="ck-section-title text-sm">运行 {detail.run.id}</h3>
+          <h3 className="ck-section-title">运行 {detail.run.id}</h3>
           <p className="ck-section-detail">
             数据日 {detail.run.barsDate} · 计划日 {detail.run.planTradeDate} · 模型 {detail.run.model ?? '—'} · 提示词 {detail.run.promptVersion}
           </p>
@@ -261,18 +261,18 @@ function RunDetailPanel({
       </div>
       {detail.run.errorMessage && <div className="ck-error-banner">{detail.run.errorCode}：{detail.run.errorMessage}</div>}
       {detail.run.marketView && (
-        <div className="text-[13px] leading-5"><b className="font-medium">市场判断</b>：{detail.run.marketView}</div>
+        <div className="text-body-sm leading-5"><b className="font-medium">市场判断</b>：{detail.run.marketView}</div>
       )}
       {detail.run.review && (
-        <div className="text-[13px] leading-5"><b className="font-medium">复盘</b>：{detail.run.review}</div>
+        <div className="text-body-sm leading-5"><b className="font-medium">复盘</b>：{detail.run.review}</div>
       )}
 
       <div className="grid gap-3 lg:grid-cols-2">
         <div>
-          <h4 className="text-xs font-semibold">决策</h4>
+          <h4 className="text-caption font-semibold">决策</h4>
           <ul className="mt-1 divide-y rounded-md border">
             {detail.decisions.map((decision) => (
-              <li className="px-2.5 py-2 text-[12px]" key={decision.id}>
+              <li className="px-2.5 py-2 text-caption" key={decision.id}>
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <span>{decision.symbolName} · {decision.actionLabel} · 置信 {decision.conviction}</span>
                   <span className="text-muted-foreground">
@@ -286,10 +286,10 @@ function RunDetailPanel({
           </ul>
         </div>
         <div>
-          <h4 className="text-xs font-semibold">委托与成交</h4>
+          <h4 className="text-caption font-semibold">委托与成交</h4>
           <ul className="mt-1 divide-y rounded-md border">
             {detail.orders.map((order) => (
-              <li className="px-2.5 py-2 text-[12px]" key={order.id}>
+              <li className="px-2.5 py-2 text-caption" key={order.id}>
                 {order.symbolCode} · {order.side === 'buy' ? '买入' : '卖出'} {order.qty} 股 · {ORDER_STATUS[order.status] ?? order.status}
                 {order.fillPriceCents != null && ` · 成交 ${(order.fillPriceCents / 100).toFixed(2)} 元 @${order.fillTradeDate}`}
                 {order.rejectCode && ` · ${order.rejectCode}`}
@@ -307,10 +307,10 @@ function RunDetailPanel({
       >
         <div className="grid gap-3">
           <div>
-            <h4 className="text-xs font-semibold">事件</h4>
+            <h4 className="text-caption font-semibold">事件</h4>
             <ul className="mt-1 max-h-56 divide-y overflow-auto rounded-md border">
               {detail.events.map((event) => (
-                <li className="px-2.5 py-1.5 text-[11px]" key={event.id}>
+                <li className="px-2.5 py-1.5 text-caption" key={event.id}>
                   <span className="text-muted-foreground">{formatTime(event.createdAt)}</span>
                   <span className="mx-1.5">·</span>
                   <span className="font-medium">{event.kind}</span>
@@ -322,10 +322,10 @@ function RunDetailPanel({
             </ul>
           </div>
           <div>
-            <h4 className="text-xs font-semibold">模型尝试</h4>
+            <h4 className="text-caption font-semibold">模型尝试</h4>
             <ul className="mt-1 divide-y rounded-md border">
               {detail.attempts.map((attempt) => (
-                <li className="px-2.5 py-2 text-[11px]" key={attempt.attemptNo}>
+                <li className="px-2.5 py-2 text-caption" key={attempt.attemptNo}>
                   第 {attempt.attemptNo} 次 · {attempt.errorMessage ? `失败：${attempt.errorMessage}` : '通过校验'}
                   <span className="block text-muted-foreground">{formatTime(attempt.createdAt)}</span>
                 </li>
@@ -338,12 +338,12 @@ function RunDetailPanel({
 
       <Disclosure title="原始数据" hint="行情 / 新闻 / 账户快照与模型输出" headingLevel={3}>
         <div className="grid gap-2">
-          <p className="text-[11px] font-medium text-muted-foreground">原始输入（行情/新闻/账户快照）</p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-2 text-[11px] leading-4">
+          <p className="text-micro font-medium text-muted-foreground">原始输入（行情/新闻/账户快照）</p>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-2 text-micro leading-4">
             {detail.run.inputJson}
           </pre>
-          <p className="text-[11px] font-medium text-muted-foreground">原始模型输出</p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-2 text-[11px] leading-4">
+          <p className="text-micro font-medium text-muted-foreground">原始模型输出</p>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-2 text-micro leading-4">
             {detail.run.rawResponse ?? '（无输出）'}
           </pre>
         </div>
@@ -455,7 +455,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         <div className="ck-hero-top">
           <span className="ck-hero-kicker">投资顾问 agent</span>
           <div className="ck-hero-meta">
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
               <Bot className="size-3.5" aria-hidden="true" />
               {dashboard.experiment.name}
             </span>
@@ -493,7 +493,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
 
         <div className="ck-hero-pad-x mt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-medium text-muted-foreground">评估周期</span>
+            <span className="text-micro font-medium text-muted-foreground">评估周期</span>
             <Segmented
               label="评估周期"
               options={HORIZONS.map((item) => [item, `T+${item}`] as const)}
@@ -513,12 +513,12 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
             </Button>
           </div>
         </div>
-        <p role="status" aria-live="polite" aria-atomic="true" className="ck-hero-inset mt-2 min-h-4 text-[11px] leading-4 text-muted-foreground">
+        <p role="status" aria-live="polite" aria-atomic="true" className="ck-hero-inset mt-2 min-h-4 text-caption leading-4 text-muted-foreground">
           {queued ?? ''}
         </p>
-        {triggerError && <p role="alert" className="ck-form-error ck-hero-pad-x mt-2 text-[11px]">{triggerError}</p>}
+        {triggerError && <p role="alert" className="ck-form-error ck-hero-pad-x mt-2 text-caption">{triggerError}</p>}
         {nav && (
-          <p className="ck-hero-pad-x mt-2 text-[11px] leading-5 text-muted-foreground">
+          <p className="ck-hero-pad-x mt-2 text-caption leading-5 text-muted-foreground">
             主账户总资产 {formatCny(nav.totalEquityCents, true)} · 相对初始 {formatBpPct(nav.returnBp)} ·
             基准 {formatBpPct(nav.benchmarkReturnBp)} · 超额{' '}
             <b className={cn('tabular-nums', positiveTone(benchmarkExcess))}>{formatBpPct(benchmarkExcess)}</b>
@@ -533,12 +533,12 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                 label={`agent 组合净值 ${dashboard.curve.length} 个交易日`}
                 changePct={benchmarkExcess == null ? null : benchmarkExcess / 100}
               />
-              <span className="text-[11px] leading-4 text-muted-foreground">
+              <span className="text-caption leading-4 text-muted-foreground">
                 主账户净值 · {dashboard.curve.length} 个交易日<br />
                 {formatShortDate(dashboard.curve[0].date)} – {formatShortDate(dashboard.curve[dashboard.curve.length - 1].date)}
               </span>
             </div>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-caption text-muted-foreground">
               {dashboard.counts.runs} 次计划 · {dashboard.counts.decisions} 条决策 · {dashboard.counts.executed} 条已委托
               {dashboard.counts.failedRuns > 0 ? ` · ${dashboard.counts.failedRuns} 次失败` : ''}
             </span>
@@ -581,7 +581,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                   value={runFilter}
                   onChange={(next) => setRunFilter(next)}
                 >
-                  <span className="text-[11px] text-muted-foreground">最近 30 次内 {filteredRuns.length} 次</span>
+                  <span className="text-caption text-muted-foreground">最近 30 次内 {filteredRuns.length} 次</span>
                 </Segmented>
               </div>
             )}
@@ -606,17 +606,17 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                       aria-expanded={detailId === run.id}
                     >
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
                           <b className="font-semibold">{formatShortDate(run.barsDate)} 收盘</b>
                           <span className="text-muted-foreground">→ 计划 {formatShortDate(run.planTradeDate)}</span>
                           <Tag tone={runStatusTone(run.status)}>{AGENT_RUN_STATUS[run.status] ?? run.status}</Tag>
                           <span className="text-muted-foreground">{run.decisions} 条决策 · {run.executed} 条已委托</span>
                         </div>
-                        {run.marketView && <p className="mt-1 line-clamp-1 text-[12px] leading-5 text-muted-foreground">{run.marketView}</p>}
-                        {run.review && <p className="mt-0.5 line-clamp-1 text-[12px] leading-5 text-muted-foreground">复盘：{run.review}</p>}
-                        {run.errorMessage && <p className="mt-0.5 text-[11px] text-destructive">{run.errorCode}：{run.errorMessage}</p>}
+                        {run.marketView && <p className="mt-1 line-clamp-1 text-caption leading-5 text-muted-foreground">{run.marketView}</p>}
+                        {run.review && <p className="mt-0.5 line-clamp-1 text-caption leading-5 text-muted-foreground">复盘：{run.review}</p>}
+                        {run.errorMessage && <p className="mt-0.5 text-caption text-destructive">{run.errorCode}：{run.errorMessage}</p>}
                       </div>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">{detailId === run.id ? '收起' : '查看'}</span>
+                      <span className="shrink-0 text-caption text-muted-foreground">{detailId === run.id ? '收起' : '查看'}</span>
                     </button>
                     {detailId === run.id && (
                       <div className="border-t bg-muted/20 p-3">

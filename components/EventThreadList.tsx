@@ -55,7 +55,7 @@ export default function EventThreadList({
         <div
           role="alert"
           className={cn(
-            "flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[13px] text-muted-foreground",
+            "flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-body-sm text-muted-foreground",
             (hasThreads || filterActive) && "mb-3",
           )}
         >

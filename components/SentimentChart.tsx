@@ -37,7 +37,7 @@ function CategoryTick({ x, y, payload, totals }: CategoryTickProps) {
     <g transform={`translate(${x ?? 0},${y ?? 0})`}>
       <text textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">
         <tspan x={0} dy={12}>{name}</tspan>
-        <tspan x={0} dy={12} fontSize={9} opacity={0.75}>{totals[name] ?? 0} 条</tspan>
+        <tspan x={0} dy={12} fontSize={11} opacity={0.75}>{totals[name] ?? 0} 条</tspan>
       </text>
     </g>
   )
@@ -113,7 +113,7 @@ export default function SentimentChart({ data, sampleNote }: SentimentChartProps
               />
             }
           />
-          <ChartLegend content={<ChartLegendContent className="text-[11px]" />} />
+          <ChartLegend content={<ChartLegendContent className="text-micro" />} />
           <Bar dataKey="positive" stackId="sent" fill="var(--color-positive)" name={SENTIMENT_LABELS.positive} />
           <Bar dataKey="negative" stackId="sent" fill="var(--color-negative)" name={SENTIMENT_LABELS.negative} />
           <Bar dataKey="neutral" stackId="sent" fill="var(--color-neutral)" name={SENTIMENT_LABELS.neutral} />
@@ -121,7 +121,7 @@ export default function SentimentChart({ data, sampleNote }: SentimentChartProps
         </BarChart>
       </ChartContainer>
 
-      <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-1">
+      <p className="text-micro text-muted-foreground mt-1">
         整体情绪：{overallLabel}（看多 {positivePct}% · 看空 {negativePct}% · 中性 {neutralPct}% · 混合 {mixedPct}%）· {note}
       </p>
 

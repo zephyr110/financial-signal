@@ -74,7 +74,7 @@ export default function SharedAgentPage({ title, messages, notFound }: any) {
                   </div>
                 )
               )}
-              <p className="text-center text-[11px] text-muted-foreground pt-4">
+              <p className="text-center text-caption text-muted-foreground pt-4">
                 由财经信号 · 研究助手生成 · 信息仅供研究参考
               </p>
             </div>

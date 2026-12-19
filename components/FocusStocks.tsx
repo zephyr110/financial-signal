@@ -174,7 +174,7 @@ function FocusStockRow({ tone, stocks }: { tone: Tone; stocks: FocusStock[] }) {
               <span className="font-medium text-foreground">{stock.name}</span>
             )}
             {stock.code && (
-              <span className="text-[10px] font-normal tabular-nums text-muted-foreground">
+              <span className="text-micro font-normal tabular-nums text-muted-foreground">
                 {stock.code}
               </span>
             )}
@@ -224,12 +224,12 @@ export default function FocusStocks({
   return (
     <section className={cn("min-w-0", className)}>
       <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1">
-        <h4 className="text-xs font-semibold text-foreground">重点个股</h4>
+        <h4 className="text-caption font-semibold text-foreground">重点个股</h4>
         {groups.map((group) => (
           <span
             key={group.tone}
             className={cn(
-              "rounded-full border px-1.5 py-0 text-[10px] font-medium",
+              "rounded-full border px-1.5 py-0 text-micro font-medium",
               TONE[group.tone].badgeClass,
             )}
           >
@@ -246,14 +246,14 @@ export default function FocusStocks({
             <div className="flex items-center justify-between gap-2">
               <h5
                 className={cn(
-                  "inline-flex h-5 items-center gap-1 rounded-full border px-2 text-[11px] font-semibold",
+                  "inline-flex h-5 items-center gap-1 rounded-full border px-2 text-micro font-semibold",
                   TONE[tone].badgeClass,
                 )}
               >
                 <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                 {TONE[tone].label}
               </h5>
-              <span className="text-[10px] tabular-nums text-muted-foreground">
+              <span className="text-micro tabular-nums text-muted-foreground">
                 {groupStocks.length} 只
               </span>
             </div>

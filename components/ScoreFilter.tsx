@@ -32,7 +32,7 @@ export default function ScoreFilter({ value, onChange }) {
           >
             <span
               className={cn(
-                "inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold",
+                "inline-flex items-center justify-center w-4 h-4 rounded-full text-micro font-semibold",
                 scoreBadgeStyle(score)
               )}
             >

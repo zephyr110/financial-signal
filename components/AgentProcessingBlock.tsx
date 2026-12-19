@@ -209,7 +209,7 @@ function ToolStepRow({ tool }: { tool: ToolCallInfo }) {
 function ToolPayload({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+      <p className="mb-1 font-mono text-micro font-medium tracking-wide text-muted-foreground uppercase">
         {label}
       </p>
       {children}

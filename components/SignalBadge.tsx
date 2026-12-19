@@ -10,7 +10,7 @@ const SCORE_STYLES: Record<number, string> = {
 };
 
 const SIZE_CLASSES = {
-  sm: "w-5 h-5 text-[10px]",
+  sm: "w-5 h-5 text-micro",
   md: "w-6 h-6 text-xs",
   lg: "w-8 h-8 text-xs",
 };
@@ -79,7 +79,7 @@ export default function SignalBadge({
     <Hint content={`信号强度 ${score}`}>
       <span
         className={cn(
-          "inline-flex items-center justify-center rounded-full font-bold shrink-0 select-none",
+          "inline-flex items-center justify-center rounded-full font-semibold shrink-0 select-none",
           style,
           SIZE_CLASSES[size],
           clickable && "cursor-pointer hover:scale-110 active:scale-95 transition-transform",

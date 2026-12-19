@@ -16,7 +16,7 @@ export function EmptyData({ message = "暂无数据", action, className }: Empty
   return (
     <div
       className={cn(
-        "flex min-h-32 w-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-[13px] text-muted-foreground",
+        "flex min-h-32 w-full flex-col items-center justify-center gap-2 px-4 py-6 text-center text-body-sm text-muted-foreground",
         className
       )}
     >

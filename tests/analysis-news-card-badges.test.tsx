@@ -34,7 +34,7 @@ describe('信号时间线卡片底部标签', () => {
         'rounded-full',
         'px-1.5',
         'py-0',
-        'text-[11px]',
+        'text-micro',
         'font-medium',
       )
       // 不再有实心 secondary 混入

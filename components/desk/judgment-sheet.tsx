@@ -29,13 +29,13 @@ export function JudgmentSheet({
                 <ConfidenceBadge confidence={judgment.confidence} />
                 <span className="tabular-nums">评分 {judgment.score.toFixed(1)}</span>
               </div>
-              <SheetTitle className="pr-8 text-[17px] font-semibold leading-6 tracking-tight">{judgment.headline}</SheetTitle>
-              <SheetDescription className="line-clamp-3 text-[14px] leading-6">{judgment.summary}</SheetDescription>
+              <SheetTitle className="pr-8 text-heading font-semibold leading-6 tracking-tight">{judgment.headline}</SheetTitle>
+              <SheetDescription className="line-clamp-3 text-body leading-6">{judgment.summary}</SheetDescription>
             </SheetHeader>
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
               <section className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground">
+                <h3 className="flex items-center gap-1.5 text-caption font-medium tracking-wide text-muted-foreground">
                   <TrendingUp className="size-3.5" />核心驱动
                 </h3>
                 {judgment.drivers.length ? (
@@ -47,11 +47,11 @@ export function JudgmentSheet({
                       </li>
                     ))}
                   </ul>
-                ) : <p className="text-[13px] text-muted-foreground">未记录驱动因素。</p>}
+                ) : <p className="text-body-sm text-muted-foreground">未记录驱动因素。</p>}
               </section>
 
               <section className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground">
+                <h3 className="flex items-center gap-1.5 text-caption font-medium tracking-wide text-muted-foreground">
                   <AlertTriangle className="size-3.5" />主要风险
                 </h3>
                 {judgment.risks.length ? (
@@ -64,32 +64,32 @@ export function JudgmentSheet({
                       </li>
                     ))}
                   </ul>
-                ) : <p className="text-[13px] text-muted-foreground">未记录风险项。</p>}
+                ) : <p className="text-body-sm text-muted-foreground">未记录风险项。</p>}
               </section>
 
               <section className="space-y-2">
-                <h3 className="text-xs font-medium tracking-wide text-muted-foreground">证据（{judgment.evidence.length}）</h3>
+                <h3 className="text-caption font-medium tracking-wide text-muted-foreground">证据（{judgment.evidence.length}）</h3>
                 {judgment.evidence.length ? (
                   <ul className="rounded-lg bg-muted/25">
                     {judgment.evidence.map((item) => (
-                      <li key={item.id} className="relative flex items-start justify-between gap-3 px-3 py-2 text-[13px] leading-5 after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
+                      <li key={item.id} className="relative flex items-start justify-between gap-3 px-3 py-2 text-body-sm leading-5 after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
                         <div className="min-w-0">
                           <p className="truncate font-medium">{item.label}</p>
                           {item.value && <p className="line-clamp-2 text-muted-foreground">{item.value}</p>}
                           {item.sourceName && <p className="text-xs text-muted-foreground">{item.sourceName}{item.asOf ? ` · ${item.asOf}` : ''}</p>}
                         </div>
-                        <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[11px]">{evidenceKindLabel(item.kind)}</Badge>
+                        <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-micro">{evidenceKindLabel(item.kind)}</Badge>
                       </li>
                     ))}
                   </ul>
-                ) : <p className="text-[13px] text-muted-foreground">暂无证据条目。</p>}
+                ) : <p className="text-body-sm text-muted-foreground">暂无证据条目。</p>}
               </section>
 
               {judgment.evaluations.length > 0 && (
                 <section className="space-y-2">
-                  <h3 className="text-xs font-medium tracking-wide text-muted-foreground">事后验证</h3>
+                  <h3 className="text-caption font-medium tracking-wide text-muted-foreground">事后验证</h3>
                   <div className="overflow-hidden rounded-lg bg-muted/25">
-                    <table className="w-full text-[13px]">
+                    <table className="w-full text-body-sm">
                       <thead className="text-xs text-muted-foreground">
                         <tr>
                           <th className="px-3 py-2 text-left font-medium">窗口</th>
@@ -125,7 +125,7 @@ export function JudgmentSheet({
                 <span>交易日 {judgment.tradeDate}</span>
                 <span>版本 v{judgment.version}</span>
                 <span>{judgment.status === 'open' ? '有效' : judgment.status === 'expired' ? '已过期' : '已被替代'}</span>
-                {judgment.isDemo && <Badge variant="outline" className="h-5 px-1.5 text-[11px]">示例数据</Badge>}
+                {judgment.isDemo && <Badge variant="outline" className="h-5 px-1.5 text-micro">示例数据</Badge>}
               </div>
             </div>
 

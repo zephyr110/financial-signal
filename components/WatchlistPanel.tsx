@@ -51,12 +51,12 @@ export default function WatchlistPanel({ items, threads, heatmap = null }: Props
     <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
       <div className="flex items-center gap-2 mb-3">
         <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
-        <h3 className="text-sm font-semibold text-foreground">我的跟踪</h3>
+        <h3 className="type-section-title">我的跟踪</h3>
       </div>
 
       {industries.length > 0 && (
         <div className="mb-3">
-          <span className="text-xs text-muted-foreground block mb-1.5">跟踪行业</span>
+          <span className="text-caption text-muted-foreground block mb-1.5">跟踪行业</span>
           <div className="flex flex-wrap gap-1.5">
             {industries.map((w) => {
               const name = industryDisplayName(w.id); // 兼容遗留原始 LLM 名的 watch 条目
@@ -66,12 +66,12 @@ export default function WatchlistPanel({ items, threads, heatmap = null }: Props
                   key={`industry-${w.id}`}
                   type="button"
                   onClick={() => toggleWatchlist("industry", w.id)}
-                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-accent text-accent-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  className="inline-flex items-center gap-1 text-caption px-2 py-0.5 rounded-full bg-accent text-accent-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
                 >
                   <TrendingUp className="h-3 w-3" />
                   {name}
                   {count > 0 && (
-                    <span className="text-xs text-muted-foreground">({count})</span>
+                    <span className="text-caption text-muted-foreground">({count})</span>
                   )}
                   <X className="h-3 w-3" />
                 </button>
@@ -83,7 +83,7 @@ export default function WatchlistPanel({ items, threads, heatmap = null }: Props
 
       {signals.length > 0 && (
         <div className="mb-3">
-          <span className="text-xs text-muted-foreground block mb-1.5">跟踪信号</span>
+          <span className="text-caption text-muted-foreground block mb-1.5">跟踪信号</span>
           <ul className="space-y-1">
             {signals.map((w, index) => {
               const sig = signalMeta.get(w.id);
@@ -112,7 +112,7 @@ export default function WatchlistPanel({ items, threads, heatmap = null }: Props
 
       {threadItems.length > 0 && (
         <div>
-          <span className="text-xs text-muted-foreground block mb-1.5">跟踪线索</span>
+          <span className="text-caption text-muted-foreground block mb-1.5">跟踪线索</span>
           <ul className="space-y-1">
             {threadItems.map((w, index) => {
               const t = threadMeta.get(w.id);

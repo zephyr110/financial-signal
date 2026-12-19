@@ -83,7 +83,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
           <div className={`flex min-h-full w-full flex-col pb-12 pt-6 ${CONTENT_GUTTER}`}>
             <div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
-              <span className="text-sm">加载中…</span>
+              <span className="text-body">加载中…</span>
             </div>
           </div>
         </AppShell>
@@ -99,7 +99,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
           <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
             <Link
               href="/analysis"
-              className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
+              className="flex w-fit items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors mb-6"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               返回分析面板
@@ -135,7 +135,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
         <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
           <Link
             href={thread ? `/analysis?thread=${thread.id}#threads` : "/analysis"}
-            className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors mb-6"
+            className="flex w-fit items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors mb-6"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             返回分析面板
@@ -151,11 +151,11 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                   ) : (
                     <AlertCircle className="h-4 w-4 text-muted-foreground shrink-0" />
                   )}
-                  <h1 className="text-base sm:text-lg font-semibold text-foreground">
+                  <h1 className="type-page-title">
                     {thread.title}
                   </h1>
                   <span className={cn(
-                    "text-xs px-1.5 py-0.5 rounded-full font-medium",
+                    "text-caption px-1.5 py-0.5 rounded-full font-medium",
                     STAGE_COLORS[thread.stage] || STAGE_COLORS.early
                   )}>
                     {STAGE_LABELS[thread.stage] || thread.stage}
@@ -163,22 +163,22 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                   <WatchlistButton type="thread" id={thread.id} compact className="ml-auto shrink-0" />
                 </div>
 
-                <p className="text-sm text-foreground leading-relaxed mb-3">
+                <p className="type-body mb-3">
                   {thread.narrative}
                 </p>
 
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
                   <CalendarDays className="h-3.5 w-3.5" />
                   生成于 {formatDate(thread.created_at)} {formatTime(thread.created_at)}
                 </div>
 
                 {thread.industries?.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap mt-3">
-                    <span className="text-xs text-muted-foreground">涉及行业：</span>
+                    <span className="text-caption text-muted-foreground">涉及行业：</span>
                     {thread.industries.map((ind: string) => (
                       <span
                         key={ind}
-                        className="text-xs px-1.5 py-0.5 rounded bg-accent text-accent-foreground"
+                        className="text-caption px-1.5 py-0.5 rounded bg-accent text-accent-foreground"
                       >
                         {ind}
                       </span>
@@ -189,18 +189,18 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                 {/* 起因：最早信号 + 原始快讯 + 原文链接 */}
                 {origin && (
                   <div className="mt-4 pt-4 border-t border-border">
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-2">
+                    <div className="flex items-center gap-1.5 text-caption text-muted-foreground mb-2">
                       <Flame className="h-3 w-3 text-amber-500" />
                       起因 · {formatDate(origin.published_at)} {formatTime(origin.published_at)}
                     </div>
                     <div className="flex items-start gap-2.5">
                       <SignalBadge score={origin.signal_score} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm text-foreground leading-relaxed">
+                        <p className="type-body">
                           {origin.summary}
                         </p>
                         {origin.content && (
-                          <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed line-clamp-3">
+                          <p className="text-caption text-muted-foreground mt-1.5 leading-relaxed line-clamp-3">
                             {origin.content}
                           </p>
                         )}
@@ -210,13 +210,13 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                               href={origin.docurl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-xs text-primary hover:underline inline-flex items-center gap-0.5"
+                              className="text-caption text-primary hover:underline inline-flex items-center gap-0.5"
                             >
                               阅读原文 <ExternalLink className="h-3 w-3" />
                             </a>
                           )}
                           {origin.source && (
-                            <span className="text-xs text-muted-foreground">{sourceDisplayName(origin.source)}</span>
+                            <span className="text-caption text-muted-foreground">{sourceDisplayName(origin.source)}</span>
                           )}
                         </div>
                       </div>
@@ -227,12 +227,12 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
 
               {/* ── 段② 进展时间线 ── */}
               <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
-                <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
+                <h3 className="type-section-title mb-3 flex items-center gap-1.5">
                   <History className="h-4 w-4 text-primary" />
                   进展时间线（{signals.length} 条）
                 </h3>
                 {signals.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-center py-6">
+                  <p className="text-caption text-muted-foreground text-center py-6">
                     暂无成员信号数据
                   </p>
                 ) : (
@@ -246,29 +246,29 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                         <div className="flex flex-col items-center shrink-0">
                           <SignalBadge score={s.signal_score} size="md" />
                           {i === 0 && (
-                            <span className="text-xs text-amber-500 mt-1">起因</span>
+                            <span className="text-caption text-amber-500 mt-1">起因</span>
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm text-foreground leading-relaxed">
+                          <p className="type-body">
                             {s.summary}
                           </p>
                           <div className="mt-1 flex items-center gap-2 flex-wrap">
                             <span className={cn(
-                              "text-xs px-1.5 py-0.5 rounded font-medium",
+                              "text-caption px-1.5 py-0.5 rounded font-medium",
                               CATEGORY_COLORS[s.category] || CATEGORY_COLORS.macro
                             )}>
                               {CATEGORY_LABELS[s.category] || s.category}
                             </span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-caption text-muted-foreground">
                               {SCORE_LABELS[s.signal_score] || ""}信号
                             </span>
-                            <span className="text-xs text-muted-foreground ml-auto tabular-nums">
+                            <span className="text-caption text-muted-foreground ml-auto tabular-nums">
                               {formatDate(s.published_at)} {formatTime(s.published_at)}
                             </span>
                           </div>
                           {s.content && (
-                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed line-clamp-2">
+                            <p className="text-caption text-muted-foreground mt-1 leading-relaxed line-clamp-2">
                               {s.content}
                             </p>
                           )}
@@ -281,7 +281,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
 
               {/* ── 段③ 市场反应：最近交易日板块涨跌 + 行业回测 ── */}
               <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
-                <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
+                <h3 className="type-section-title mb-3 flex items-center gap-1.5">
                   <TrendingUp className="h-4 w-4 text-primary" />
                   市场反应
                 </h3>
@@ -291,8 +291,8 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                       <div className="mb-3">
                         {/* 行情取 MAX(trade_date)：休市或未刷新时是上一交易日，不写“今日” */}
                         <div className="mb-1.5 flex items-center justify-between">
-                          <span className="text-xs text-muted-foreground">板块涨跌</span>
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-caption text-muted-foreground">板块涨跌</span>
+                          <span className="text-caption text-muted-foreground">
                             {thread.marketTradeDate
                               ? `最近交易日 ${formatDate(thread.marketTradeDate)} 收盘`
                               : '最近交易日收盘'}
@@ -304,7 +304,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                             const hasPct = raw != null && Number.isFinite(Number(raw));
                             const pct = Number(raw);
                             return (
-                              <span key={m.name} className="text-xs flex items-center gap-1">
+                              <span key={m.name} className="text-caption flex items-center gap-1">
                                 <span className="text-muted-foreground">{m.name}</span>
                                 {/* A股惯例：红涨绿跌 */}
                                 <span
@@ -324,7 +324,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                     )}
                     {thread.backtest?.length > 0 && (
                       <div className="overflow-x-auto">
-                        <table className="w-full text-xs">
+                        <table className="w-full text-body-sm">
                           <thead>
                             <tr className="text-muted-foreground border-b">
                               <th className="text-left py-2 pr-4 font-medium">行业回测</th>
@@ -347,7 +347,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                                     <span className="inline-flex items-center gap-1.5">
                                       {row.industry}
                                       <span className={cn(
-                                        "text-xs px-1 py-0.5 rounded",
+                                        "text-caption px-1 py-0.5 rounded",
                                         tier === "sufficient"
                                           ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
                                           : tier === "reference"
@@ -362,7 +362,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                                     <td className="py-2 px-2 text-left tabular-nums">
                                       {dirCount}
                                       {!showNumbers && (
-                                        <span className="ml-1 text-xs text-muted-foreground">/10</span>
+                                        <span className="ml-1 text-caption text-muted-foreground">/10</span>
                                       )}
                                     </td>
                                   </Hint>
@@ -386,14 +386,14 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                             })}
                           </tbody>
                         </table>
-                        <p className="text-xs text-muted-foreground mt-2">
+                        <p className="text-caption text-muted-foreground mt-2">
                           信号出现后行业指数平均涨跌幅 · 近 30 天 · 命中率 = 看多信号次日板块上涨/看空信号次日下跌占比(中性/混合事件不计入)
                         </p>
                       </div>
                     )}
                   </>
                 ) : (
-                  <p className="text-xs text-muted-foreground text-center py-4">
+                  <p className="text-caption text-muted-foreground text-center py-4">
                     还没有取到相关板块行情；行情入库后这里会显示最近交易日的涨跌与行业回测。
                   </p>
                 )}
@@ -402,7 +402,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
               {/* ── 段④ 后续关注 ── */}
               {hasFollowUp && (
                 <div className="bg-card border rounded-xl p-4 sm:p-5">
-                  <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
+                  <h3 className="type-section-title mb-3 flex items-center gap-1.5">
                     <ListChecks className="h-4 w-4 text-primary" />
                     后续关注
                   </h3>
@@ -415,7 +415,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
               )}
             </>
           ) : (
-            <div className="text-center py-20 text-sm text-muted-foreground">
+            <div className="text-center py-20 text-body text-muted-foreground">
               事件线索不存在或已被移除
             </div>
           )}

@@ -27,7 +27,7 @@ export function ViewTabs({ label, tabs }: { label: string; tabs: ViewTab[] }) {
             href={tab.href}
             aria-current={tab.current ? 'page' : undefined}
             className={cn(
-              'inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3',
+              'inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-body-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3',
               tab.current
                 ? 'bg-background text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground',

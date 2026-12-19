@@ -128,7 +128,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
 
             <div className="relative flex items-center gap-1.5 mb-2">
               <Icon className={cn("h-3.5 w-3.5", mutedColor)} />
-              <span className={cn("text-xs font-semibold", mutedColor)}>
+              <span className={cn("text-caption font-semibold", mutedColor)}>
                 {label}
               </span>
             </div>
@@ -139,7 +139,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
               </div>
             ) : (
               <div className={cn(
-                "relative text-2xl sm:text-3xl font-bold tabular-nums tracking-tight mb-1",
+                "relative type-metric mb-1",
                 textColor
               )}>
                 {value}
@@ -147,7 +147,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
             )}
 
             <div className={cn(
-              "relative text-xs font-medium",
+              "relative text-caption font-medium",
               mutedColor
             )}>
               {sub}

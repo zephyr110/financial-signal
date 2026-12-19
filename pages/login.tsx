@@ -108,9 +108,9 @@ export default function LoginPage() {
           <div className="flex flex-col items-center gap-3">
             <div className="flex items-center gap-2.5">
               <BrandLogo className="size-9" />
-              <span className="text-xl font-semibold tracking-tight">财经信号</span>
+              <span className="text-display-sm font-semibold tracking-tight">财经信号</span>
             </div>
-            <p className="text-center text-sm text-muted-foreground">
+            <p className="text-center text-body text-muted-foreground">
               个人收盘研究记录 · 数据先于判断，不构成投资建议
             </p>
           </div>
@@ -123,20 +123,20 @@ export default function LoginPage() {
           >
             {setupRequired ? (
               <div className="space-y-1.5">
-                <h2 className="text-base font-semibold">首次使用，设置本地密码</h2>
-                <p className="text-xs text-muted-foreground">
+                <h2 className="text-title font-semibold">首次使用，设置本地密码</h2>
+                <p className="text-caption text-muted-foreground">
                   账号仅保存在这台电脑上，用于解锁本地数据。
                 </p>
               </div>
             ) : (
               <div className="space-y-1.5">
-                <h2 className="text-base font-semibold">登录</h2>
-                <p className="text-xs text-muted-foreground">请输入账号与密码</p>
+                <h2 className="text-title font-semibold">登录</h2>
+                <p className="text-caption text-muted-foreground">请输入账号与密码</p>
               </div>
             )}
 
             <div className="space-y-2">
-              <label htmlFor="username" className="text-sm font-medium leading-none">
+              <label htmlFor="username" className="text-body font-medium leading-none">
                 {setupRequired ? "登录名" : "账号"}
               </label>
               <div className="relative">
@@ -154,7 +154,7 @@ export default function LoginPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium leading-none">
+              <label htmlFor="password" className="text-body font-medium leading-none">
                 密码
               </label>
               <div className="relative">
@@ -182,7 +182,7 @@ export default function LoginPage() {
             </div>
             {setupRequired && (
               <div className="space-y-2">
-                <label htmlFor="confirmPassword" className="text-sm font-medium leading-none">
+                <label htmlFor="confirmPassword" className="text-body font-medium leading-none">
                   确认密码
                 </label>
                 <Input
@@ -198,7 +198,7 @@ export default function LoginPage() {
             )}
 
             {error && (
-              <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs text-destructive">
+              <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-caption text-destructive">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -218,11 +218,11 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="text-center text-xs text-muted-foreground">
+          <p className="text-center text-caption text-muted-foreground">
             仅供个人研究使用 · 不构成投资建议
           </p>
           {isDesktopApp && !setupRequired && setupChecked && (
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="text-center text-caption text-muted-foreground">
               忘记密码？退出应用后删除数据目录中的 auth.db 再启动，即可重新设置本地密码。
             </p>
           )}

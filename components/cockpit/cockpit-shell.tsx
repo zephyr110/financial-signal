@@ -55,7 +55,7 @@ export function CockpitShell({
                 </div>
               )}
               {subtitle && (
-                <p className={`max-w-2xl text-[13px] leading-5 text-muted-foreground ${tabs ? 'mt-2' : eyebrow || asOf ? 'mt-1' : ''}`}>{subtitle}</p>
+                <p className={`max-w-2xl text-body-sm leading-5 text-muted-foreground ${tabs ? 'mt-2' : eyebrow || asOf ? 'mt-1' : ''}`}>{subtitle}</p>
               )}
             </div>
             {headerAction && <div className="shrink-0">{headerAction}</div>}

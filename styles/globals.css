@@ -42,6 +42,50 @@
     --sidebar-accent-foreground: #1a1a1a;
     --sidebar-border: #e5e5e5;
     --sidebar-ring: #2563eb;
+
+    /* ---------- 排版 token（全站唯一来源，JSX / cockpit.css 只引用这里） ----------
+       字号阶梯：micro 11 · caption 12 · body-sm 13 · body 14 · title-sm 15 · title 16
+       · heading 18 · display-sm 20 · display 24 · display-lg 28；量价数字用 fluid。 */
+    --type-size-root: 1rem;
+    --type-size-micro: 0.6875rem;
+    --type-size-caption: 0.75rem;
+    --type-size-body-sm: 0.8125rem;
+    --type-size-body: 0.875rem;
+    --type-size-title-sm: 0.9375rem;
+    --type-size-title: 1rem;
+    --type-size-heading: 1.125rem;
+    --type-size-display-sm: 1.25rem;
+    --type-size-display: 1.5rem;
+    --type-size-display-lg: 1.75rem;
+    --type-size-hero: clamp(20px, 5vw, 26px);
+    --type-size-metric: clamp(20px, 4.8vw, 27px);
+    --type-size-metric-sm: clamp(17px, 4.6vw, 21px);
+    --type-size-index: clamp(15px, 4vw, 20px);
+    --type-size-index-wide: 23px;
+    --type-size-index-compact: 21px;
+    --type-size-live-index: 24px;
+    --type-size-live-index-sm: 22px;
+
+    --type-leading-none: 1;
+    --type-leading-tight: 1.25;
+    --type-leading-snug: 1.4;
+    --type-leading-normal: 1.5;
+    --type-leading-compact: 1.45;
+    --type-leading-dense: 1.6;
+    --type-leading-relaxed: 1.65;
+    --type-leading-loose: 1.75;
+
+    --type-weight-normal: 400;
+    --type-weight-medium: 500;
+    --type-weight-semibold: 600;
+    --type-weight-bold: 700;
+
+    --type-tracking-tighter: -0.03em;
+    --type-tracking-tight: -0.02em;
+    --type-tracking-snug: -0.01em;
+    --type-tracking-wide: 0.04em;
+    --type-tracking-wider: 0.06em;
+    --type-tracking-widest: 0.08em;
   }
 
   .dark {
@@ -92,6 +136,10 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  b,
+  strong {
+    font-weight: var(--type-weight-semibold);
+  }
   html {
     @apply font-sans;
   }
@@ -139,11 +187,132 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* 字号工具类：text-micro / text-caption / text-body-sm / text-body / text-title-sm /
+     text-title / text-heading / text-display-sm / text-display / text-display-lg / text-price /
+     text-hero / text-metric / text-metric-sm / text-index。自带成对行高，单用也有稳定基线；
+     需要更紧/更松时用 leading-* 覆盖，字重另跟 font-* 或语义类。 */
+  --text-micro: var(--type-size-micro);
+  --text-micro--line-height: var(--type-leading-snug);
+  --text-caption: var(--type-size-caption);
+  --text-caption--line-height: var(--type-leading-normal);
+  --text-body-sm: var(--type-size-body-sm);
+  --text-body-sm--line-height: var(--type-leading-normal);
+  --text-body: var(--type-size-body);
+  --text-body--line-height: var(--type-leading-normal);
+  --text-title-sm: var(--type-size-title-sm);
+  --text-title-sm--line-height: var(--type-leading-snug);
+  --text-title: var(--type-size-title);
+  --text-title--line-height: var(--type-leading-snug);
+  --text-heading: var(--type-size-heading);
+  --text-heading--line-height: var(--type-leading-snug);
+  --text-display-sm: var(--type-size-display-sm);
+  --text-display-sm--line-height: var(--type-leading-tight);
+  --text-display: var(--type-size-display);
+  --text-display--line-height: var(--type-leading-tight);
+  --text-display-lg: var(--type-size-display-lg);
+  --text-display-lg--line-height: var(--type-leading-tight);
+  --text-price: var(--type-size-display-lg);
+  --text-price--line-height: var(--type-leading-tight);
+  --text-hero: var(--type-size-hero);
+  --text-hero--line-height: var(--type-leading-tight);
+  --text-metric: var(--type-size-metric);
+  --text-metric--line-height: var(--type-leading-tight);
+  --text-metric-sm: var(--type-size-metric-sm);
+  --text-metric-sm--line-height: var(--type-leading-tight);
+  --text-index: var(--type-size-index);
+  --text-index--line-height: var(--type-leading-tight);
+}
+
+/* 语义排版角色（components 层：颜色/字重可被同元素的 text-* / font-* 工具类覆盖） */
+@layer components {
+  .type-page-title {
+    font-size: var(--type-size-heading);
+    font-weight: var(--type-weight-semibold);
+    line-height: var(--type-leading-snug);
+    letter-spacing: var(--type-tracking-snug);
+    color: var(--foreground);
+  }
+  .type-section-title {
+    font-size: var(--type-size-title-sm);
+    font-weight: var(--type-weight-semibold);
+    line-height: var(--type-leading-snug);
+    color: var(--foreground);
+  }
+  .type-item-title {
+    font-size: var(--type-size-body);
+    font-weight: var(--type-weight-semibold);
+    line-height: var(--type-leading-normal);
+    color: var(--foreground);
+  }
+  .type-subtitle {
+    font-size: var(--type-size-body-sm);
+    font-weight: var(--type-weight-normal);
+    line-height: var(--type-leading-normal);
+    color: var(--muted-foreground);
+  }
+  .type-body {
+    font-size: var(--type-size-body);
+    font-weight: var(--type-weight-normal);
+    line-height: var(--type-leading-relaxed);
+    color: var(--foreground);
+  }
+  .type-body-sm {
+    font-size: var(--type-size-body-sm);
+    font-weight: var(--type-weight-normal);
+    line-height: var(--type-leading-dense);
+    color: var(--foreground);
+  }
+  .type-caption {
+    font-size: var(--type-size-caption);
+    font-weight: var(--type-weight-normal);
+    line-height: var(--type-leading-normal);
+    color: var(--muted-foreground);
+  }
+  .type-micro {
+    font-size: var(--type-size-micro);
+    font-weight: var(--type-weight-medium);
+    line-height: var(--type-leading-snug);
+    color: var(--muted-foreground);
+  }
+  .type-label {
+    font-size: var(--type-size-body-sm);
+    font-weight: var(--type-weight-medium);
+    line-height: var(--type-leading-normal);
+    color: var(--muted-foreground);
+  }
+  .type-tooltip {
+    font-size: var(--type-size-caption);
+    font-weight: var(--type-weight-normal);
+    line-height: var(--type-leading-compact);
+    color: var(--tooltip-foreground);
+  }
+  .type-metric,
+  .type-metric-sm,
+  .type-price {
+    font-weight: var(--type-weight-semibold);
+    line-height: var(--type-leading-tight);
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground);
+  }
+  .type-metric {
+    font-size: var(--type-size-metric);
+    letter-spacing: var(--type-tracking-tight);
+  }
+  .type-metric-sm {
+    font-size: var(--type-size-metric-sm);
+    letter-spacing: var(--type-tracking-tight);
+  }
+  .type-price {
+    font-size: var(--type-size-display-lg);
+    letter-spacing: var(--type-tracking-tighter);
+  }
 }
 
 /* agent 回复 markdown 渲染（react-markdown 输出容器） */
 .markdown-body {
-  line-height: 1.75;
+  font-size: var(--type-size-body);
+  line-height: var(--type-leading-loose);
   overflow-wrap: anywhere;
 }
 .markdown-body > *:first-child { margin-top: 0; }
@@ -151,12 +320,14 @@
 .markdown-body p { margin: 0.5em 0; }
 .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4 {
   margin: 1.1em 0 0.45em;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: var(--type-weight-semibold);
+  line-height: var(--type-leading-snug);
 }
-.markdown-body h1 { font-size: 1.15em; }
-.markdown-body h2 { font-size: 1.05em; }
-.markdown-body h3, .markdown-body h4 { font-size: 1em; }
+.markdown-body h1 { font-size: var(--type-size-heading); }
+.markdown-body h2 { font-size: var(--type-size-title); }
+.markdown-body h3 { font-size: var(--type-size-title-sm); }
+.markdown-body h4 { font-size: var(--type-size-body); }
+.markdown-body strong { font-weight: var(--type-weight-semibold); }
 .markdown-body ul, .markdown-body ol { margin: 0.5em 0; padding-left: 1.4em; }
 .markdown-body ul { list-style: disc; }
 .markdown-body ol { list-style: decimal; }
@@ -166,7 +337,7 @@
   border-radius: 0.3rem;
   background: var(--color-muted);
   padding: 0.15em 0.4em;
-  font-size: 0.9em;
+  font-size: var(--type-size-body-sm);
 }
 .markdown-body pre {
   margin: 0.6em 0;
@@ -174,10 +345,21 @@
   border-radius: 0.5rem;
   background: var(--color-muted);
   padding: 0.7em 0.85em;
-  font-size: 0.88em;
-  line-height: 1.6;
+  font-size: var(--type-size-body-sm);
+  line-height: var(--type-leading-dense);
 }
 .markdown-body pre code { background: transparent; padding: 0; }
+/* CodeBlock 自带边距/字号，markdown 的 code/pre 规则不能叠到它身上（曾把 12px 叠成 9.5px） */
+.markdown-body [data-slot="code-block"] pre,
+.markdown-body [data-slot="code-block"] code {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
 .markdown-body a {
   color: var(--color-primary);
   text-decoration: underline;
@@ -193,14 +375,14 @@
   margin: 0.7em 0;
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.92em;
+  font-size: var(--type-size-body-sm);
 }
 .markdown-body th, .markdown-body td {
   border: 1px solid var(--color-border);
   padding: 0.35em 0.6em;
   text-align: left;
 }
-.markdown-body th { background: var(--color-muted); font-weight: 600; }
+.markdown-body th { background: var(--color-muted); font-weight: var(--type-weight-semibold); }
 .markdown-body hr { margin: 1em 0; border: none; border-top: 1px solid var(--color-border); }
 
 /* ---------- 折叠动效 ---------- */

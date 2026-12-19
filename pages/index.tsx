@@ -272,7 +272,7 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
           <header className="flex flex-col gap-2 pb-5 pt-6">
             <h1 className="sr-only">新闻线索</h1>
             <TodayTabs />
-            <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+            <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">
               {[today && formatDateCn(today), updatedAt && `更新 ${formatTime(updatedAt)}`, '7×24 全球快讯']
                 .filter(Boolean)
                 .join(' · ')}

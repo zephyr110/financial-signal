@@ -38,14 +38,14 @@ export function ErrorPage({ statusCode }: { statusCode: number }) {
           <div className="flex items-center gap-2.5">
             <img src="/logo.png" alt="" aria-hidden="true" className="size-7 shrink-0 invert dark:invert-0" />
             <span className="flex min-w-0 flex-col">
-              <span className="text-[15px] font-semibold leading-5 tracking-tight">财经信号</span>
-              <span className="text-[10px] font-medium uppercase leading-3 tracking-[0.16em] text-muted-foreground">
+              <span className="text-title-sm font-semibold leading-5 tracking-tight">财经信号</span>
+              <span className="text-micro font-medium uppercase leading-3 tracking-[0.16em] text-muted-foreground">
                 Financial Signal
               </span>
             </span>
           </div>
 
-          <p className="mt-8 font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+          <p className="mt-8 font-mono text-micro font-medium uppercase tracking-[0.18em] text-muted-foreground">
             错误 {statusCode}
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">{copy.title}</h1>

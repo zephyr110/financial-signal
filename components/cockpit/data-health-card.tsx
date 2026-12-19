@@ -88,15 +88,15 @@ export function DataHealthCard({ active }: { active: boolean }) {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HardDriveDownload className="size-4" />
-          <h3 className="text-sm font-medium">数据健康与备份</h3>
+          <h3 className="type-section-title">数据健康与备份</h3>
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="刷新数据健康" onClick={() => void load()} disabled={loading}>
           {loading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
         </Button>
       </div>
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
-      {!data && !error && <p className="text-xs text-muted-foreground">{loading ? '读取中…' : '打开后读取。'}</p>}
+      {error && <p className="text-caption text-destructive">{error}</p>}
+      {!data && !error && <p className="text-caption text-muted-foreground">{loading ? '读取中…' : '打开后读取。'}</p>}
 
       {data && scheduler && (
         <div className="space-y-1.5 rounded-md bg-background/60 p-3">
@@ -104,19 +104,19 @@ export function DataHealthCard({ active }: { active: boolean }) {
             <span className="inline-flex items-center gap-1.5">
               {schedulerBadge}
               {scheduler.heartbeat
-                ? <span className="text-xs text-muted-foreground">{formatTimeWithDate(scheduler.heartbeat.at)}</span>
+                ? <span className="text-caption text-muted-foreground">{formatTimeWithDate(scheduler.heartbeat.at)}</span>
                 : null}
             </span>
           </Row>
           {deadman && (
             <Row label={`当日结算 dead-man（${deadman.deadline}）`}>
               {!deadman.expected
-                ? <span className="text-xs text-muted-foreground">非交易日或无运行中的模拟盘</span>
+                ? <span className="text-caption text-muted-foreground">非交易日或无运行中的模拟盘</span>
                 : deadman.settleStatus === 'succeeded'
                   ? <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">已完成</Badge>
                   : deadman.overdue
                     ? <Badge variant="destructive">未完成</Badge>
-                    : <span className="text-xs text-muted-foreground">待结算</span>}
+                    : <span className="text-caption text-muted-foreground">待结算</span>}
             </Row>
           )}
         </div>
@@ -126,17 +126,17 @@ export function DataHealthCard({ active }: { active: boolean }) {
         <div className="space-y-1.5 rounded-md bg-background/60 p-3">
           <Row label="数据库备份">
             {!backup.supported
-              ? <span className="text-xs text-muted-foreground">{SKIP_REASON_LABEL[backup.reason || ''] || '不支持本地备份'}</span>
+              ? <span className="text-caption text-muted-foreground">{SKIP_REASON_LABEL[backup.reason || ''] || '不支持本地备份'}</span>
               : backup.latest
                 ? (
-                  <span className="text-xs">
+                  <span className="text-caption">
                     {backup.latest.file} · {formatBytes(backup.latest.bytes)} · sha256 {backup.latest.sha256.slice(0, 10)}…
                   </span>
                 )
-                : <span className="text-xs text-muted-foreground">还没有备份（每日 18:05 自动生成，保留 {backup.retentionDays} 天）</span>}
+                : <span className="text-caption text-muted-foreground">还没有备份（每日 18:05 自动生成，保留 {backup.retentionDays} 天）</span>}
           </Row>
           {backup.supported && backup.latest && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               生成于 {formatTimeWithDate(backup.latest.createdAt)} · schema v{backup.latest.schemaVersion}
               {backup.latest.redactedSettings.length
                 ? ` · 已剔除 ${backup.latest.redactedSettings.length} 项密钥设置`
@@ -151,21 +151,21 @@ export function DataHealthCard({ active }: { active: boolean }) {
                     {drill.ok
                       ? <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"><ShieldCheck className="size-3" />通过</Badge>
                       : <Badge variant="destructive"><ShieldAlert className="size-3" />未通过</Badge>}
-                    <span className="text-xs text-muted-foreground">{formatTimeWithDate(drill.createdAt)}</span>
+                    <span className="text-caption text-muted-foreground">{formatTimeWithDate(drill.createdAt)}</span>
                   </span>
                 )
-                : <span className="text-xs text-muted-foreground">尚未演练{backup.drillDue ? ' · 本月待演练' : ''}</span>}
+                : <span className="text-caption text-muted-foreground">尚未演练{backup.drillDue ? ' · 本月待演练' : ''}</span>}
             </Row>
           )}
           {drill && !drill.ok && (
-            <ul className="space-y-0.5 text-xs text-destructive">
+            <ul className="space-y-0.5 text-caption text-destructive">
               {drill.checks.filter((check) => !check.pass).map((check) => (
                 <li key={check.name}>{check.label}：{check.detail || '未通过'}</li>
               ))}
             </ul>
           )}
           {drill?.ok && drill.rebuild && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               重建核对 {drill.rebuild.accounts} 个账户，无偏差 · 备份 {drill.backup.file}
             </p>
           )}
@@ -181,7 +181,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
               </Button>
             </div>
           )}
-          {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
+          {notice && <p className="text-caption text-muted-foreground">{notice}</p>}
         </div>
       )}
 
@@ -190,12 +190,12 @@ export function DataHealthCard({ active }: { active: boolean }) {
           <Row label="最新行情快照">
             {data.snapshots.latest
               ? (
-                <span className="text-xs">
+                <span className="text-caption">
                   {data.snapshots.latest.tradeDate} · 生成于 {formatTimeWithDate(data.snapshots.latest.createdAt)}
                   {data.snapshots.latest.isDemo ? ' · 演示数据' : ''} · 共 {data.snapshots.total} 份
                 </span>
               )
-              : <span className="text-xs text-muted-foreground">暂无快照</span>}
+              : <span className="text-caption text-muted-foreground">暂无快照</span>}
           </Row>
           <Row label="最新对账">
             {data.reconciliation
@@ -204,23 +204,23 @@ export function DataHealthCard({ active }: { active: boolean }) {
                   <Badge variant={data.reconciliation.status === 'pass' ? 'secondary' : 'destructive'}>
                     {data.reconciliation.status === 'pass' ? '一致' : data.reconciliation.status === 'missing_price' ? '缺价' : '不一致'}
                   </Badge>
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-caption text-muted-foreground">
                     {data.reconciliation.tradeDate}
                     {data.reconciliation.mismatchCents ? ` · 差 ${(data.reconciliation.mismatchCents / 100).toFixed(2)} 元` : ''}
                   </span>
                 </span>
               )
-              : <span className="text-xs text-muted-foreground">暂无对账记录</span>}
+              : <span className="text-caption text-muted-foreground">暂无对账记录</span>}
           </Row>
           <Row label="任务（近 24 小时）">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption text-muted-foreground">
               {['succeeded', 'failed', 'running', 'queued', 'canceled']
                 .map((status) => `${status} ${data.tasks.last24h[status] ?? 0}`)
                 .join(' · ')}
             </span>
           </Row>
           {data.tasks.recentFailed.length > 0 && (
-            <ul className="space-y-0.5 text-xs text-muted-foreground">
+            <ul className="space-y-0.5 text-caption text-muted-foreground">
               {data.tasks.recentFailed.slice(0, 3).map((task) => (
                 <li key={task.id} className="truncate">
                   {task.type} {task.status}：{task.errorMessage || task.errorCode || '无错误信息'}
@@ -239,7 +239,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
           <Database className="size-4" aria-hidden="true" />
           数据源状态
         </span>
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
           查看
           <ArrowRight className="size-3" aria-hidden="true" />
         </span>

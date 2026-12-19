@@ -33,7 +33,7 @@ export function AgentMarkdown({ content, streaming = false }: { content: string;
   );
   const rendered = useThrottledMarkdown(cleaned, streaming);
   return (
-    <div className="markdown-body text-sm leading-7 text-foreground">
+    <div className="markdown-body text-foreground">
       <ReactMarkdown remarkPlugins={MARKDOWN_REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
         {rendered}
       </ReactMarkdown>
