@@ -568,15 +568,17 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         {view === 'runs' ? (
           <>
             {dashboard.runs.length > 0 && (
-              <Segmented
-                label="筛选计划"
-                variant="pill"
-                options={[['all', '全部'], ['executed', '有下单'], ['failed', '失败']] as const}
-                value={runFilter}
-                onChange={(next) => setRunFilter(next)}
-              >
-                <span className="text-[11px] text-muted-foreground">最近 30 次内 {filteredRuns.length} 次</span>
-              </Segmented>
+              <div className="mb-3">
+                <Segmented
+                  label="筛选计划"
+                  variant="pill"
+                  options={[['all', '全部'], ['executed', '有下单'], ['failed', '失败']] as const}
+                  value={runFilter}
+                  onChange={(next) => setRunFilter(next)}
+                >
+                  <span className="text-[11px] text-muted-foreground">最近 30 次内 {filteredRuns.length} 次</span>
+                </Segmented>
+              </div>
             )}
             {dashboard.runs.length === 0 ? (
               <EmptyState title="还没有计划记录">
@@ -589,7 +591,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                 换一个筛选条件看看；更早的计划不在本页。
               </EmptyState>
             ) : (
-              <ul className="ck-card divide-y overflow-hidden">
+              <ul className="ck-card ck-agent-rows overflow-hidden">
                 {filteredRuns.map((run) => (
                   <li key={run.id}>
                     <button
@@ -627,7 +629,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
               计划生成后，这里会逐条列出买入、卖出与观察判断，并附上事后收益。
             </EmptyState>
           ) : (
-            <ul className="ck-card divide-y overflow-hidden">
+            <ul className="ck-card ck-agent-rows overflow-hidden">
               {dashboard.recentDecisions.map((decision) => (
                 <DecisionRow decision={decision} horizon={horizon} key={decision.id} />
               ))}
