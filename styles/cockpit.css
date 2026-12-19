@@ -936,23 +936,7 @@ a.ck-chip:hover {
   display: none;
 }
 
-/* 数据源状态：默认收起，只留一行摘要。 */
-.ck-source-status .ck-disclosure-head {
-  min-height: 40px;
-  padding: var(--ck-panel-head-y) var(--ck-panel-pad);
-  font-size: 13px;
-}
-
-/* 展开后限高内滚，避免一次占满整屏 */
-.ck-source-status .ck-disclosure-body {
-  max-height: min(50vh, 420px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-top: 2px;
-  padding-bottom: 10px;
-}
-
-/* 首屏内的次级说明：叙述、置信度构成 */
+/* 首屏内的次级说明：叙述、置信度构成、简报数据质量 */
 .ck-hero-extra {
   margin: 12px var(--ck-hero-pad) 0;
   overflow: hidden;
@@ -1579,20 +1563,6 @@ a.ck-chip:hover {
   overflow-wrap: anywhere;
 }
 
-.ck-quality-snapshot {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--ck-line);
-}
-
-.ck-quality-title {
-  color: var(--ck-ink);
-  font-family: var(--ck-sans);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
 .ck-quality-note {
   margin: 2px 0 0;
   color: var(--ck-faint);
@@ -1600,24 +1570,56 @@ a.ck-chip:hover {
   line-height: 1.5;
 }
 
-.ck-rail-link {
+/* 页脚紧凑告警：仅异常/滞后或示例数据时出现；完整状态在任务中心。 */
+.ck-source-alert {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--ck-line);
-  color: var(--ck-accent);
-  font-size: 13px;
-  font-weight: 500;
+  gap: 6px 8px;
+  padding: 8px var(--ck-panel-pad);
+  border: 1px solid color-mix(in srgb, var(--ck-warning) 38%, var(--ck-line));
+  border-radius: var(--ck-radius-sm);
+  background: var(--ck-warning-soft);
 }
 
-.ck-rail-link:hover {
+.ck-source-alert.is-error {
+  border-color: color-mix(in srgb, var(--ck-critical) 35%, var(--ck-line));
+  background: var(--ck-critical-soft);
+}
+
+.ck-source-alert.is-demo {
+  border-color: var(--ck-line);
+  background: var(--ck-surface-2);
+}
+
+.ck-source-alert .ck-status-dot {
+  margin-top: 0;
+}
+
+.ck-source-alert-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--ck-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ck-source-alert-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--ck-accent);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ck-source-alert-link:hover {
   color: var(--ck-accent-strong);
 }
 
-.ck-rail-link svg {
+.ck-source-alert-link svg {
   width: 12px;
   height: 12px;
 }

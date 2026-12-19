@@ -14,7 +14,7 @@ import {
   SourceHealthRail,
   Sparkline,
 } from '@/components/cockpit/bits'
-import { briefQualityHint, sourceHealthHint } from '@/lib/cockpit/format'
+import { briefQualityHint, sourceHealthAlert, sourceHealthHint } from '@/lib/cockpit/format'
 import { MarketSnapshot } from '@/components/cockpit/market-pulse'
 
 const source: SourceRef = {
@@ -130,12 +130,23 @@ describe('数据源状态', () => {
     expect(screen.queryByText(new RegExp(message))).toBeNull()
   })
 
+  it('页脚告警只在异常、滞后或示例数据时给出', () => {
+    expect(sourceHealthAlert([health('ok', 'a'), health('inactive', 'b')])).toBeNull()
+    expect(sourceHealthAlert([])).toBeNull()
+    expect(sourceHealthAlert([health('ok', 'a'), health('stale', 'b'), health('stale', 'c')]))
+      .toEqual({ tone: 'stale', text: '2 个数据源需注意' })
+    expect(sourceHealthAlert([health('stale', 'a'), health('error', 'b')]))
+      .toEqual({ tone: 'error', text: '2 个数据源需注意' })
+    expect(sourceHealthAlert([health('ok', 'a'), health('demo', 'b')]))
+      .toEqual({ tone: 'demo', text: '数据源含示例数据' })
+  })
+
   it('简报快照的异常进入折叠摘要', () => {
     const items: DataQualityItem[] = [
       { id: 'tushare', name: 'Tushare Pro', tier: 1, status: 'stale' },
       { id: 'sse', name: '上海证券交易所', tier: 0, status: 'ok' },
     ]
-    expect(briefQualityHint(items)).toBe('简报 1 项需注意')
+    expect(briefQualityHint(items)).toBe('1 项需注意')
     expect(briefQualityHint([])).toBe('')
   })
 })
@@ -161,8 +172,7 @@ describe('简报数据质量快照', () => {
       },
     ]
     render(<BriefQualityList items={items} />)
-    expect(screen.getByRole('heading', { level: 3, name: '本期简报数据质量' })).toBeInTheDocument()
-    expect(screen.getByText(/生成简报时的来源快照/)).toBeInTheDocument()
+    expect(screen.getByText(/Tushare Pro/)).toBeInTheDocument()
     expect(screen.getByText(/最近一次同步失败/)).toBeInTheDocument()
     expect(screen.queryByText(/适配器尚未接入/)).toBeNull()
   })

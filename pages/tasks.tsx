@@ -7,6 +7,7 @@ import { listTasks } from '@/lib/cockpit/tasks'
 import { serializable } from '@/lib/cockpit/page-data'
 import { CockpitShell } from '@/components/cockpit/cockpit-shell'
 import { TaskCenter } from '@/components/cockpit/task-center'
+import { SourceHealthSection } from '@/components/cockpit/source-health-section'
 
 interface TasksProps {
   tasks: TaskRecord[]
@@ -54,6 +55,7 @@ export default function TasksPage({ tasks, latest, sourceHealth, loadError }: Ta
       >
         {loadError && <div className="ck-error-banner">{loadError}</div>}
         <TaskCenter initialTasks={tasks} loadError={loadError} />
+        <SourceHealthSection sources={sourceHealth} />
       </CockpitShell>
     </>
   )

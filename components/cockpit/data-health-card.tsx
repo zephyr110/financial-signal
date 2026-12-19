@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { HardDriveDownload, Loader2, RefreshCw, ShieldCheck, ShieldAlert } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowRight, Database, HardDriveDownload, Loader2, RefreshCw, ShieldCheck, ShieldAlert } from 'lucide-react'
 import type { PaperDataHealth } from '@/lib/ops/health'
 import { formatTimeWithDate } from '@/lib/cockpit/format'
 import { http, httpErrorMessage } from '@/lib/http/client'
@@ -27,7 +28,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-/** 设置 → 数据与存储：调度器心跳、dead-man、备份/演练、快照、任务与对账概览。 */
+/** 设置 → 数据与存储：调度器心跳、dead-man、备份/演练、快照、任务与对账概览；数据源状态链接到任务中心。 */
 export function DataHealthCard({ active }: { active: boolean }) {
   const [data, setData] = useState<PaperDataHealth | null>(null)
   const [loading, setLoading] = useState(false)
@@ -229,6 +230,20 @@ export function DataHealthCard({ active }: { active: boolean }) {
           )}
         </div>
       )}
+
+      <Link
+        className="flex items-center justify-between gap-2 rounded-md bg-background/60 px-3 py-2 text-sm transition-colors hover:text-primary"
+        href="/tasks#source-health"
+      >
+        <span className="flex items-center gap-2">
+          <Database className="size-4" aria-hidden="true" />
+          数据源状态
+        </span>
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          查看
+          <ArrowRight className="size-3" aria-hidden="true" />
+        </span>
+      </Link>
     </div>
   )
 }
