@@ -349,6 +349,102 @@ describe('runAgentTurn', () => {
     }
   });
 
+  it('触顶总结逐块流式推送 delta，且先于 done 到达', async () => {
+    process.env.AGENT_MAX_STEPS = '4';
+    const toolJson = '{"tool":"search_news","args":{"query":"铜"}}';
+    const events: Array<{ type: string; text?: string }> = [];
+    llm.chatCompletion
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockImplementationOnce(async (opts: { onDelta?: (t: string) => void }) => {
+        opts.onDelta?.('基于已有数据');
+        opts.onDelta?.('的总结。');
+        return { content: '基于已有数据的总结。' };
+      });
+
+    try {
+      const result = await runAgentTurn({
+        userMessage: '分析铜',
+        onEvent: (e) => events.push(e as { type: string; text?: string }),
+      });
+
+      const types = events.map((e) => e.type);
+      const deltas = events.filter((e) => e.type === 'delta').map((e) => e.text);
+      expect(deltas[0]).toContain('本轮工具调用较多');
+      expect(deltas.slice(1)).toEqual(['基于已有数据', '的总结。']);
+      expect(types.lastIndexOf('delta')).toBeLessThan(types.indexOf('done'));
+      expect(result.truncated).toBe(true);
+      expect(result.reply).toContain('基于已有数据的总结');
+    } finally {
+      delete process.env.AGENT_MAX_STEPS;
+    }
+  });
+
+  it('触顶总结合规改写：重试前发 answer_reset 并重新流式', async () => {
+    process.env.AGENT_MAX_STEPS = '4';
+    const toolJson = '{"tool":"search_news","args":{"query":"铜"}}';
+    const events: Array<{ type: string; text?: string }> = [];
+    llm.chatCompletion
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockResolvedValueOnce({ content: toolJson })
+      .mockImplementationOnce(async (opts: { onDelta?: (t: string) => void }) => {
+        opts.onDelta?.('铜板块景气向上，建议买入紫金矿业。');
+        return { content: '铜板块景气向上，建议买入紫金矿业。' };
+      })
+      .mockImplementationOnce(async (opts: { onDelta?: (t: string) => void }) => {
+        opts.onDelta?.('铜板块处于景气验证阶段。');
+        return { content: '铜板块处于景气验证阶段。' };
+      });
+
+    try {
+      const result = await runAgentTurn({
+        userMessage: '分析铜',
+        onEvent: (e) => events.push(e as { type: string; text?: string }),
+      });
+
+      const violating = events.findIndex((e) => e.type === 'delta' && e.text?.includes('建议买入'));
+      const fixed = events.findIndex((e) => e.type === 'delta' && e.text?.includes('景气验证阶段'));
+      expect(violating).toBeGreaterThan(-1);
+      expect(fixed).toBeGreaterThan(violating);
+      expect(events.slice(violating + 1, fixed).some((e) => e.type === 'answer_reset')).toBe(true);
+      expect(result.reply).toContain('景气验证阶段');
+      expect(result.reply).not.toContain('建议买入');
+    } finally {
+      delete process.env.AGENT_MAX_STEPS;
+    }
+  });
+
+  it('最终回答合规改写前发 answer_reset，避免前后两版拼接渲染', async () => {
+    const events: Array<{ type: string; text?: string }> = [];
+    llm.chatCompletion
+      .mockImplementationOnce(async (opts: { onDelta?: (t: string) => void }) => {
+        opts.onDelta?.('建议买入存储龙头。');
+        return { content: '建议买入存储龙头。' };
+      })
+      .mockImplementationOnce(async (opts: { onDelta?: (t: string) => void }) => {
+        opts.onDelta?.('存储链条处于验证阶段。');
+        return { content: '存储链条处于验证阶段。' };
+      });
+
+    const result = await runAgentTurn({
+      userMessage: '存储能买吗？',
+      onEvent: (e) => events.push(e as { type: string; text?: string }),
+    });
+
+    const violating = events.findIndex((e) => e.type === 'delta' && e.text?.includes('建议买入'));
+    const fixed = events.findIndex((e) => e.type === 'delta' && e.text?.includes('验证阶段'));
+    expect(violating).toBeGreaterThan(-1);
+    expect(fixed).toBeGreaterThan(violating);
+    expect(events.slice(violating + 1, fixed).some((e) => e.type === 'answer_reset')).toBe(true);
+    expect(result.reply).toContain('验证阶段');
+  });
+
   it('未配置 API key 时抛错', async () => {
     llmConfig.getEffectiveLlmConfig.mockResolvedValueOnce({
       apiKey: '',

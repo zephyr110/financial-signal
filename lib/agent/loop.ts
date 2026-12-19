@@ -70,6 +70,8 @@ export type AgentTurnEvent =
   | { type: 'context_compact_end'; messageCount: number; summary: string; failed?: boolean }
   | { type: 'tool_start'; tool: string; args: Record<string, unknown> }
   | { type: 'tool_end'; tool: string; ok: boolean; summary: string }
+  /** 回喂重试前丢弃已流出的半截回答，前端清空当前正文重新流式 */
+  | { type: 'answer_reset' }
   | { type: 'delta'; text: string }
   | {
       type: 'done';
@@ -137,6 +139,17 @@ export async function runAgentTurn(
   }
 
   const emit = opts.onEvent ?? (() => {});
+  // 流式回答的 delta 透出守卫：工具调用 JSON 与协议标记在完整返回前不透出，
+  // 避免前端出现半截 {"tool":...} 文本；正文若有前置说明，之前的 delta 已正常发出
+  const streamDelta = (state: { buffer: string }, text: string) => {
+    state.buffer += text;
+    if (looksLikeJson(state.buffer.trim())) return;
+    if (hasToolProtocolTokens(state.buffer)) return;
+    // 标记可能被拆成多个 delta（如 <||DS），补全前同样不能透出
+    if (hasPartialToolProtocolToken(state.buffer)) return;
+    emit({ type: 'delta', text });
+  };
+  const resetAnswer = () => emit({ type: 'answer_reset' });
   const toolScope = { webSearch: opts.webSearch === true };
 
   let sessionId: number;
@@ -264,23 +277,14 @@ export async function runAgentTurn(
         ...turnMessages,
       ];
 
-      // 每步都流式：最终回答逐字推送；工具调用 JSON 在完整返回前不透出 delta，
-      // 避免前端出现半截 {"tool":...} 文本
-      let stepBuffer = '';
+      // 每步都流式：最终回答逐字推送；工具调用 JSON 在完整返回前不透出 delta
+      const stepStream = { buffer: '' };
       const callStartedAt = Date.now();
       const llmResult = await chatCompletion({
         messages,
         maxTokens: 4096,
         stream: true,
-        onDelta: (text: string) => {
-          stepBuffer += text;
-          if (looksLikeJson(stepBuffer.trim())) return;
-          // 工具标记不逐字透出；正文若有前置说明，之前的 delta 已正常发出
-          if (hasToolProtocolTokens(stepBuffer)) return;
-          // 标记可能被拆成多个 delta（如 <||DS），补全前同样不能透出
-          if (hasPartialToolProtocolToken(stepBuffer)) return;
-          emit({ type: 'delta', text });
-        },
+        onDelta: (text: string) => streamDelta(stepStream, text),
       });
       await recordCall(llmResult, Date.now() - callStartedAt);
       const content = llmResult.content;
@@ -304,6 +308,7 @@ export async function runAgentTurn(
           const feedback = '【格式错误】你的输出是 JSON 形状但无法解析为合法工具调用（可能被截断）。请重新输出严格 JSON：{"tool":"<工具名>","args":{...}}；或改为输出纯文本最终回答。';
           turnMessages.push({ role: 'user', content: feedback });
           await appendAgentMessage(sessionId, 'system', feedback, undefined, branchParentId);
+          resetAnswer();
           continue;
         }
         // 原生工具标记（如 <||DSML||calls>）无法解析成调用（截断/畸形）→ 回喂纠错。
@@ -327,6 +332,7 @@ export async function runAgentTurn(
             '【格式错误】你把模型内部的工具调用标记当成正文输出了，用户看不到这类内容。需要调用工具时只输出严格 JSON：{"tool":"<工具名>","args":{...}}；不再调用工具时，请直接用中文 markdown 总结给用户。';
           turnMessages.push({ role: 'user', content: feedback });
           await appendAgentMessage(sessionId, 'system', feedback, undefined, branchParentId);
+          resetAnswer();
           continue;
         }
         // 最终回答：剥离误附的工具协议 → 截断检测 → markdown 修复
@@ -337,6 +343,7 @@ export async function runAgentTurn(
           corrections++;
           turnMessages.push({ role: 'user', content: COMPLIANCE_FEEDBACK });
           await appendAgentMessage(sessionId, 'system', COMPLIANCE_FEEDBACK, undefined, branchParentId);
+          resetAnswer();
           continue;
         }
         reply = violatesTradePolicy
@@ -378,6 +385,7 @@ export async function runAgentTurn(
           const feedback = `【工具不存在】工具 "${call.tool}" 未注册。可用工具：${buildToolPrompt(toolScope).split('\n').map((l) => l.split(':')[0]).join(', ')}。请重试。`;
           turnMessages.push({ role: 'user', content: feedback });
           await appendAgentMessage(sessionId, 'system', feedback, undefined, branchParentId);
+          resetAnswer();
           continue;
         }
 
@@ -388,6 +396,7 @@ export async function runAgentTurn(
           const feedback = `【参数错误】工具 "${tool.name}" 参数无效：${argError}。请按参数 schema 重新构造：{"tool":"${tool.name}","args":{...}}。`;
           turnMessages.push({ role: 'user', content: feedback });
           await appendAgentMessage(sessionId, 'system', feedback, undefined, branchParentId);
+          resetAnswer();
           continue;
         }
 
@@ -463,26 +472,31 @@ export async function runAgentTurn(
           '若给出买入/卖出/加仓/持有/目标价等建议或操作指令，必须写明基于以上工具结果的具体数据依据（指标、数值、来源与时间）及验证/失效条件与风险；缺少数据依据时只写研究层面的趋势、关注方向与验证条件。',
       },
     ];
-    // 先缓冲再校验：总结若含交易指令，违规文本不能已经流到前端
+    // 触顶总结与普通回答一样边生成边推送（先缓冲整段会让用户在工具跑完后干等）。
+    // 合规仍是事后校验：违规文本可能已短暂透出，done.reply 会用改写/拦截文案覆盖；
+    // 重试前发 answer_reset 清掉前端已渲染的旧文本。
+    const announceSummary = () => emit({ type: 'delta', text: `${TRUNCATED_REPLY_PREFIX}\n\n` });
     const synthesize = async (messages: Array<{ role: string; content: string }>) => {
       llmCalls++;
-      let buffer = '';
+      const stream = { buffer: '' };
       const startedAt = Date.now();
       const result = await chatCompletion({
         messages,
         maxTokens: 4096,
         stream: true,
-        onDelta: (text: string) => {
-          buffer += text;
-        },
+        onDelta: (text: string) => streamDelta(stream, text),
       });
       await recordCall(result, Date.now() - startedAt);
-      return stripToolProtocolFromAnswer((result.content || buffer).trim());
+      return stripToolProtocolFromAnswer((result.content || stream.buffer).trim());
     };
 
+    resetAnswer();
+    announceSummary();
     let synthFormatted = formatFinalAnswer(await synthesize(synthMessages));
     if (synthFormatted.text.trim() && findActionableTradeInstruction(synthFormatted.text)) {
       // 与普通最终回答一样给一次改写机会，而不是直接掉进固定拦截文案
+      resetAnswer();
+      announceSummary();
       const retryRaw = await synthesize([
         ...synthMessages,
         { role: 'assistant', content: synthFormatted.text },

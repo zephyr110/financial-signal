@@ -448,6 +448,17 @@ function AgentChatPage() {
                 processing: { ...m.processing, tools, active: true, thinking: true },
               };
             });
+          } else if (event === "answer_reset") {
+            // 合规改写或纠错重来：丢弃已流出的半截回答，等新回答重新流式
+            streamText = "";
+            updateTurn((m) => ({
+              ...m,
+              content: "",
+              streaming: false,
+              processing: m.processing
+                ? { ...m.processing, active: true, thinking: true }
+                : undefined,
+            }));
           } else if (event === "delta") {
             const chunk = payload.text || "";
             streamText += chunk;
