@@ -1,66 +1,40 @@
-import { useState } from "react";
+import type { ReactNode } from "react";
 import {
+  Archive,
+  CheckCircle2,
+  CircleAlert,
+  Loader2,
   Sparkles,
   Wrench,
-  Loader2,
-  CheckCircle2,
   XCircle,
-  ChevronDown,
-  Archive,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Separator } from "@/components/ui/separator";
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace";
+import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import type { ProcessingBlock, ToolCallInfo } from "@/types/agent-chat";
 import { getToolLabel } from "@/lib/agent/tool-labels";
 import { stripToolProtocolFromAnswer } from "@/lib/agent/format";
 import { displayToolArgs, sanitizeToolSummary } from "@/lib/safe-json";
+import { cn } from "@/lib/utils";
 
 interface AgentProcessingBlockProps {
   processing: ProcessingBlock;
 }
 
-function StatusBadge({ tool }: { tool: ToolCallInfo }) {
-  if (tool.status === "done") {
-    return (
-      <Badge
-        variant="outline"
-        className="h-5 gap-1 border-positive/25 bg-positive/5 text-positive"
-      >
-        <CheckCircle2 data-icon="inline-start" />
-        完成
-      </Badge>
-    );
-  }
-  if (tool.status === "error") {
-    return (
-      <Badge variant="destructive" className="h-5 gap-1">
-        <XCircle data-icon="inline-start" />
-        失败
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="secondary" className="h-5 gap-1 text-muted-foreground">
-      <Loader2 data-icon="inline-start" className="animate-spin" />
-      执行中
-    </Badge>
-  );
-}
-
 /**
- * 单轮思考 + 工具调用。始终默认折叠，避免步骤区挤占对话；进行中时沿卡片边缘循环流光，
- * 折叠状态下也能看出正在思考。用户手动展开可查看步骤。
+ * 单轮思考 + 工具调用（AI Elements Task/Trace 模式）。默认折叠，避免步骤区挤占对话；
+ * 进行中标题扫光 + 旋转图标，折叠状态下也能看出正在工作。全程不受控，用户手动展开后不会自动收起。
  */
 export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) {
   const { tools, active, thinking, compaction } = processing;
-  const [open, setOpen] = useState(false);
-  const [compactOpen, setCompactOpen] = useState(false);
 
   const doneCount = tools.filter((t) => t.status === "done").length;
   const errorCount = tools.filter((t) => t.status === "error").length;
@@ -68,9 +42,13 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
     (t) => t.status !== "done" && t.status !== "error"
   ).length;
 
-  // 回答开始流式输出后思考已结束，此时不再显示“思考中”和动效
+  // 回答开始流式输出后思考已结束，此时不再显示“思考中”和扫光
   const processActive =
     active && (thinking || runningCount > 0 || compaction?.status === "running");
+  // 部分工具失败但仍有成功结果时视为已完成，只在详情里标失败数；全失败才整行标错
+  const summaryIsError =
+    (errorCount > 0 && doneCount === 0) ||
+    (compaction?.status === "failed" && tools.length === 0);
 
   const summaryLabel = processActive
     ? compaction?.status === "running"
@@ -86,93 +64,70 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
         ? `已调用 ${tools.length} 个工具`
         : "思考过程";
 
+  const summaryDetail = !processActive
+    ? errorCount > 0
+      ? doneCount > 0
+        ? `${doneCount} 完成 · ${errorCount} 失败`
+        : `${errorCount} 失败`
+      : doneCount > 0
+        ? `${doneCount} 完成`
+        : undefined
+    : undefined;
+
   return (
-    <div className="w-full min-w-0">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <div
-          className={cn(
-            "overflow-hidden rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10 transition-[box-shadow,ring-color] duration-300",
-            processActive && "agent-think-active ring-primary/20 shadow-sm",
-            open && !processActive && "shadow-xs"
-          )}
-        >
-          <CollapsibleTrigger
-            className={cn(
-              "flex h-9 w-full cursor-pointer items-center gap-2 px-3.5 text-left text-sm outline-none",
-              "transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-              open && "bg-muted/30"
-            )}
+    <Trace>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          {/* min-h-7 与 28px 头像同高，头像与摘要行中心对齐 */}
+          <TraceLine
+            status={processActive ? "running" : summaryIsError ? "error" : undefined}
+            className="min-h-7"
           >
-            <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-              {summaryLabel}
-            </span>
+            <TraceIcon>
+              {processActive ? (
+                <Loader2 className="animate-spin" />
+              ) : summaryIsError ? (
+                <CircleAlert />
+              ) : (
+                <CheckCircle2 />
+              )}
+            </TraceIcon>
+            <TraceTitle className="font-medium">{summaryLabel}</TraceTitle>
+            {summaryDetail && (
+              <TraceDescription className={cn(errorCount > 0 && "text-destructive/80")}>
+                {summaryDetail}
+              </TraceDescription>
+            )}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Trace className="gap-1.5">
+            {compaction && <CompactionRow compaction={compaction} />}
 
-            {!active && (tools.length > 0 || compaction?.status === "done") && (
-              <Badge
-                variant="outline"
-                className={cn(
-                  "hidden h-5 shrink-0 sm:inline-flex",
-                  errorCount > 0
-                    ? "border-destructive/30 bg-destructive/5 text-destructive"
-                    : "border-positive/25 bg-positive/5 text-positive"
-                )}
-              >
-                {errorCount > 0 ? `${errorCount} 失败` : compaction && tools.length === 0 ? "已压缩" : `${doneCount} 完成`}
-              </Badge>
+            {/* 首个工具出现前只占一行，避免事件间反复插拔造成纵向跳动 */}
+            {processActive && !compaction && tools.length === 0 && (
+              <TraceLine status="pending">
+                <TraceIcon>
+                  <Sparkles />
+                </TraceIcon>
+                <TraceTitle>正在分析并规划下一步</TraceTitle>
+              </TraceLine>
             )}
 
-            <ChevronDown
-              className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform duration-300",
-                open && "rotate-180"
-              )}
-            />
-          </CollapsibleTrigger>
-
-          <CollapsibleContent>
-            <div
-              className={cn(
-                "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
-                open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-              )}
-            >
-              <div className="overflow-hidden">
-                <Separator className="" />
-                <div className="space-y-1.5 px-3 py-2">
-                  {compaction && (
-                    <CompactionRow compaction={compaction} open={compactOpen} onOpenChange={setCompactOpen} />
-                  )}
-
-                  {/* 首个工具出现前只占一行固定高度，避免事件间反复插拔造成纵向跳动 */}
-                  {processActive && !compaction && tools.length === 0 && (
-                    <div className="flex h-8 items-center gap-2 rounded-md bg-muted/40 px-2.5 text-xs text-muted-foreground">
-                      <span className="size-1.5 shrink-0 rounded-full bg-primary/60" aria-hidden />
-                      正在分析并规划下一步
-                    </div>
-                  )}
-
-                  {tools.map((tool, i) => (
-                    <ToolStepRow key={`${tool.name}-${i}`} tool={tool} />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </CollapsibleContent>
-        </div>
-      </Collapsible>
-    </div>
+            {tools.map((tool, i) => (
+              <ToolStepRow key={`${tool.name}-${i}`} tool={tool} />
+            ))}
+          </Trace>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   );
 }
 
 function CompactionRow({
   compaction,
-  open,
-  onOpenChange,
 }: {
   compaction: NonNullable<ProcessingBlock["compaction"]>;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
 }) {
   const isRunning = compaction.status === "running";
   const isFailed = compaction.status === "failed";
@@ -182,104 +137,82 @@ function CompactionRow({
       ? `历史压缩失败，已使用完整上下文继续`
       : `已压缩 ${compaction.summarizedCount ?? ""} 条历史消息`;
 
-  return (
-    <Collapsible open={open} onOpenChange={onOpenChange}>
-      <div className="overflow-hidden rounded-md ring-1 ring-foreground/8">
-        <CollapsibleTrigger
-          className={cn(
-            "flex h-8 w-full items-center gap-2 px-2.5 text-left text-xs outline-none",
-            "transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-            open && "bg-muted/25"
-          )}
-        >
-          <Archive className="size-3 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate font-medium text-foreground">{label}</span>
-          {isRunning ? (
-            <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
-          ) : isFailed ? (
-            <XCircle className="size-3.5 shrink-0 text-destructive" />
-          ) : (
-            <ChevronDown
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
-                open && "rotate-180"
-              )}
-            />
-          )}
-        </CollapsibleTrigger>
-        {!isRunning && !isFailed && compaction.summary && (
-          <CollapsibleContent>
-            <Separator className="" />
-            <p className="bg-muted/20 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
-              {sanitizeToolSummary(stripToolProtocolFromAnswer(compaction.summary))}
-            </p>
-          </CollapsibleContent>
+  const line = (
+    <TraceLine status={isRunning ? "running" : isFailed ? "error" : undefined}>
+      <TraceIcon>
+        {isRunning ? (
+          <Loader2 className="animate-spin" />
+        ) : isFailed ? (
+          <CircleAlert />
+        ) : (
+          <Archive />
         )}
-      </div>
-    </Collapsible>
+      </TraceIcon>
+      <TraceTitle>{label}</TraceTitle>
+    </TraceLine>
+  );
+
+  if (isRunning || isFailed || !compaction.summary) return line;
+
+  return (
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="text-xs leading-relaxed whitespace-pre-wrap">
+        {sanitizeToolSummary(stripToolProtocolFromAnswer(compaction.summary))}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 }
 
 function ToolStepRow({ tool }: { tool: ToolCallInfo }) {
-  // 参数默认收起：执行中自动展开会让步骤区随每个事件长高
-  const [argsOpen, setArgsOpen] = useState(false);
+  const running = tool.status !== "done" && tool.status !== "error";
+  const failed = tool.status === "error";
 
   return (
-    <Collapsible open={argsOpen} onOpenChange={setArgsOpen}>
-      <div className="overflow-hidden rounded-md ring-1 ring-foreground/8">
-        <CollapsibleTrigger
-          className={cn(
-            "flex h-8 w-full items-center gap-2 px-2.5 text-left text-xs outline-none",
-            "transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
-            argsOpen && "bg-muted/25"
-          )}
-        >
-          <Wrench className="size-3 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-            {getToolLabel(tool.name)}
-          </span>
-          <StatusBadge tool={tool} />
-          <ChevronDown
-            className={cn(
-              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
-              argsOpen && "rotate-180"
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={running ? "running" : failed ? "error" : undefined}>
+          <TraceIcon>
+            {running ? (
+              <Loader2 className="animate-spin" />
+            ) : failed ? (
+              <XCircle />
+            ) : (
+              <Wrench />
             )}
-          />
-        </CollapsibleTrigger>
+          </TraceIcon>
+          <TraceTitle>{getToolLabel(tool.name)}</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="space-y-2">
+        <ToolPayload label="参数">
+          <CodeBlock size="sm" className="bg-muted/30 dark:bg-muted/30">
+            <CodeBlockContent wrap>{displayToolArgs(tool.args)}</CodeBlockContent>
+          </CodeBlock>
+        </ToolPayload>
+        {tool.summary && (
+          <ToolPayload label="结果摘要">
+            <CodeBlock
+              size="sm"
+              variant={failed ? "destructive" : "default"}
+              className={failed ? undefined : "bg-muted/30 dark:bg-muted/30"}
+            >
+              <CodeBlockContent wrap>{sanitizeToolSummary(tool.summary)}</CodeBlockContent>
+            </CodeBlock>
+          </ToolPayload>
+        )}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  );
+}
 
-        <CollapsibleContent>
-          <div
-            className={cn(
-              "grid transition-[grid-template-rows,opacity] duration-200 ease-in-out",
-              argsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-            )}
-          >
-            <div className="overflow-hidden">
-              <Separator className="" />
-              <div className="space-y-2 bg-muted/20 p-3">
-                <div>
-                  <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                    参数
-                  </p>
-                  <pre className="overflow-x-auto rounded-md bg-background/80 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-muted-foreground ring-1 ring-foreground/6 whitespace-pre-wrap">
-                    {displayToolArgs(tool.args)}
-                  </pre>
-                </div>
-                {tool.summary && (
-                  <div>
-                    <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
-                      结果摘要
-                    </p>
-                    <p className="rounded-md bg-background/80 px-2.5 py-2 text-[11px] leading-relaxed text-muted-foreground ring-1 ring-foreground/6 whitespace-pre-wrap break-all">
-                      {sanitizeToolSummary(tool.summary)}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </CollapsibleContent>
-      </div>
-    </Collapsible>
+function ToolPayload({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="mb-1 font-mono text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+        {label}
+      </p>
+      {children}
+    </div>
   );
 }
