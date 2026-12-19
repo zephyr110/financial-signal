@@ -135,7 +135,7 @@ export function formatCost(micros: number): string {
   return `¥${(micros / 1e6).toFixed(4)}`
 }
 
-/** 页脚一行摘要：未接入的源不计入“正常”分母，避免被读成故障。 */
+/** 任务中心数据源模块的一行摘要：未接入的源不计入“正常”分母，避免被读成故障。 */
 export function sourceHealthHint(sources: SourceHealth[]): string {
   if (sources.length === 0) return '暂无数据'
   let ok = 0
@@ -155,10 +155,31 @@ export function sourceHealthHint(sources: SourceHealth[]): string {
   return inactive > 0 ? `${ok}/${connected} 正常 · ${inactive} 未接入` : `${ok}/${connected} 正常`
 }
 
-/** 折叠摘要里单独点出简报快照的异常，实时源恢复后也不会被掩盖。 */
+export interface SourceHealthAlert {
+  tone: 'error' | 'stale' | 'demo'
+  text: string
+}
+
+/** 页脚紧凑告警：仅异常、滞后或示例数据时出现；正常或仅未接入不占位置。 */
+export function sourceHealthAlert(sources: SourceHealth[]): SourceHealthAlert | null {
+  let error = 0
+  let stale = 0
+  let demo = 0
+  for (const source of sources) {
+    if (source.status === 'error') error += 1
+    else if (source.status === 'stale') stale += 1
+    else if (source.status === 'demo') demo += 1
+  }
+  const issue = error + stale
+  if (issue > 0) return { tone: error > 0 ? 'error' : 'stale', text: `${issue} 个数据源需注意` }
+  if (demo > 0) return { tone: 'demo', text: '数据源含示例数据' }
+  return null
+}
+
+/** 简报数据质量折叠条的摘要；标题已写「本期简报数据质量」，不再重复「简报」。 */
 export function briefQualityHint(items: DataQualityItem[]): string {
   const issues = items.filter(
     (item) => item.status === 'error' || item.status === 'stale',
   ).length
-  return issues > 0 ? `简报 ${issues} 项需注意` : ''
+  return issues > 0 ? `${issues} 项需注意` : ''
 }

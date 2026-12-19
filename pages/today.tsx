@@ -2,7 +2,7 @@ import Head from 'next/head'
 import Link from 'next/link'
 import type { GetServerSideProps } from 'next'
 import type { LeverageView, SourceHealth, TodayPayload } from '@/lib/cockpit/types'
-import { formatDateCn, formatShortDate, formatTime, todayShanghai } from '@/lib/cockpit/format'
+import { formatDateCn, formatShortDate, formatTime, briefQualityHint, todayShanghai } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isChinaMarketOpen } from '@/lib/china-calendar'
 import { LIVE_INDEX_CODES } from '@/lib/cockpit/live-indices'
@@ -30,6 +30,7 @@ import LiveIndexCard from '@/components/cockpit/live-index-card'
 import LeverageStrip from '@/components/cockpit/leverage-strip'
 import { buttonVariants } from '@/components/ui/button'
 import {
+  BriefQualityList,
   ConfidencePill,
   Disclosure,
   EmptyState,
@@ -184,7 +185,6 @@ export default function TodayPage({
         isDemo={payload.isDemo}
         tabs={<TodayTabs />}
         sourceHealth={sourceHealth}
-        dataQuality={dataQuality}
       >
         <TodayAutoRefresh
           signature={`${payload.tradeDate}|${payload.issueNo}|${payload.generatedAt}|${marginAsOf ?? ''}`}
@@ -269,6 +269,19 @@ export default function TodayPage({
             </div>
             <p className="ck-confidence-note">四项由服务端按固定规则计算；缺数据、过期或来源冲突会压低分数，不由生成内容自评。</p>
           </Disclosure>
+
+          {dataQuality.length > 0 && (
+            <Disclosure
+              className="ck-hero-extra"
+              title="本期简报数据质量"
+              hint={briefQualityHint(dataQuality) || `${dataQuality.length} 个来源`}
+              headingLevel={3}
+              summaryLabel="本期简报数据质量，生成简报时的来源快照"
+            >
+              <p className="ck-quality-note">生成简报时的来源快照，不随后续同步变化。</p>
+              <BriefQualityList items={dataQuality} />
+            </Disclosure>
+          )}
 
           <div className="ck-hero-foot">
             <div className="ck-hero-actions">

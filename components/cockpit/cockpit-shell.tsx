@@ -1,16 +1,15 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Database } from 'lucide-react'
-import type { DataQualityItem, SourceHealth } from '@/lib/cockpit/types'
-import { briefQualityHint, formatTimeWithDate, sourceHealthHint } from '@/lib/cockpit/format'
+import { ArrowRight } from 'lucide-react'
+import type { SourceHealth } from '@/lib/cockpit/types'
+import { formatTimeWithDate, sourceHealthAlert } from '@/lib/cockpit/format'
 import AppShell from '@/components/app-shell'
 import { CONTENT_GUTTER } from '@/lib/layout-classes'
-import { BriefQualityList, DemoBanner, Disclosure, SourceHealthRail } from './bits'
-
+import { DemoBanner } from './bits'
 
 /**
  * 财经信号页面容器：共用 AppShell / 侧栏 / 顶栏 / 移动底栏，
- * 这里只保留驾驶舱的页头、来源状态与页脚。
+ * 这里只保留驾驶舱的页头、页脚与数据源异常告警。
  */
 export function CockpitShell({
   title,
@@ -22,7 +21,6 @@ export function CockpitShell({
   headerAction,
   tabs,
   sourceHealth = [],
-  dataQuality,
   children,
 }: {
   title: string
@@ -34,16 +32,11 @@ export function CockpitShell({
   headerAction?: ReactNode
   /** 页内视图切换（TodayTabs / ViewTabs）：置顶于左侧页头，一行说明文案紧随其下。 */
   tabs?: ReactNode
+  /** 只用来决定是否在页脚给出异常告警；完整状态在任务中心。 */
   sourceHealth?: SourceHealth[]
-  /** 简报生成时冻结的数据质量快照；只有 /today 传。 */
-  dataQuality?: DataQualityItem[]
   children: ReactNode
 }) {
-  const sourceHint = [briefQualityHint(dataQuality ?? []), sourceHealthHint(sourceHealth)]
-    .filter(Boolean)
-    .join(' · ')
-  // /today 多一份简报期快照，标题里点出来，否则用户不知道收起的内容还有它。
-  const sourceTitle = dataQuality?.length ? '数据源与简报质量' : '数据源状态'
+  const sourceAlert = sourceHealthAlert(sourceHealth)
 
   return (
     <AppShell title={title} actions={actions}>
@@ -72,21 +65,16 @@ export function CockpitShell({
             {isDemo && <DemoBanner />}
             {children}
             <footer className="mt-8 pt-3">
-              <Disclosure
-                className="ck-source-status"
-                title={sourceTitle}
-                hint={sourceHint}
-                headingLevel={2}
-                summaryLabel={`${sourceTitle}，${sourceHint}`}
-                icon={<Database className="size-3.5" />}
-              >
-                <SourceHealthRail sources={sourceHealth} />
-                {dataQuality && <BriefQualityList items={dataQuality} />}
-                <Link className="ck-rail-link" href="/tasks">
-                  查看任务中心
-                  <ArrowRight aria-hidden="true" />
-                </Link>
-              </Disclosure>
+              {sourceAlert && (
+                <div className={`ck-source-alert is-${sourceAlert.tone}`}>
+                  <span className={`ck-status-dot ck-status-${sourceAlert.tone}`} aria-hidden="true" />
+                  <span className="ck-source-alert-text">{sourceAlert.text}</span>
+                  <Link className="ck-source-alert-link" href="/tasks#source-health">
+                    查看数据源状态
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                 <span>财经信号 · 个人研究记录，不构成投资建议。</span>
                 <span>数据先于判断。</span>

@@ -381,33 +381,29 @@ export function SourceHealthRail({ sources }: { sources: SourceHealth[] }) {
   )
 }
 
-/** 简报生成时冻结的质量快照；与页脚的实时 sourceHealth 分开看。 */
+/** 简报生成时冻结的质量快照列表；标题与说明由外层 Disclosure 提供。 */
 export function BriefQualityList({ items }: { items: DataQualityItem[] }) {
   if (items.length === 0) return null
   return (
-    <div className="ck-quality-snapshot">
-      <h3 className="ck-quality-title">本期简报数据质量</h3>
-      <p className="ck-quality-note">生成简报时的来源快照，不随后续同步变化。</p>
-      <ul className="ck-rail-list">
-        {sortByStatus(items).map((item) => {
-          const detail = sourceMessage(item.status, item.message)
-          return (
-            <li className="ck-rail-row" key={item.id}>
-              <span className={`ck-status-dot ck-status-${item.status}`} aria-hidden="true" />
-              <div className="ck-rail-row-main">
-                <span className="ck-rail-row-title">
-                  {item.name} <span className="ck-chip-tier">T{item.tier}</span>
-                </span>
-                <span className="ck-rail-row-meta">
-                  {STATUS_TEXT[item.status]}
-                  {item.asOf ? ` · ${formatTime(item.asOf)}` : ''}
-                  {detail ? ` · ${sanitizeErrorMessage(detail)}` : ''}
-                </span>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </div>
+    <ul className="ck-rail-list">
+      {sortByStatus(items).map((item) => {
+        const detail = sourceMessage(item.status, item.message)
+        return (
+          <li className="ck-rail-row" key={item.id}>
+            <span className={`ck-status-dot ck-status-${item.status}`} aria-hidden="true" />
+            <div className="ck-rail-row-main">
+              <span className="ck-rail-row-title">
+                {item.name} <span className="ck-chip-tier">T{item.tier}</span>
+              </span>
+              <span className="ck-rail-row-meta">
+                {STATUS_TEXT[item.status]}
+                {item.asOf ? ` · ${formatTime(item.asOf)}` : ''}
+                {detail ? ` · ${sanitizeErrorMessage(detail)}` : ''}
+              </span>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
