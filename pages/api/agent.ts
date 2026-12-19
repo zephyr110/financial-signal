@@ -9,7 +9,8 @@ import { requestUserId } from '../../lib/request-user';
  * - stream=false（默认）：一轮结束后一次性返回 JSON
  * - stream=true：SSE 流式，事件序列：
  *   context_compact_start / context_compact_end（历史上下文压缩）→ tool_start / tool_end → delta → done
- *   （工具调用步骤的 delta 是短 JSON，前端以 tool_start 事件截断渲染）
+ *   （工具调用步骤的 delta 是短 JSON，前端以 tool_start 事件截断渲染；
+ *    answer_reset 表示回喂重试，前端需清空已流出的半截回答）
  *
  * 桌面模式下本端点自行做 Origin 校验(与会话鉴权叠加)：恶意网页可
  * 用简单表单 POST 触发 LLM 调用（每请求工具步数有上限，默认 12）消耗用户额度，非本机
@@ -122,6 +123,7 @@ export default async function handler(req, res) {
           });
         } else if (e.type === 'tool_start') send('tool_start', { tool: e.tool, args: e.args });
         else if (e.type === 'tool_end') send('tool_end', { tool: e.tool, ok: e.ok, summary: e.summary });
+        else if (e.type === 'answer_reset') send('answer_reset', {});
         else if (e.type === 'delta') send('delta', { text: e.text });
         else if (e.type === 'done') {
           send('done', {
