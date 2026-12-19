@@ -64,7 +64,8 @@ export function CockpitShell({
           <div className="ck-root">
             {isDemo && <DemoBanner />}
             {children}
-            <footer className="mt-8 pt-3">
+            {/* 不加 padding：无告警时 mt-8 与免责行 mt-3 折叠成 32px，与页底 pb-8 对称 */}
+            <footer className="mt-8">
               {sourceAlert && (
                 <div className={`ck-source-alert is-${sourceAlert.tone}`}>
                   <span className={`ck-status-dot ck-status-${sourceAlert.tone}`} aria-hidden="true" />
