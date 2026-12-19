@@ -264,6 +264,22 @@
   padding: var(--ck-panel-pad);
 }
 
+/* 计划与决策列表：分割线两端内缩到行内 px-4，不顶到卡片圆角 */
+.ck-agent-rows > li {
+  position: relative;
+}
+
+.ck-agent-rows > li + li::before {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 16px;
+  height: 1px;
+  background: var(--ck-line);
+  content: "";
+  pointer-events: none;
+}
+
 .ck-link {
   color: var(--ck-accent);
   text-decoration: underline;

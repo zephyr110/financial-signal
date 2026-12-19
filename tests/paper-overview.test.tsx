@@ -394,8 +394,63 @@ describe('PaperOverview', () => {
     expect(screen.getByText('¥81.72')).toBeInTheDocument()
     expect(screen.getByText('¥82.20')).toBeInTheDocument()
     expect(screen.getByText('¥528.00')).toBeInTheDocument()
+    expect(screen.getByText(/浮动盈亏 \+¥528\.00（\+0\.59%）/)).toBeInTheDocument()
     expect(screen.getByText('18.1%')).toBeInTheDocument()
     expect(screen.getByText(/市值按最近收盘价估值/)).toBeInTheDocument()
+  })
+
+  it('多只持仓汇总浮动盈亏，缺价持仓不计入分母', () => {
+    const data = summary()
+    const user = data.accounts[0]
+    data.accounts = [
+      account({
+        positions: [
+          {
+            ...user.positions[0],
+            remainingCostCents: 1_000_000,
+            marketValueCents: 950_000,
+            unrealizedCents: -50_000,
+            unrealizedPct: -5,
+          },
+          {
+            ...user.positions[0],
+            symbolCode: '000001.SZ',
+            priceCents: null,
+            marketValueCents: null,
+            unrealizedCents: null,
+            unrealizedPct: null,
+            weightPct: null,
+          },
+        ],
+      }),
+      data.accounts[1],
+    ]
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText(/浮动盈亏 -¥500\.00（-5\.00%）/)).toBeInTheDocument()
+  })
+
+  it('全部持仓缺价时浮动盈亏显示占位符', () => {
+    const data = summary()
+    const user = data.accounts[0]
+    data.accounts = [
+      account({
+        positions: [
+          {
+            ...user.positions[0],
+            priceCents: null,
+            marketValueCents: null,
+            unrealizedCents: null,
+            unrealizedPct: null,
+            weightPct: null,
+          },
+        ],
+      }),
+      data.accounts[1],
+    ]
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    expect(screen.getByText(/浮动盈亏 —/)).toBeInTheDocument()
   })
 
   it('核心-卫星：展示卫星仓位、上限与核心现金', () => {
@@ -413,6 +468,7 @@ describe('PaperOverview', () => {
     render(<PaperOverview summary={data} onChanged={vi.fn()} />)
 
     expect(screen.getByText(/卫星 18\.1% \/ 30% · 核心现金 ¥410,106\.63/)).toBeInTheDocument()
+    expect(screen.getByText(/浮动盈亏 \+¥528\.00（\+0\.59%）/)).toBeInTheDocument()
     expect(screen.getByText(/全部持股合计为卫星仓（上限 30%）/)).toBeInTheDocument()
     expect(screen.queryByText('卫星超限')).not.toBeInTheDocument()
   })

@@ -63,6 +63,12 @@ function benchmarkLabel(code: string): string {
   return BENCHMARK_LABEL[code] ?? (code || '基准')
 }
 
+/** formatCny 对负数是 ¥-1.00，汇总行里读着像笔误，统一成 -¥1.00 / +¥1.00。 */
+function formatSignedCny(cents: number): string {
+  if (cents === 0) return formatCny(0)
+  return `${cents > 0 ? '+' : '-'}${formatCny(Math.abs(cents))}`
+}
+
 function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment: PaperExperiment }) {
   const { accounts, nav, metrics, agent } = summary
   const user = accounts.find((account) => account.kind === 'user') ?? null
@@ -326,9 +332,20 @@ function PositionsSection({
     ? account.cashCents + account.frozenCashCents + positionValueCents
     : account.nav?.totalEquityCents ?? account.cashCents + positionValueCents
   const weightPct = totalEquityCents > 0 ? (positionValueCents / totalEquityCents) * 100 : null
-  const detail = sleeve
-    ? `卫星 ${(sleeve.satelliteUsedBp / 100).toFixed(1)}% / ${(sleeve.satelliteCapBp / 100).toFixed(0)}% · 核心现金 ${formatCny(sleeve.coreCashCents)} · 持仓市值 ${formatCny(positionValueCents)}`
-    : `现金 ${formatCny(account.cashCents)} · 持仓市值 ${formatCny(positionValueCents)} · 仓位 ${weightPct == null ? '—' : `${weightPct.toFixed(1)}%`}`
+  const pricedPositions = account.positions.filter((position) => position.unrealizedCents != null)
+  const unrealizedCents = pricedPositions.reduce((sum, position) => sum + (position.unrealizedCents ?? 0), 0)
+  const unrealizedCostCents = pricedPositions.reduce((sum, position) => sum + position.remainingCostCents, 0)
+  const unrealizedPct = pricedPositions.length > 0 && unrealizedCostCents > 0
+    ? (unrealizedCents / unrealizedCostCents) * 100
+    : null
+  const unrealizedDetail = pricedPositions.length === 0
+    ? '浮动盈亏 —'
+    : `浮动盈亏 ${formatSignedCny(unrealizedCents)}${unrealizedPct == null ? '' : `（${formatBpPct(unrealizedPct * 100)}）`}`
+  const detail = `${
+    sleeve
+      ? `卫星 ${(sleeve.satelliteUsedBp / 100).toFixed(1)}% / ${(sleeve.satelliteCapBp / 100).toFixed(0)}% · 核心现金 ${formatCny(sleeve.coreCashCents)} · 持仓市值 ${formatCny(positionValueCents)}`
+      : `现金 ${formatCny(account.cashCents)} · 持仓市值 ${formatCny(positionValueCents)} · 仓位 ${weightPct == null ? '—' : `${weightPct.toFixed(1)}%`}`
+  } · ${unrealizedDetail}`
   return (
     <section className="ck-section" aria-labelledby="paper-positions-title">
       <SectionHeader
@@ -415,8 +432,8 @@ function PositionsSection({
           </div>
           <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
             {livePricing
-              ? '市值按最新价估值（盘中优先实时快照）；缺价持仓不计入市值与权重。'
-              : '市值按最近收盘价估值；缺价持仓不计入市值与权重。'}
+              ? '市值按最新价估值（盘中优先实时快照）；缺价持仓不计入市值、权重与浮动盈亏。'
+              : '市值按最近收盘价估值；缺价持仓不计入市值、权重与浮动盈亏。'}
             {sleeve && ` 核心-卫星口径：全部持股合计为卫星仓（上限 ${(sleeve.satelliteCapBp / 100).toFixed(0)}%），其余现金为核心仓；超限时只拒绝新买入，不强制卖出。`}
           </p>
         </div>
@@ -773,7 +790,7 @@ function PaperStatusBar({
   const benchmarkName = benchmarkLabel(benchmarkCode)
   const running = experiment.status === 'active'
   return (
-    <div className="sticky top-0 z-20 -mx-1 mb-2 border-b border-border/70 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <div className="sticky top-0 z-20 -mx-1 mb-2 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
           <Info className="size-3" aria-hidden="true" />
