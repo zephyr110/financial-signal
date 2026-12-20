@@ -559,7 +559,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
             <ul className="ck-card mt-2 overflow-hidden">{orderTop.map((order) => <OrderRow order={order} key={order.id} />)}</ul>
             {orderRest.length > 0 && (
               <Disclosure className="mt-2" title={`另外 ${orderRest.length} 笔委托`} hint="更早的批次">
-                <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                <ul className="divide-y overflow-hidden rounded-card border bg-card">
                   {orderRest.map((order) => <OrderRow order={order} key={order.id} />)}
                 </ul>
               </Disclosure>
@@ -579,7 +579,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
             <ul className="ck-card mt-2 overflow-hidden">{fillTop.map((fill) => <FillRow fill={fill} key={fill.id} />)}</ul>
             {fillRest.length > 0 && (
               <Disclosure className="mt-2" title={`另外 ${fillRest.length} 笔成交`} hint="更早的批次">
-                <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                <ul className="divide-y overflow-hidden rounded-card border bg-card">
                   {fillRest.map((fill) => <FillRow fill={fill} key={fill.id} />)}
                 </ul>
               </Disclosure>
@@ -659,7 +659,7 @@ function ExperimentLedger({
               <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
                 投资顾问账户停牌或数据失败时，新决策不会成交；影子账户的风控只影响它自己的自动执行。
               </p>
-              <div className="mt-2 grid gap-3 rounded-lg border p-3">
+              <div className="mt-2 grid gap-3 rounded-control border p-3">
                 {accounts.map((account) => (
                   <div className="flex items-start justify-between gap-3" key={account.id}>
                     <div>
@@ -683,7 +683,7 @@ function ExperimentLedger({
               {!reconciliation.user && !reconciliation.shadow ? (
                 <EmptyState title="尚无对账记录">每日收盘结算后写入；缺价时保留挂起状态。</EmptyState>
               ) : (
-                <div className="mt-2 grid gap-3 rounded-lg border p-3">
+                <div className="mt-2 grid gap-3 rounded-control border p-3">
                   {[
                     ['投资顾问账户', reconciliation.user],
                     ['规则基线账户', reconciliation.shadow],
@@ -720,7 +720,7 @@ function ExperimentLedger({
                 {[reviews.daily, reviews.weekly].filter(Boolean).map((review) => {
                   const item = review as NonNullable<typeof reviews.daily>
                   return (
-                    <article className="rounded-lg border p-3" key={item.id}>
+                    <article className="rounded-control border p-3" key={item.id}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h4 className="text-body font-semibold">{item.kind === 'daily' ? '本日复盘' : '本周复盘'}</h4>
                         <Tag tone="neutral">{formatShortDate(item.periodStart)}–{formatShortDate(item.periodEnd)}</Tag>

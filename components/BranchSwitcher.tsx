@@ -27,7 +27,7 @@ export function BranchSwitcher({ versions, disabled = false, onSelect, className
         aria-label="上一版本"
         disabled={disabled || !hasPrev}
         onClick={() => onSelect(ids[index - 1])}
-        className="flex size-6 items-center justify-center rounded-md transition-colors hover:bg-muted/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+        className="flex size-6 items-center justify-center rounded-item transition-colors hover:bg-muted/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       >
         <ChevronLeft className="size-3.5" />
       </button>
@@ -39,7 +39,7 @@ export function BranchSwitcher({ versions, disabled = false, onSelect, className
         aria-label="下一版本"
         disabled={disabled || !hasNext}
         onClick={() => onSelect(ids[index + 1])}
-        className="flex size-6 items-center justify-center rounded-md transition-colors hover:bg-muted/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+        className="flex size-6 items-center justify-center rounded-item transition-colors hover:bg-muted/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       >
         <ChevronRight className="size-3.5" />
       </button>

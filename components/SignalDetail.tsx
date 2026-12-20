@@ -111,7 +111,7 @@ export default function SignalDetail({
   return (
     <div className="space-y-6">
       {/* ── Header ── */}
-      <div className="bg-card border rounded-xl p-4 sm:p-5">
+      <div className="bg-card border rounded-card p-panel">
         <div className="flex items-start gap-3 mb-3">
           <SignalBadge score={signal.signal_score} size="lg" />
           <div className="min-w-0 flex-1">
@@ -123,7 +123,7 @@ export default function SignalDetail({
             </div>
             <div className="flex items-center gap-2 mt-2 flex-wrap">
               <span
-                className={`text-caption px-1.5 py-0.5 rounded font-medium ${CATEGORY_COLORS[signal.category] || "bg-gray-100 text-gray-700"}`}
+                className={`text-caption px-1.5 py-0.5 rounded-chip font-medium ${CATEGORY_COLORS[signal.category] || "bg-gray-100 text-gray-700"}`}
               >
                 {categoryLabel}
               </span>
@@ -172,7 +172,7 @@ export default function SignalDetail({
       </div>
 
       {/* ── Deep Analysis ── */}
-      <div className="bg-card border rounded-xl p-4 sm:p-5">
+      <div className="bg-card border rounded-card p-panel">
         <h3 className="type-section-title mb-3 flex items-center gap-1.5">
           <Zap className="h-4 w-4 text-primary" />
           深度分析
@@ -190,7 +190,7 @@ export default function SignalDetail({
 
       {/* ── Industry Backtest ── */}
       {backtest && backtest.length > 0 && (
-        <div className="bg-card border rounded-xl p-4 sm:p-5">
+        <div className="bg-card border rounded-card p-panel">
           <h3 className="type-section-title mb-3 flex items-center gap-1.5">
             <TrendingUp className="h-4 w-4 text-primary" />
             行业回测
@@ -224,10 +224,10 @@ export default function SignalDetail({
                           <span
                             className={
                               tier === "sufficient"
-                                ? "text-caption px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
+                                ? "text-caption px-1 py-0.5 rounded-chip bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
                                 : tier === "reference"
-                                  ? "text-caption px-1 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
-                                  : "text-caption px-1 py-0.5 rounded bg-muted text-muted-foreground"
+                                  ? "text-caption px-1 py-0.5 rounded-chip bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
+                                  : "text-caption px-1 py-0.5 rounded-chip bg-muted text-muted-foreground"
                             }
                           >
                             {TIER_LABELS[tier]}
@@ -273,7 +273,7 @@ export default function SignalDetail({
 
       {/* ── Event Thread Context ── */}
       {signal.event_thread && (
-        <div className="bg-card border rounded-xl p-4 sm:p-5">
+        <div className="bg-card border rounded-card p-panel">
           <h3 className="type-section-title mb-3 flex items-center gap-1.5">
             <AlertCircle className="h-4 w-4 text-primary" />
             所属事件线索
@@ -305,7 +305,7 @@ export default function SignalDetail({
       )}
 
       {/* ── Original News ── */}
-      <div className="bg-card border rounded-xl p-4 sm:p-5">
+      <div className="bg-card border rounded-card p-panel">
         <h3 className="type-section-title mb-3">
           原始快讯
         </h3>
@@ -324,7 +324,7 @@ export default function SignalDetail({
             </a>
           )}
         </div>
-        <div className="type-body bg-accent/30 rounded-lg p-3">
+        <div className="type-body bg-accent/30 rounded-control p-3">
           {signal.content || "原始快讯暂不可用"}
         </div>
       </div>

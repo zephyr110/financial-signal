@@ -241,7 +241,7 @@ export default function FocusStocks({
         {groups.map(({ tone, stocks: groupStocks, rows }) => (
           <section
             key={tone}
-            className={cn("rounded-md border px-2.5 py-2", TONE[tone].groupClass)}
+            className={cn("rounded-item border px-2.5 py-2", TONE[tone].groupClass)}
           >
             <div className="flex items-center justify-between gap-2">
               <h5

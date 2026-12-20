@@ -163,7 +163,7 @@ export default function SessionSidebarGroup({
               onClick={handleNew}
               tabIndex={searchOpen ? -1 : 0}
               className={cn(
-                "flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-sidebar-border px-2 text-xs font-medium",
+                "flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-item border border-sidebar-border px-2 text-xs font-medium",
                 "text-sidebar-foreground transition-opacity",
                 "hover:bg-sidebar-primary/10 hover:text-sidebar-primary",
                 "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-primary"
@@ -177,7 +177,7 @@ export default function SessionSidebarGroup({
               onClick={openSearch}
               tabIndex={searchOpen ? -1 : 0}
               className={cn(
-                "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground",
+                "inline-flex size-8 shrink-0 items-center justify-center rounded-item text-muted-foreground",
                 "transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
               )}
@@ -317,7 +317,7 @@ export default function SessionSidebarGroup({
                   type="button"
                   onClick={() => onLoadMore?.()}
                   disabled={loadingMore}
-                  className="w-full rounded-md px-2 py-1.5 text-center text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:opacity-50"
+                  className="w-full rounded-item px-2 py-1.5 text-center text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:opacity-50"
                 >
                   {loadingMore ? "加载中…" : "加载更多"}
                 </button>

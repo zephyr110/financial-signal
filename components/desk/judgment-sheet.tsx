@@ -70,7 +70,7 @@ export function JudgmentSheet({
               <section className="space-y-2">
                 <h3 className="text-caption font-medium tracking-wide text-muted-foreground">证据（{judgment.evidence.length}）</h3>
                 {judgment.evidence.length ? (
-                  <ul className="rounded-lg bg-muted/25">
+                  <ul className="rounded-control bg-muted/25">
                     {judgment.evidence.map((item) => (
                       <li key={item.id} className="relative flex items-start justify-between gap-3 px-3 py-2 text-body-sm leading-5 after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
                         <div className="min-w-0">
@@ -88,7 +88,7 @@ export function JudgmentSheet({
               {judgment.evaluations.length > 0 && (
                 <section className="space-y-2">
                   <h3 className="text-caption font-medium tracking-wide text-muted-foreground">事后验证</h3>
-                  <div className="overflow-hidden rounded-lg bg-muted/25">
+                  <div className="overflow-hidden rounded-control bg-muted/25">
                     <table className="w-full text-body-sm">
                       <thead className="text-xs text-muted-foreground">
                         <tr>

@@ -87,7 +87,7 @@ export default function SignalAlert({ items }: { items: any[] }) {
   return (
     <>
       {denied ? (
-        <div className="flex w-full items-center gap-1.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
+        <div className="flex w-full items-center gap-1.5 rounded-control border border-destructive/30 bg-destructive/5 px-3 py-1.5 text-xs text-destructive">
           <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
           浏览器已阻止通知权限，请在站点设置中允许后重试
         </div>

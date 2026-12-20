@@ -90,7 +90,7 @@ export default function SignalTimeline({ items, hasMore, loading, onLoadMore, em
 
   if (!items || items.length === 0) {
     return (
-      <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+      <div className="bg-card border rounded-card p-panel mb-section">
         <EmptyData
           message={emptyMessage ?? "暂无信号数据，等待新闻归档和分析完成…"}
           action={emptyAction}
@@ -101,7 +101,7 @@ export default function SignalTimeline({ items, hasMore, loading, onLoadMore, em
   }
 
   return (
-    <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+    <div className="bg-card border rounded-card p-panel mb-section">
       {/* 内边距给卡片 ring 留出绘制空间，也避免滚动条压住卡片右边 */}
       <div
         ref={scrollRef}
@@ -116,7 +116,7 @@ export default function SignalTimeline({ items, hasMore, loading, onLoadMore, em
                 data-signal-id={signalId}
                 data-located={locatedId != null && locatedId === signalId ? "true" : undefined}
                 className={cn(
-                  "rounded-xl transition-shadow duration-500",
+                  "rounded-card transition-shadow duration-500",
                   locatedId != null && locatedId === signalId && "ring-2 ring-primary/40",
                 )}
               >

@@ -267,9 +267,9 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
         </div>
 
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
-        <div className={`w-full pb-10 sm:pb-14 ${CONTENT_GUTTER}`}>
+        <div className={`w-full pb-page-bottom ${CONTENT_GUTTER}`}>
           {/* 页头与收盘简报同构：顶栏与视图 Tab 已给出页面名，这里只留日期、新鲜度与筛选口径 */}
-          <header className="flex flex-col gap-2 pb-5 pt-6">
+          <header className="flex flex-col gap-2 pb-5 pt-page-top">
             <h1 className="sr-only">新闻线索</h1>
             <TodayTabs />
             <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">

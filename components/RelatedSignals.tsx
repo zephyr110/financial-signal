@@ -23,7 +23,7 @@ export default function RelatedSignals({ items }: RelatedSignalsProps) {
   if (!items || items.length === 0) return null;
 
   return (
-    <div className="border rounded-xl p-4 sm:p-5">
+    <div className="border rounded-card p-panel">
       <h3 className="type-section-title mb-3">
         相关信号
       </h3>
@@ -34,7 +34,7 @@ export default function RelatedSignals({ items }: RelatedSignalsProps) {
             <Link
               key={item.id}
               href={`/signal/${item.id}`}
-              className="block border rounded-lg p-3 hover:bg-accent/40 transition-colors group"
+              className="block border rounded-control p-3 hover:bg-accent/40 transition-colors group"
             >
               <div className="flex items-start gap-2.5">
                 <SignalBadge score={item.signal_score} size="sm" />
@@ -44,7 +44,7 @@ export default function RelatedSignals({ items }: RelatedSignalsProps) {
                   </p>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     {item.category && (
-                      <span className="text-caption px-1.5 py-0.5 rounded bg-accent text-accent-foreground">
+                      <span className="text-caption px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground">
                         {CATEGORY_LABELS[item.category] || item.category}
                       </span>
                     )}

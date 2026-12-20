@@ -41,7 +41,7 @@ describe('后续关注模块', () => {
     const item = screen.getByText('关注二期产能落地公告').closest('li')
     expect(item).toHaveClass('items-start')
     const dot = (item as HTMLElement).querySelector('span[aria-hidden="true"]')
-    expect(dot).toHaveClass('mt-[0.55em]', 'size-1.5', 'rounded-full', 'shrink-0')
+    expect(dot).toHaveClass('mt-1.5', 'size-1.5', 'rounded-full', 'shrink-0')
   })
 
   it('详情页左右分栏：观察点在左，重点个股在右，窄屏回落单列', () => {

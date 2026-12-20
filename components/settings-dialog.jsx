@@ -67,7 +67,7 @@ function RefreshSettingsCard({
     label: option.label,
   }));
   return (
-    <div className="space-y-3 rounded-lg bg-muted p-4">
+    <div className="space-y-3 rounded-control bg-muted p-4">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-medium">{title}</span>
         <Badge variant="outline" className="rounded-full px-2 py-0 text-micro font-normal text-muted-foreground">
@@ -85,7 +85,7 @@ function RefreshSettingsCard({
               aria-pressed={active}
               disabled={disabled}
               className={cn(
-                "rounded-md border bg-background px-3 py-2 text-left transition-colors",
+                "rounded-item border bg-background px-3 py-2 text-left transition-colors",
                 active
                   ? "border-primary text-foreground shadow-sm"
                   : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -530,7 +530,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       aria-current={active ? "true" : undefined}
                       onClick={() => setPanel(item.id)}
                       className={cn(
-                        "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+                        "flex w-full items-center gap-2.5 rounded-item px-2.5 py-2 text-sm transition-colors",
                         active
                           ? "bg-accent font-medium text-accent-foreground"
                           : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -549,10 +549,10 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
           <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
             <div className="p-6 sm:pt-14">
               {error && (
-                <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</div>
+                <div className="mb-4 rounded-control border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</div>
               )}
               {okMsg && (
-                <div className="mb-4 flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
+                <div className="mb-4 flex items-center gap-1.5 rounded-control border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="size-3.5 shrink-0" />
                   {okMsg}
                 </div>
@@ -561,7 +561,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
               <div className="grid">
                 {/* ── 账号 ── */}
                 <section className={sectionClass("account")}>
-                  <div className="flex items-center gap-4 rounded-lg bg-muted p-4">
+                  <div className="flex items-center gap-4 rounded-control bg-muted p-4">
                     <Avatar className="size-14 shrink-0">
                       <AvatarFallback className="bg-primary text-xl font-semibold text-primary-foreground">
                         {accountInitial}
@@ -576,7 +576,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-4">
+                  <div className="flex items-center justify-between gap-3 rounded-control bg-muted p-4">
                     <div className="min-w-0">
                       <p className="flex items-center gap-1.5 text-sm font-medium">
                         <Wallet className="size-4 text-muted-foreground" />
@@ -598,7 +598,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     </Button>
                   </div>
 
-                  <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div className="space-y-3 rounded-control bg-muted p-4">
                     <div className="space-y-2">
                       <label htmlFor="account-username" className="text-sm font-medium">登录名</label>
                       <Input
@@ -659,7 +659,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
                 {/* ── 外观 ── */}
                 <section className={sectionClass("appearance")}>
-                  <div className="space-y-2.5 rounded-lg bg-muted p-4">
+                  <div className="space-y-2.5 rounded-control bg-muted p-4">
                     <label className="text-sm font-medium">主题</label>
                     <div className="grid grid-cols-3 gap-2" role="group" aria-label="主题">
                       {THEME_MODES.map(([mode, Icon, label]) => {
@@ -671,7 +671,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                             onClick={() => setTheme(mode)}
                             aria-pressed={active}
                             className={cn(
-                              "flex flex-col items-center gap-2 rounded-md border bg-background px-3 py-3 text-xs transition-colors",
+                              "flex flex-col items-center gap-2 rounded-item border bg-background px-3 py-3 text-xs transition-colors",
                               active
                                 ? "border-primary text-foreground shadow-sm"
                                 : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -689,7 +689,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
                 {/* ── 模型 ── */}
                 <section className={sectionClass("model")}>
-                  <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div className="space-y-3 rounded-control bg-muted p-4">
                     <div className="space-y-2">
                       <label htmlFor="llm-model" className="text-sm font-medium">模型 (LLM_MODEL)</label>
                       <Input
@@ -724,7 +724,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                         {apiKeySet && clearButton("llmApiKey", "清除已保存的 Key")}
                       </div>
                     </div>
-                    <div className="space-y-2 rounded-md border border-border bg-background p-3">
+                    <div className="space-y-2 rounded-item border border-border bg-background p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-sm font-medium">
                           <Wallet className="size-4 text-muted-foreground" />
@@ -780,7 +780,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
                 {/* ── 联网搜索 ── */}
                 <section className={sectionClass("websearch")}>
-                  <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div className="space-y-3 rounded-control bg-muted p-4">
                     <div className="space-y-2">
                       <span className="text-sm font-medium">服务商 (WEB_SEARCH_PROVIDER)</span>
                       <div className="grid grid-cols-3 gap-2">
@@ -798,7 +798,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                               aria-pressed={active}
                               disabled={!loaded}
                               className={cn(
-                                "rounded-md border bg-background px-3 py-2 text-xs transition-colors",
+                                "rounded-item border bg-background px-3 py-2 text-xs transition-colors",
                                 active
                                   ? "border-primary text-foreground shadow-sm"
                                   : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -831,7 +831,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
                 {/* ── 数据与存储 ── */}
                 <section className={sectionClass("turso")}>
-                  <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div className="space-y-3 rounded-control bg-muted p-4">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-sm font-medium">数据库存储</span>
                       <Badge variant="outline" className="rounded-full px-2 py-0 text-micro font-normal text-muted-foreground">
@@ -856,7 +856,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                             aria-pressed={active}
                             disabled={!loaded || storage.locked || storageLoadFailed}
                             className={cn(
-                              "rounded-md border bg-background px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                              "rounded-item border bg-background px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60",
                               active
                                 ? "border-primary text-foreground shadow-sm"
                                 : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
@@ -935,7 +935,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     {saveButton(saveStorage, storage.locked || storageLoadFailed)}
                   </div>
 
-                  <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div className="space-y-3 rounded-control bg-muted p-4">
                     <div className="space-y-2">
                       <label htmlFor="tushare-token" className="text-sm font-medium">Tushare Pro Token (TUSHARE_TOKEN)</label>
                       <div className="flex gap-2">
@@ -997,12 +997,12 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       save={saveButton(saveScheduler)}
                     />
                   ) : isDesktop ? (
-                    <div className="rounded-lg bg-muted p-4">
+                    <div className="rounded-control bg-muted p-4">
                       <p className="text-sm font-medium">内置调度配置不可用</p>
                       <p className="mt-1 text-xs text-muted-foreground">重启应用后再试；不影响手动刷新。</p>
                     </div>
                   ) : (
-                    <div className="rounded-lg bg-muted p-4">
+                    <div className="rounded-control bg-muted p-4">
                       <p className="text-sm font-medium">Web 部署无常驻调度</p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         请用外部 Cron 调用 /api/cron/*，或在桌面版使用内置调度。数据库仍默认存本地（Vercel 除外）。
@@ -1010,7 +1010,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     </div>
                   )}
 
-                  <div className="space-y-3 rounded-lg bg-muted p-4">
+                  <div className="space-y-3 rounded-control bg-muted p-4">
                     <p className="text-sm font-medium">外部 Cron（可选）</p>
                     <div className="space-y-2">
                       <label htmlFor="cron-secret" className="text-sm font-medium">CRON_SECRET</label>

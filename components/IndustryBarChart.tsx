@@ -163,7 +163,7 @@ export default function IndustryBarChart({ data, emptyMessage, onIndustryClick }
         <div className="flex items-center gap-2 text-micro text-muted-foreground">
           {Object.entries(SENTIMENT_TONE).map(([tone, meta]) => (
             <span key={tone} className="inline-flex items-center gap-1">
-              <span className="w-3 h-2 rounded-sm" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+              <span className="w-3 h-2 rounded-xs" style={{ backgroundColor: meta.color }} aria-hidden="true" />
               {meta.label}
             </span>
           ))}

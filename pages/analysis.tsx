@@ -553,8 +553,8 @@ export default function Analysis({
             className="min-h-0 flex-1 overflow-y-auto overscroll-none"
           >
         {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
-        <div className={`w-full pb-8 ${CONTENT_GUTTER}`}>
-          <header className="flex flex-col gap-2 pb-4 pt-6">
+        <div className={`w-full pb-page-bottom ${CONTENT_GUTTER}`}>
+          <header className="flex flex-col gap-2 pb-5 pt-page-top">
             <h1 className="sr-only">信号分析</h1>
             <TodayTabs />
             <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">
@@ -597,16 +597,16 @@ export default function Analysis({
 
           {/* Charts: 2-col grid + full-width trend (client-only to avoid hydration mismatch) */}
           {hasData && (
-            <ClientOnly fallback={<div className="h-40 rounded-xl bg-muted/20 animate-pulse mb-6" />}>
+            <ClientOnly fallback={<div className="h-40 rounded-card bg-muted/20 animate-pulse mb-section" />}>
               <div id="charts" className="scroll-mt-28">
               <h3 className="type-section-title mb-3">图表</h3>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                <div className="bg-card border rounded-xl p-4 sm:p-5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-section mb-section">
+                <div className="bg-card border rounded-card p-panel">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="type-section-title">
                       {viewMode === "industry" ? "行业信号分布" : "公司提及热度"}
                     </h3>
-                    <div className="flex items-center rounded-lg border text-xs overflow-hidden">
+                    <div className="flex items-center rounded-control border text-xs overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setViewMode("industry")}
@@ -679,7 +679,7 @@ export default function Analysis({
                   )}
                 </div>
                 {sentimentBreakdown.length > 0 && (
-                  <div id="sentiment" className="scroll-mt-28 bg-card border rounded-xl p-4 sm:p-5">
+                  <div id="sentiment" className="scroll-mt-28 bg-card border rounded-card p-panel">
                     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
                       <h3 className="type-section-title">情感分布</h3>
                       <span className="text-caption text-muted-foreground">按信号分类</span>
@@ -701,7 +701,7 @@ export default function Analysis({
                     </h3>
                     <TimeRangeFilter value={trendHours} onChange={setTrendHours} />
                   </div>
-                  <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+                  <div className="bg-card border rounded-card p-panel mb-section">
                     <IndustryTrendChart data={normTrend} watched={trendWatched} />
                   </div>
                 </div>
@@ -737,7 +737,7 @@ export default function Analysis({
 
           <div id="timeline" className="scroll-mt-28">
           {isSearchActive ? (
-            <div className="mb-6">
+            <div className="mb-section">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="type-section-title">
                   搜索结果

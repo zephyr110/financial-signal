@@ -29,7 +29,7 @@ export default function SharedAgentPage({ title, messages, notFound }: any) {
       </Head>
 
       <AppShell title="会话分享" subtitle={notFound ? undefined : title}>
-        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 sm:px-6 pb-12 pt-8">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-gutter pb-page-bottom pt-page-top">
           {notFound ? (
             <div className="text-center py-20">
               <p className="text-sm text-muted-foreground">分享链接无效或会话已被删除</p>
@@ -48,7 +48,7 @@ export default function SharedAgentPage({ title, messages, notFound }: any) {
               {items.map((r: any, i: number) =>
                 r.role === "user" ? (
                   <div key={i} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground whitespace-pre-wrap">
+                    <div className="max-w-[85%] rounded-hero rounded-br-chip bg-primary px-4 py-2.5 text-sm text-primary-foreground whitespace-pre-wrap">
                       {r.content}
                     </div>
                   </div>
@@ -57,7 +57,7 @@ export default function SharedAgentPage({ title, messages, notFound }: any) {
                     <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent">
                       <Bot className="size-4 text-muted-foreground" />
                     </div>
-                    <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-card border px-4 py-2.5">
+                    <div className="max-w-[85%] rounded-hero rounded-bl-chip bg-card border px-4 py-2.5">
                       <div className="markdown-body text-sm">
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}

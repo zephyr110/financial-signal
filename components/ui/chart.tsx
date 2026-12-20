@@ -161,7 +161,7 @@ export function ChartTooltipContent({
   return (
     <div
       className={cn(
-        'border-border/50 bg-background grid min-w-[8rem] items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-xl',
+        'border-border/50 bg-background grid min-w-[8rem] items-start gap-1.5 rounded-control border px-2.5 py-1.5 text-xs shadow-xl',
         className,
       )}
     >
@@ -199,7 +199,7 @@ export function ChartTooltipContent({
               ) : (
                 !hideIndicator && (
                   <div
-                    className={cn('shrink-0 rounded-[2px]', {
+                    className={cn('shrink-0 rounded-xs', {
                       'size-2.5': indicator === 'dot',
                       'w-1': indicator === 'line',
                       'w-0 border-[1.5px] border-dashed bg-transparent': indicator === 'dashed',
@@ -284,7 +284,7 @@ export function ChartLegendContent({
               <itemConfig.icon />
             ) : (
               <div
-                className="h-2 w-2 shrink-0 rounded-[2px]"
+                className="h-2 w-2 shrink-0 rounded-xs"
                 style={{ backgroundColor: item.color }}
               />
             )}

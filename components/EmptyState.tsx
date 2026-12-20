@@ -27,7 +27,7 @@ export default function EmptyState({
       role="status"
       aria-live="polite"
       className={cn(
-        "flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/30 px-6 py-14 sm:py-16 text-center",
+        "flex flex-col items-center justify-center rounded-card border border-dashed border-border/70 bg-muted/30 px-6 py-14 sm:py-16 text-center",
         className
       )}
     >

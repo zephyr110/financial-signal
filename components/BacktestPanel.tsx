@@ -96,7 +96,7 @@ export default function BacktestPanel() {
   const hasData = activeData && activeData.length > 0;
 
   return (
-    <div className="bg-card border rounded-xl mb-6 overflow-hidden">
+    <div className="bg-card border rounded-card mb-section overflow-hidden">
       {loading ? (
         <div className="flex min-h-28 items-center justify-center gap-2 text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -120,7 +120,7 @@ export default function BacktestPanel() {
                   type="button"
                   onClick={() => setTab("industry")}
                   className={cn(
-                    "inline-flex items-center gap-1 px-2.5 h-8 rounded-md text-xs transition-colors",
+                    "inline-flex items-center gap-1 px-2.5 h-8 rounded-item text-xs transition-colors",
                     tab === "industry"
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground hover:bg-accent"
@@ -133,7 +133,7 @@ export default function BacktestPanel() {
                   type="button"
                   onClick={() => setTab("score")}
                   className={cn(
-                    "inline-flex items-center gap-1 px-2.5 h-8 rounded-md text-xs transition-colors",
+                    "inline-flex items-center gap-1 px-2.5 h-8 rounded-item text-xs transition-colors",
                     tab === "score"
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground hover:bg-accent"
@@ -189,7 +189,7 @@ export default function BacktestPanel() {
                   return (
                     <div
                       key={`${row.industry}-${row.signal_score}`}
-                      className={cn(ROW_GRID, "gap-2 items-center py-2 px-1 border-t first:border-t-0 hover:bg-accent/20 rounded transition-colors")}
+                      className={cn(ROW_GRID, "gap-2 items-center py-2 px-1 border-t first:border-t-0 hover:bg-accent/20 rounded-chip transition-colors")}
                     >
                       <span className="text-xs font-medium text-foreground truncate">
                         {row.industry}
@@ -226,7 +226,7 @@ export default function BacktestPanel() {
                     return (
                       <div
                         key={`score-${row.signal_score ?? "null"}-${i}`}
-                        className={cn(ROW_GRID, "gap-2 items-center py-2 px-1 border-t first:border-t-0 hover:bg-accent/20 rounded transition-colors")}
+                        className={cn(ROW_GRID, "gap-2 items-center py-2 px-1 border-t first:border-t-0 hover:bg-accent/20 rounded-chip transition-colors")}
                       >
                         <ScoreBadge score={row.signal_score} />
                         <span className="w-6" />
@@ -312,7 +312,7 @@ function SampleCell({
     <Hint content={note}>
       <span
         className={cn(
-          "hidden sm:inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium tabular-nums",
+          "hidden sm:inline-flex items-center rounded-chip px-1.5 py-0.5 text-xs font-medium tabular-nums",
           tier === "sufficient" &&
             "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300",
           tier === "reference" &&

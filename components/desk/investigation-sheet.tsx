@@ -189,13 +189,13 @@ export function InvestigationSheet({
           )}
 
           {error && (
-            <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-body-sm text-destructive">
+            <div className="mb-3 rounded-control border border-destructive/30 bg-destructive/5 px-3 py-2 text-body-sm text-destructive">
               {error}
             </div>
           )}
 
           {!loading && !investigation && (
-            <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed px-4 py-5">
+            <div className="flex flex-col items-start gap-3 rounded-control border border-dashed px-4 py-5">
               <div>
                 <p className="text-title-sm font-medium">这条{target?.kind === 'judgment' ? '判断' : '预警'}还没有深挖记录</p>
                 <p className="mt-1 text-body-sm leading-5 text-muted-foreground">
@@ -239,7 +239,7 @@ export function InvestigationSheet({
               )}
 
               {investigation.status === 'failed' && (
-                <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
+                <div className="flex flex-col items-start gap-2 rounded-control border border-destructive/30 bg-destructive/5 px-3 py-2">
                   <p className="text-body-sm text-destructive">
                     {investigation.errorMessage ? sanitizeErrorMessage(investigation.errorMessage) : '调查失败'}
                   </p>
@@ -251,13 +251,13 @@ export function InvestigationSheet({
               )}
 
               {investigation.conclusion && (
-                <div className="markdown-body rounded-lg bg-muted/30 px-4 py-3">
+                <div className="markdown-body rounded-control bg-muted/30 px-4 py-3">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{sanitizeAnswerText(stripToolProtocolFromAnswer(investigation.conclusion))}</ReactMarkdown>
                 </div>
               )}
 
               {investigation.steps.length > 0 && (
-                <details className="group rounded-lg bg-muted/25">
+                <details className="group rounded-control bg-muted/25">
                   <summary className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                     <ChevronDown className="size-3.5 transition-transform duration-200 group-open:rotate-180" />
                     证据与工具步骤（{investigation.steps.length}）

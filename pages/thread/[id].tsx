@@ -80,7 +80,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       <>
         <Head><title>加载中… · 财经信号</title></Head>
         <AppShell title="事件线索">
-          <div className={`flex min-h-full w-full flex-col pb-12 pt-6 ${CONTENT_GUTTER}`}>
+          <div className={`flex min-h-full w-full flex-col pb-page-bottom pt-page-top ${CONTENT_GUTTER}`}>
             <div className="flex flex-1 items-center justify-center gap-2 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
               <span className="text-body">加载中…</span>
@@ -96,10 +96,10 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       <>
         <Head><title>事件线索 · 财经信号</title></Head>
         <AppShell title="事件线索">
-          <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
+          <div className={`w-full pb-page-bottom pt-page-top ${CONTENT_GUTTER}`}>
             <Link
               href="/analysis"
-              className="flex w-fit items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors mb-6"
+              className="flex w-fit items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors mb-section"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               返回分析面板
@@ -132,10 +132,10 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
       </Head>
 
       <AppShell title="事件线索">
-        <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
+        <div className={`w-full pb-page-bottom pt-page-top ${CONTENT_GUTTER}`}>
           <Link
             href={thread ? `/analysis?thread=${thread.id}#threads` : "/analysis"}
-            className="flex w-fit items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors mb-6"
+            className="flex w-fit items-center gap-1 text-caption text-muted-foreground hover:text-foreground transition-colors mb-section"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             返回分析面板
@@ -144,7 +144,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
           {thread ? (
             <>
               {/* ── 段① 起因：线索头部 + 最早信号 + 原文 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+              <div className="bg-card border rounded-card p-panel mb-section">
                 <div className="flex items-center gap-2 flex-wrap mb-2">
                   {thread.confidence === "high" ? (
                     <Zap className="h-4 w-4 text-amber-500 shrink-0" />
@@ -178,7 +178,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                     {thread.industries.map((ind: string) => (
                       <span
                         key={ind}
-                        className="text-caption px-1.5 py-0.5 rounded bg-accent text-accent-foreground"
+                        className="text-caption px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground"
                       >
                         {ind}
                       </span>
@@ -226,7 +226,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
               </div>
 
               {/* ── 段② 进展时间线 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+              <div className="bg-card border rounded-card p-panel mb-section">
                 <h3 className="type-section-title mb-3 flex items-center gap-1.5">
                   <History className="h-4 w-4 text-primary" />
                   进展时间线（{signals.length} 条）
@@ -241,7 +241,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                       <Link
                         key={s.id}
                         href={`/signal/${s.id}`}
-                        className="flex items-start gap-3 p-3 rounded-lg border bg-background hover:border-primary/50 hover:bg-accent/40 transition-colors"
+                        className="flex items-start gap-3 p-3 rounded-control border bg-background hover:border-primary/50 hover:bg-accent/40 transition-colors"
                       >
                         <div className="flex flex-col items-center shrink-0">
                           <SignalBadge score={s.signal_score} size="md" />
@@ -255,7 +255,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                           </p>
                           <div className="mt-1 flex items-center gap-2 flex-wrap">
                             <span className={cn(
-                              "text-caption px-1.5 py-0.5 rounded font-medium",
+                              "text-caption px-1.5 py-0.5 rounded-chip font-medium",
                               CATEGORY_COLORS[s.category] || CATEGORY_COLORS.macro
                             )}>
                               {CATEGORY_LABELS[s.category] || s.category}
@@ -280,7 +280,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
               </div>
 
               {/* ── 段③ 市场反应：最近交易日板块涨跌 + 行业回测 ── */}
-              <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+              <div className="bg-card border rounded-card p-panel mb-section">
                 <h3 className="type-section-title mb-3 flex items-center gap-1.5">
                   <TrendingUp className="h-4 w-4 text-primary" />
                   市场反应
@@ -347,7 +347,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                                     <span className="inline-flex items-center gap-1.5">
                                       {row.industry}
                                       <span className={cn(
-                                        "text-caption px-1 py-0.5 rounded",
+                                        "text-caption px-1 py-0.5 rounded-chip",
                                         tier === "sufficient"
                                           ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
                                           : tier === "reference"
@@ -401,7 +401,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
 
               {/* ── 段④ 后续关注 ── */}
               {hasFollowUp && (
-                <div className="bg-card border rounded-xl p-4 sm:p-5">
+                <div className="bg-card border rounded-card p-panel">
                   <h3 className="type-section-title mb-3 flex items-center gap-1.5">
                     <ListChecks className="h-4 w-4 text-primary" />
                     后续关注

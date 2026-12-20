@@ -48,7 +48,7 @@ export function NavChart({
   const points: NavPoint[] = range === 'all' ? usable : usable.slice(-range)
   if (points.length < 2) {
     return (
-      <div className="flex h-12 items-center justify-center rounded-lg border border-dashed text-caption text-muted-foreground">
+      <div className="flex h-12 items-center justify-center rounded-control border border-dashed text-caption text-muted-foreground">
         净值点不足两个，先等几个交易日
       </div>
     )
