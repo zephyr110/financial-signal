@@ -123,6 +123,8 @@ flowchart LR
 ```
 
 - **Daily close (`daily_close`)** pulls quotes, ingests official announcements and produces the verified closing brief.
+- **News pipeline (`news_pipeline`)** fetches sources → LLM scoring → deep-dives high-score signals → clusters event threads (6-hour throttle), on the background lane.
+- **Market snapshot (`market_snapshot`)** pulls daily sector quotes after the close and rebuilds the signal backtest; it writes nothing intraday.
 - **Desk tick (`desk_tick`)** aggregates industry breadth, turnover and momentum, writes judgments and evidence in one transaction, then evaluates matured judgments against realized returns.
 - **Investigations (`desk_investigation`)** run on the interactive lane so slow evidence collection never blocks the closing pipeline.
 
@@ -179,6 +181,15 @@ Copy `.env.example` to `.env.local` and fill in what you need. The app is behind
 | `BACKUP_DIR` | Directory for local database backups and manifests | `backups/` beside the database |
 
 Resolution order: explicit `DB_BACKEND` → Vercel (Turso required) → in-app setting → local file. A leftover `TURSO_DATABASE_URL` alone is ignored, so stale credentials cannot silently redirect an existing install. In-app credentials are written only to `db-config.json` (mode 0600, git-ignored) beside the database; switching the backend or changing Turso credentials requires an app restart.
+
+## Design system
+
+The UI follows shadcn/ui conventions: Base UI primitives live in `components/ui/`, and every type, spacing and radius value comes from tokens in `styles/globals.css` (cockpit layout primitives in `styles/cockpit.css` reference the same `--` variables). Components never hardcode sizes.
+
+- **Typography** — semantic scale `micro` 11 · `caption` 12 · `body-sm` 13 · `body` 14 · `title-sm` 15 · `title` 16 · `heading` 18 · `display-sm` 20 · `display` 24 · `display-lg` 28, plus fluid `hero` / `metric` / `index` steps for headline numbers. Tailwind `--text-*` utilities (`text-body`, `text-caption`, …) carry matched line-heights; semantic role classes (`type-page-title`, `type-section-title`, `type-body`, `type-caption`, `type-tooltip`, `type-metric`, …) also fix weight and colour. Body and `strong`/`b` stop at semibold 600; chart labels stay ≥ 11px.
+- **Spacing** — 4px base steps (0 · 2 · 4 · 6 · 8 · 10 · 12 · 16 · 20 · 24 · 32) plus role tokens: `gutter` page side padding (16 → 24 at ≥640px), `panel` card padding (16 → 20), `hero` hero/input padding (20 → 24), `page-top` 24, `page-bottom` 32, `section` 24, `head` 12. They emit named utilities (`px-gutter`, `p-panel`, `p-hero`, `pt-page-top`, `pb-page-bottom`, `gap-section`, `mb-section`, `pt-head`) and are consumed as `var(--spacing-*)` in `cockpit.css`. Arbitrary values are reserved for geometry (safe-area insets, icon reservations).
+- **Radius** — scale `xs` 2 · `sm` 4 · `md` 6 · `lg` 8 · `xl` 12 · `2xl` 16 · `3xl` 24 · `4xl` 32 with role aliases `chip` 4 (tags) · `item` 6 (menu/sidebar rows) · `control` 8 (controls, nested tiles) · `card` 12 (top-level cards) · `hero` 16 (large cards, dialogs) · `pill` 999px. Components use `rounded-card`, `rounded-control`, `rounded-item`, `rounded-chip`, `rounded-hero` rather than raw `rounded-sm…rounded-2xl`.
+- **Themes** — light and dark token sets live under `:root` / `.dark`; `tests/design-spacing-radius.test.ts` guards the token definitions and forbids legacy radius classes or duplicated responsive padding pairs.
 
 ## Desktop app (Electron)
 
