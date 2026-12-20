@@ -85,7 +85,7 @@ function changeClass(value?: number | null) {
 function RealtimeQuotes({ quotes }: { quotes: RealtimeQuoteView[] }) {
   if (!quotes.length) return null
   return (
-    <section className="overflow-hidden rounded-lg border border-border/60" aria-label="行情快照">
+    <section className="overflow-hidden rounded-control border border-border/60" aria-label="行情快照">
       <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-caption text-muted-foreground">
         <span className="flex items-center gap-1"><Timer className="size-3.5" />行情快照</span>
       </div>
@@ -331,14 +331,14 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className={`shrink-0 ${CONTENT_GUTTER}`}>
-            <header className="flex flex-col gap-2 pb-4 pt-6">
+            <header className="flex flex-col gap-2 pb-5 pt-page-top">
               <h1 className="sr-only">投研台</h1>
               <TodayTabs />
               <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">
                 市场判断、行业台账与风险预警
               </p>
             </header>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-4 py-2 text-body-sm text-muted-foreground ring-1 ring-foreground/10">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-card px-4 py-2 text-body-sm text-muted-foreground ring-1 ring-foreground/10">
               <span className="flex items-center gap-1.5 font-medium text-foreground">
                 <Radar className="size-3.5" />
                 交易日 {snapshot.tradeDate || status.tradeDate || '—'}
@@ -356,7 +356,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
 
           {error && (
             <div className={`shrink-0 pt-2 ${CONTENT_GUTTER}`}>
-              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2 text-body-sm text-destructive" role="alert">{error}</div>
+              <div className="rounded-card border border-destructive/30 bg-destructive/5 px-4 py-2 text-body-sm text-destructive" role="alert">{error}</div>
             </div>
           )}
 
@@ -424,7 +424,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                       )}
                     </button>
                     <div className="space-y-2 p-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-                      <section className="overflow-hidden rounded-lg border border-border/60" aria-label="外盘隔夜行情">
+                      <section className="overflow-hidden rounded-control border border-border/60" aria-label="外盘隔夜行情">
                         <div className="flex items-center justify-between bg-muted/30 px-4 py-1.5 text-caption text-muted-foreground">
                           <span className="flex items-center gap-1"><CloudSun className="size-3.5" />外盘隔夜</span>
                           <span>按标的标注行情时间</span>
@@ -469,7 +469,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
                     type="button"
                     disabled={busyAllAlerts}
                     onClick={() => void acknowledgeAll()}
-                    className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-caption font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                    className="flex shrink-0 items-center gap-1 rounded-item px-2 py-1 text-caption font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                   >
                     {busyAllAlerts && <Loader2 className="size-3 animate-spin" />}
                     全部已读

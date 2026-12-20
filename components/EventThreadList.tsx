@@ -50,12 +50,12 @@ export default function EventThreadList({
   const configError = /not configured|API[ _-]?Key|未配置|unauthori[sz]ed|401|403/i.test(status?.error || "");
   const errorSuffix = status?.error ? `：${status.error}` : "";
   return (
-    <div className="bg-card border rounded-xl p-4 sm:p-5 mb-6">
+    <div className="bg-card border rounded-card p-panel mb-section">
       {failed && (
         <div
           role="alert"
           className={cn(
-            "flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-body-sm text-muted-foreground",
+            "flex items-start gap-2 rounded-control border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-body-sm text-muted-foreground",
             (hasThreads || filterActive) && "mb-3",
           )}
         >
@@ -119,7 +119,7 @@ function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boole
       ref={cardRef}
       data-located={located ? "true" : undefined}
       className={cn(
-        "border rounded-lg overflow-hidden transition-shadow duration-500",
+        "border rounded-card overflow-hidden transition-shadow duration-500",
         located && "border-primary/60 ring-2 ring-primary/30",
       )}
     >
@@ -176,7 +176,7 @@ function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boole
               {thread.industries.map((ind: string) => (
                 <span
                   key={ind}
-                  className="text-xs px-1.5 py-0.5 rounded bg-accent text-accent-foreground"
+                  className="text-xs px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground"
                 >
                   {ind}
                 </span>
@@ -184,7 +184,7 @@ function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boole
             </div>
           )}
           {hasFollowUp && (
-            <div className="rounded-md bg-muted/30 px-2.5 py-2">
+            <div className="rounded-item bg-muted/30 px-2.5 py-2">
               <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                 <ListChecks className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 后续关注

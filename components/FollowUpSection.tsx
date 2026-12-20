@@ -42,7 +42,7 @@ export default function FollowUpSection({
                 className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"
               >
                 <span
-                  className="mt-[0.55em] size-1.5 shrink-0 rounded-full bg-primary/70"
+                  className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary/70"
                   aria-hidden="true"
                 />
                 <span className="min-w-0">{point}</span>

@@ -141,7 +141,7 @@ export function AlertRow({
             <div className="flex shrink-0 gap-1">
               <button
                 type="button"
-                className="rounded-md px-2 py-1 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="rounded-item px-2 py-1 text-xs font-medium text-primary transition-colors duration-150 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 onClick={onDeepDive}
               >
                 深挖
@@ -149,7 +149,7 @@ export function AlertRow({
               <button
                 type="button"
                 disabled={busy}
-                className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
+                className="rounded-item px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
                 onClick={onAcknowledge}
               >
                 已读

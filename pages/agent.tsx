@@ -800,7 +800,7 @@ function AgentChatPage() {
               .agent-scroll::-webkit-scrollbar-track { background: transparent; }
             `}</style>
 
-            <header className={cn("flex shrink-0 flex-col gap-2 pb-2 pt-6", CONTENT_GUTTER)}>
+            <header className={cn("flex shrink-0 flex-col gap-2 pb-2 pt-page-top", CONTENT_GUTTER)}>
               <h1 className="sr-only">研究助手</h1>
               <ViewTabs
                 label="研究视图"
@@ -817,7 +817,7 @@ function AgentChatPage() {
             {/* 内容区与投研台同宽；空对话时整列垂直居中提示块 */}
             <div
               className={cn(
-                "w-full py-6",
+                "w-full pt-6 pb-page-bottom",
                 CONTENT_GUTTER,
                 (isEmpty || loadingHistory) && "flex flex-1 flex-col items-center justify-center"
               )}
@@ -1164,7 +1164,7 @@ function AgentChatPage() {
         </div>{/* agent-scroll 外层 relative */}
 
             {/* 输入区：与消息流内容列对齐；右侧多 6px 抵掉滚动条占位 */}
-            <div className="shrink-0 bg-background pb-4 pl-4 pr-[22px] pt-3 sm:pb-5 sm:pl-6 sm:pr-[30px]">
+            <div className="shrink-0 bg-background pb-panel pl-gutter pr-[calc(var(--spacing-gutter)+6px)] pt-head">
               <div className="mx-auto w-full sm:w-1/2">
                 {isEmpty && (
                   <div className="mb-2 flex flex-wrap gap-2">
@@ -1184,7 +1184,7 @@ function AgentChatPage() {
                   </div>
                 )}
                 <form onSubmit={onSubmit}>
-                  <InputGroup className="rounded-2xl bg-card p-2 shadow-sm dark:bg-card">
+                  <InputGroup className="rounded-hero bg-card p-2 shadow-sm dark:bg-card">
                     <InputGroupTextarea
                       ref={inputRef}
                       value={input}
@@ -1202,7 +1202,7 @@ function AgentChatPage() {
                           onClick={toggleWebSearch}
                           aria-pressed={webSearch}
                           className={cn(
-                            "h-8 shrink-0 gap-1.5 rounded-xl px-2.5 text-caption",
+                            "h-8 shrink-0 gap-1.5 rounded-control px-2.5 text-caption",
                             webSearch && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
                           )}
                         >
@@ -1214,7 +1214,7 @@ function AgentChatPage() {
                         type="submit"
                         size="icon-sm"
                         variant="default"
-                        className="ml-auto size-9 rounded-xl"
+                        className="ml-auto size-9 rounded-control"
                         disabled={loading || loadingHistory || switching || !input.trim()}
                         aria-label="发送"
                       >

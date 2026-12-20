@@ -85,7 +85,7 @@ export default function SignalSearchResults({
             <Link
               key={item.id}
               href={`/signal/${item.id}`}
-              className="block border rounded-lg p-3 sm:p-4 hover:bg-accent/40 hover:border-primary/50 transition-colors group"
+              className="block border rounded-card p-3 sm:p-4 hover:bg-accent/40 hover:border-primary/50 transition-colors group"
             >
               <div className="flex items-start gap-2.5">
                 <SignalBadge score={item.signal_score} size="sm" />
@@ -95,7 +95,7 @@ export default function SignalSearchResults({
                   </p>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     {item.category && (
-                      <span className="text-caption px-1.5 py-0.5 rounded bg-accent text-accent-foreground">
+                      <span className="text-caption px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground">
                         {CATEGORY_LABELS[item.category] || item.category}
                       </span>
                     )}
@@ -130,7 +130,7 @@ export default function SignalSearchResults({
             type="button"
             onClick={onLoadMore}
             disabled={loadingMore}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border text-caption text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-control border text-caption text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors disabled:opacity-50"
           >
             {loadingMore ? (
               <>

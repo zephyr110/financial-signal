@@ -41,9 +41,9 @@ export function CockpitShell({
   return (
     <AppShell title={title} actions={actions}>
       {/* 内容区与投研台同宽：占满侧栏右侧，水平留白一致 */}
-      <div className={`w-full pb-8 ${CONTENT_GUTTER}`}>
+      <div className={`w-full pb-page-bottom ${CONTENT_GUTTER}`}>
         <div className="min-w-0" id="ck-main">
-          <header className="flex flex-wrap items-start justify-between gap-3 pb-5 pt-6">
+          <header className="flex flex-wrap items-start justify-between gap-3 pb-5 pt-page-top">
             <div className="min-w-0">
               <h1 className="sr-only">{title}</h1>
               {tabs && <div>{tabs}</div>}
@@ -64,7 +64,7 @@ export function CockpitShell({
           <div className="ck-root">
             {isDemo && <DemoBanner />}
             {children}
-            {/* 不加 padding：无告警时 mt-8 与免责行 mt-3 折叠成 32px，与页底 pb-8 对称 */}
+            {/* 不加 padding：无告警时 mt-8 与免责行 mt-3 折叠成 32px，与页底 pb-page-bottom（32）对称 */}
             <footer className="mt-8">
               {sourceAlert && (
                 <div className={`ck-source-alert is-${sourceAlert.tone}`}>

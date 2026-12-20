@@ -46,7 +46,7 @@ function Segmented<T extends string | number>({
   return (
     <div
       className={variant === 'solid'
-        ? 'inline-flex items-center gap-0.5 rounded-lg border bg-muted/40 p-0.5'
+        ? 'inline-flex items-center gap-0.5 rounded-control border bg-muted/40 p-0.5'
         : 'flex flex-wrap items-center gap-1.5'}
       role="group"
       aria-label={label}
@@ -59,7 +59,7 @@ function Segmented<T extends string | number>({
           onClick={() => onChange(key)}
           className={variant === 'solid'
             ? cn(
-              'inline-flex min-h-7 items-center rounded-md px-2.5 text-xs font-medium',
+              'inline-flex min-h-7 items-center rounded-item px-2.5 text-xs font-medium',
               value === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )
             : cn(
@@ -104,7 +104,7 @@ function AccuracyTable({ stats, horizon }: { stats: AgentHorizonAccuracy; horizo
         <div className="mt-2 grid gap-1.5">
           {stats.byAction.length === 0 && <p className="text-caption text-muted-foreground">还没有 T+{horizon} 结果。</p>}
           {stats.byAction.map((bucket) => (
-            <div className="flex items-center justify-between gap-3 rounded-md border px-2.5 py-1.5 text-caption" key={bucket.key}>
+            <div className="flex items-center justify-between gap-3 rounded-item border px-2.5 py-1.5 text-caption" key={bucket.key}>
               <span className="font-medium">{bucket.label}</span>
               <span className="text-muted-foreground">
                 {bucket.evaluated} 条 · 方向 {pct(bucket.directionHitRate)} · alpha {pct(bucket.alphaHitRate)}
@@ -270,7 +270,7 @@ function RunDetailPanel({
       <div className="grid gap-3 lg:grid-cols-2">
         <div>
           <h4 className="text-caption font-semibold">决策</h4>
-          <ul className="mt-1 divide-y rounded-md border">
+          <ul className="mt-1 divide-y rounded-item border">
             {detail.decisions.map((decision) => (
               <li className="px-2.5 py-2 text-caption" key={decision.id}>
                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -287,7 +287,7 @@ function RunDetailPanel({
         </div>
         <div>
           <h4 className="text-caption font-semibold">委托与成交</h4>
-          <ul className="mt-1 divide-y rounded-md border">
+          <ul className="mt-1 divide-y rounded-item border">
             {detail.orders.map((order) => (
               <li className="px-2.5 py-2 text-caption" key={order.id}>
                 {order.symbolCode} · {order.side === 'buy' ? '买入' : '卖出'} {order.qty} 股 · {ORDER_STATUS[order.status] ?? order.status}
@@ -308,7 +308,7 @@ function RunDetailPanel({
         <div className="grid gap-3">
           <div>
             <h4 className="text-caption font-semibold">事件</h4>
-            <ul className="mt-1 max-h-56 divide-y overflow-auto rounded-md border">
+            <ul className="mt-1 max-h-56 divide-y overflow-auto rounded-item border">
               {detail.events.map((event) => (
                 <li className="px-2.5 py-1.5 text-caption" key={event.id}>
                   <span className="text-muted-foreground">{formatTime(event.createdAt)}</span>
@@ -323,7 +323,7 @@ function RunDetailPanel({
           </div>
           <div>
             <h4 className="text-caption font-semibold">模型尝试</h4>
-            <ul className="mt-1 divide-y rounded-md border">
+            <ul className="mt-1 divide-y rounded-item border">
               {detail.attempts.map((attempt) => (
                 <li className="px-2.5 py-2 text-caption" key={attempt.attemptNo}>
                   第 {attempt.attemptNo} 次 · {attempt.errorMessage ? `失败：${attempt.errorMessage}` : '通过校验'}
@@ -339,11 +339,11 @@ function RunDetailPanel({
       <Disclosure title="原始数据" hint="行情 / 新闻 / 账户快照与模型输出" headingLevel={3}>
         <div className="grid gap-2">
           <p className="text-micro font-medium text-muted-foreground">原始输入（行情/新闻/账户快照）</p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-2 text-micro leading-4">
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-item border bg-muted/30 p-2 text-micro leading-4">
             {detail.run.inputJson}
           </pre>
           <p className="text-micro font-medium text-muted-foreground">原始模型输出</p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/30 p-2 text-micro leading-4">
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-item border bg-muted/30 p-2 text-micro leading-4">
             {detail.run.rawResponse ?? '（无输出）'}
           </pre>
         </div>
@@ -465,7 +465,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
           先看判断准不准，再看赚没赚。
         </h2>
 
-        <div className="ck-hero-inset mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
+        <div className="ck-hero-inset mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-control border bg-border sm:grid-cols-4">
           <HeroStat
             label={`T+${horizon} 方向正确率`}
             value={pct(stats?.directionHitRate)}

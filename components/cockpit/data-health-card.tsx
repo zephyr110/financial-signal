@@ -84,7 +84,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
   const deadman = data?.deadman
 
   return (
-    <div className="space-y-3 rounded-lg bg-muted p-4">
+    <div className="space-y-3 rounded-control bg-muted p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HardDriveDownload className="size-4" />
@@ -99,7 +99,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
       {!data && !error && <p className="text-caption text-muted-foreground">{loading ? '读取中…' : '打开后读取。'}</p>}
 
       {data && scheduler && (
-        <div className="space-y-1.5 rounded-md bg-background/60 p-3">
+        <div className="space-y-1.5 rounded-item bg-background/60 p-3">
           <Row label="调度器心跳">
             <span className="inline-flex items-center gap-1.5">
               {schedulerBadge}
@@ -123,7 +123,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
       )}
 
       {backup && (
-        <div className="space-y-1.5 rounded-md bg-background/60 p-3">
+        <div className="space-y-1.5 rounded-item bg-background/60 p-3">
           <Row label="数据库备份">
             {!backup.supported
               ? <span className="text-caption text-muted-foreground">{SKIP_REASON_LABEL[backup.reason || ''] || '不支持本地备份'}</span>
@@ -186,7 +186,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
       )}
 
       {data && (
-        <div className="space-y-1.5 rounded-md bg-background/60 p-3">
+        <div className="space-y-1.5 rounded-item bg-background/60 p-3">
           <Row label="最新行情快照">
             {data.snapshots.latest
               ? (
@@ -232,7 +232,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
       )}
 
       <Link
-        className="flex items-center justify-between gap-2 rounded-md bg-background/60 px-3 py-2 text-sm transition-colors hover:text-primary"
+        className="flex items-center justify-between gap-2 rounded-item bg-background/60 px-3 py-2 text-sm transition-colors hover:text-primary"
         href="/tasks#source-health"
       >
         <span className="flex items-center gap-2">

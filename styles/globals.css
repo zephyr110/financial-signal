@@ -28,7 +28,6 @@
     --border: #e5e5e5;
     --input: #e5e5e5;
     --ring: #2563eb;
-    --radius: 0.5rem;
     --chart-1: #2563eb;
     --chart-2: #16a34a;
     --chart-3: #dc2626;
@@ -112,7 +111,6 @@
     --border: #262626;
     --input: #262626;
     --ring: #3b82f6;
-    --radius: 0.5rem;
     --chart-1: #3b82f6;
     --chart-2: #22c55e;
     --chart-3: #ef4444;
@@ -180,13 +178,6 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
 
   /* 字号工具类：text-micro / text-caption / text-body-sm / text-body / text-title-sm /
      text-title / text-heading / text-display-sm / text-display / text-display-lg / text-price /
@@ -222,6 +213,50 @@
   --text-metric-sm--line-height: var(--type-leading-tight);
   --text-index: var(--type-size-index);
   --text-index--line-height: var(--type-leading-tight);
+}
+
+/* 间距 / 圆角 token（全站唯一来源；JSX 用命名工具类，cockpit.css 直接 var()）。
+   间距沿用 cockpit 的 4px 基准档位：0 · 2 · 4 · 6 · 8 · 10 · 12 · 16 · 20 · 24 · 32，
+   Tailwind 数字档 0.5=2 1=4 1.5=6 2=8 2.5=10 3=12 4=16 5=20 6=24 8=32；不要再写任意值。
+   角色档经 --spacing-* 生成 px-gutter / p-panel / p-hero / gap-section / pt-page-top 等工具类：
+   gutter 页面左右留白（16→24）、panel 面板内边距（16→20）、hero 主视觉与输入区内边距（20→24）、
+   section 区块间距 24、head 面板头/输入区纵向 12、page-top 页头到顶 24、page-bottom 页底 32。
+   圆角去掉原先 ×0.6/0.8/1.4 的小数，回归 2/4/6/8/12/16/24/32 整数阶梯（同 Tailwind v4 默认）；
+   角色别名：chip 4 标签徽标 · item 6 菜单/侧栏项 · control 8 控件与小面板 · card 12 卡片弹窗 · hero 16 大卡。 */
+@theme static {
+  --spacing-gutter: 16px;
+  --spacing-page-top: 24px;
+  --spacing-page-bottom: 32px;
+  --spacing-section: 24px;
+  --spacing-panel: 16px;
+  --spacing-hero: 20px;
+  --spacing-head: 12px;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --radius-4xl: 32px;
+  --radius-chip: var(--radius-sm);
+  --radius-item: var(--radius-md);
+  --radius-control: var(--radius-lg);
+  --radius-card: var(--radius-xl);
+  --radius-hero: var(--radius-2xl);
+  --radius-pill: 999px;
+}
+
+@layer base {
+  /* sm 起角色档升一档；base 层晚于 theme 层，覆写 theme 输出的默认值 */
+  @media (min-width: 640px) {
+    :root {
+      --spacing-gutter: 24px;
+      --spacing-panel: 20px;
+      --spacing-hero: 24px;
+    }
+  }
 }
 
 /* 语义排版角色（components 层：颜色/字重可被同元素的 text-* / font-* 工具类覆盖） */

@@ -120,7 +120,7 @@ export function PaperActions({
       </div>
 
       {mode === 'pause' && (
-        <div className="w-full max-w-sm rounded-lg border bg-card p-3 text-left">
+        <div className="w-full max-w-sm rounded-control border bg-card p-3 text-left">
           <label className="ck-label" htmlFor={pauseReasonId}>暂停原因</label>
           <Textarea
             id={pauseReasonId}
@@ -140,7 +140,7 @@ export function PaperActions({
       )}
 
       {mode === 'reset' && (
-        <div className="w-full max-w-sm rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-left">
+        <div className="w-full max-w-sm rounded-control border border-destructive/35 bg-destructive/5 p-3 text-left">
           <p className="text-body-sm font-semibold">重置会关闭当前实验</p>
           <p className="mt-1 text-caption leading-5 text-muted-foreground">
             旧账户与账本保留只读，新实验从今天重新计时并重新授权；初始资金与风险档位可调整。仍有未结束委托时会被拒绝。
@@ -170,7 +170,7 @@ export function PaperActions({
                     aria-pressed={selected}
                     onClick={() => setResetTier(tier)}
                     className={cn(
-                      'rounded-lg border px-3 py-2 text-left text-caption font-medium transition-colors',
+                      'rounded-control border px-3 py-2 text-left text-caption font-medium transition-colors',
                       selected
                         ? 'border-primary bg-primary/5'
                         : 'border-border bg-card hover:border-foreground/25',

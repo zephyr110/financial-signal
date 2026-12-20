@@ -94,7 +94,7 @@ export default function LoginPage() {
         <meta name="robots" content="noindex" />
       </Head>
 
-      <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background px-4 py-10">
+      <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background px-gutter py-10">
         {/* 背景装饰层（极简光晕：柔和、克制，焦点在卡片） */}
         <div aria-hidden className="pointer-events-none absolute inset-0">
           {/* 顶部品牌色大光晕 */}
@@ -119,7 +119,7 @@ export default function LoginPage() {
           <form
             onSubmit={submit}
             noValidate
-            className="space-y-4 rounded-2xl border bg-card/90 p-6 shadow-lg backdrop-blur-sm"
+            className="space-y-4 rounded-hero border bg-card/90 p-hero shadow-lg backdrop-blur-sm"
           >
             {setupRequired ? (
               <div className="space-y-1.5">
@@ -174,7 +174,7 @@ export default function LoginPage() {
                   onClick={() => setShowPassword((v) => !v)}
                   tabIndex={-1}
                   aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                  className="absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-item text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
@@ -198,7 +198,7 @@ export default function LoginPage() {
             )}
 
             {error && (
-              <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-caption text-destructive">
+              <div className="flex items-center gap-2 rounded-control border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-caption text-destructive">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>{error}</span>
               </div>

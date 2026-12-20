@@ -106,7 +106,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
   };
 
   return (
-    <div className="grid grid-cols-2 sm:flex sm:flex-row gap-3 mb-6">
+    <div className="grid grid-cols-2 sm:flex sm:flex-row gap-3 mb-section">
       {CARDS.map(({ key, icon: Icon, label, gradient, textColor, mutedColor, ringColor, badgeClass }) => {
         const active = filter === key;
         const { value, sub, trendCurrent, trendPrevious } = values[key];
@@ -117,7 +117,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
             type="button"
             onClick={() => onFilterChange?.(active ? null : (key === "overall" ? null : key))}
             className={cn(
-              "relative overflow-hidden rounded-xl p-3 sm:p-4 text-left transition-all duration-200",
+              "relative overflow-hidden rounded-card p-3 sm:p-4 text-left transition-all duration-200",
               "bg-gradient-to-br", gradient, "sm:flex-1",
               active
                 ? `ring-2 ring-offset-1 ring-offset-background ${ringColor} scale-[1.02]`
@@ -135,7 +135,7 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
 
             {loading ? (
               <div className="relative">
-                <div className="h-7 w-14 rounded bg-white/20 animate-pulse" />
+                <div className="h-7 w-14 rounded-chip bg-white/20 animate-pulse" />
               </div>
             ) : (
               <div className={cn(

@@ -62,7 +62,7 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
               <SidebarMenuButton
                 size="lg"
                 tooltip="财经信号"
-                className="h-auto min-h-12 gap-2.5 rounded-lg px-2 py-1.5 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:items-center"
+                className="h-auto min-h-12 gap-2.5 rounded-item px-2 py-1.5 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:items-center"
                 render={<Link href="/today" aria-label="财经信号" className="no-underline" />}
               >
                 <BrandLogo className="size-7 group-data-[collapsible=icon]:size-6" />
@@ -112,7 +112,7 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
                           isActive={active}
                           tooltip={item.label}
                           onClick={closeOnMobile}
-                          className="h-9 gap-2.5 rounded-lg px-2.5 text-body-sm transition-colors duration-150 hover:bg-sidebar-accent/70 data-active:!bg-sidebar-primary/10 data-active:!text-sidebar-primary"
+                          className="h-9 gap-2.5 rounded-item px-2.5 text-body-sm transition-colors duration-150 hover:bg-sidebar-accent/70 data-active:!bg-sidebar-primary/10 data-active:!text-sidebar-primary"
                         >
                           <item.icon />
                           <span>{item.label}</span>

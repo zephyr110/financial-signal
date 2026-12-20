@@ -84,7 +84,7 @@ export default function ContentNav({
         className
       )}
     >
-      <div className="mx-auto max-w-[720px] lg:max-w-[960px] px-4 sm:px-6">
+      <div className="mx-auto max-w-[720px] lg:max-w-[960px] px-gutter">
         <div className="flex items-center gap-1 overflow-x-auto py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((item) => (
             <button
@@ -93,7 +93,7 @@ export default function ContentNav({
               onClick={() => scrollTo(item.id)}
               aria-current={active === item.id ? "true" : undefined}
               className={cn(
-                "shrink-0 rounded-md px-2.5 h-7 text-xs font-medium transition-colors",
+                "shrink-0 rounded-item px-2.5 h-7 text-xs font-medium transition-colors",
                 "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 active === item.id
                   ? "bg-primary/15 text-primary"

@@ -61,7 +61,7 @@ describe('信号时间线滚动加载', () => {
     )
 
     const card = container.firstElementChild
-    expect(card).toHaveClass('bg-card', 'border', 'rounded-xl', 'p-4')
+    expect(card).toHaveClass('bg-card', 'border', 'rounded-card', 'p-panel')
     const scroller = container.querySelector('.overflow-y-auto')
     expect(scroller).not.toBeNull()
     expect(scroller).toContainElement(screen.getByText('信号 1'))
@@ -129,7 +129,7 @@ describe('信号时间线滚动加载', () => {
       <SignalTimeline items={[]} emptyMessage="暂无信号" />,
     )
     const card = container.firstElementChild
-    expect(card).toHaveClass('bg-card', 'border', 'rounded-xl')
+    expect(card).toHaveClass('bg-card', 'border', 'rounded-card')
     expect(screen.getByText('暂无信号')).toBeInTheDocument()
   })
 

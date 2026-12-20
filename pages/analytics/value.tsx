@@ -96,7 +96,7 @@ export default function ValueReportPage() {
       </Head>
 
       <AppShell title="价值验证报告">
-        <div className={`w-full pb-12 pt-6 ${CONTENT_GUTTER}`}>
+        <div className={`w-full pb-page-bottom pt-page-top ${CONTENT_GUTTER}`}>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <Link
               href="/analysis"
@@ -112,7 +112,7 @@ export default function ValueReportPage() {
                 onClick={refresh}
                 disabled={loading || refreshing}
                 aria-label="重新计算价值验证报告"
-                className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-item border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} aria-hidden="true" />
                 {refreshing ? "计算中…" : "重新计算"}
@@ -132,7 +132,7 @@ export default function ValueReportPage() {
                 type="button"
                 onClick={refresh}
                 disabled={refreshing}
-                className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-item border px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted disabled:opacity-50"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} aria-hidden="true" />
                 重试
@@ -147,7 +147,7 @@ export default function ValueReportPage() {
               {/* ── 判定横幅 ── */}
               <div
                 className={cn(
-                  "mb-6 flex items-start gap-3 rounded-xl border p-4 sm:p-5",
+                  "mb-section flex items-start gap-3 rounded-card border p-panel",
                   verdict === "go" && "border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-900/20",
                   verdict === "no-go" && "border-destructive/20 bg-destructive/5 dark:border-destructive/30 dark:bg-destructive/10",
                   verdict === "insufficient-data" && "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20"
@@ -171,9 +171,9 @@ export default function ValueReportPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-section xl:grid-cols-3">
                 {/* ── 5 项指标 ── */}
-                <div className="rounded-xl border bg-card p-4 sm:p-5 xl:col-span-2">
+                <div className="rounded-card border bg-card p-panel xl:col-span-2">
                   <h2 className="mb-3 flex items-center gap-1.5 type-section-title">
                     <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                     指标与阈值对照
@@ -240,7 +240,7 @@ export default function ValueReportPage() {
                 </div>
 
                 {/* ── 参考指标 ── */}
-                <div className="rounded-xl border bg-card p-4 sm:p-5">
+                <div className="rounded-card border bg-card p-panel">
                   <h2 className="flex items-center gap-1.5 type-section-title">
                     <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
                     参考指标
@@ -253,7 +253,7 @@ export default function ValueReportPage() {
                       { label: "搜索使用率", value: report.rates.search_query },
                       { label: "行业钻取率", value: report.rates.industry_drill },
                     ].map((r) => (
-                      <div key={r.label} className="rounded-lg border bg-background p-3">
+                      <div key={r.label} className="rounded-control border bg-background p-3">
                         <p className="text-xs text-muted-foreground">{r.label}</p>
                         <p className="mt-1 type-metric-sm">
                           {(r.value * 100).toFixed(1)}%

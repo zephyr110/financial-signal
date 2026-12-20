@@ -38,8 +38,8 @@ export default function NewsCard({ item, index }: NewsCardProps) {
       )}
       style={isAnimated ? { animationDelay: `${index * 50}ms` } : undefined}
     >
-      <CardContent className="p-4 sm:p-5 flex gap-3 sm:gap-4">
-        <span className="text-caption text-muted-foreground tabular-nums shrink-0 mt-[5px] font-medium">
+      <CardContent className="p-panel flex gap-3 sm:gap-4">
+        <span className="text-caption text-muted-foreground tabular-nums shrink-0 mt-1 font-medium">
           {formatTime(time)}
         </span>
         <div className="min-w-0 flex-1">
@@ -68,7 +68,7 @@ export default function NewsCard({ item, index }: NewsCardProps) {
         </div>
 
         {/* Signal badge: 3+ 可点进详情；低分/待分析用 showLowScores 区分样式 */}
-        <div className="shrink-0 flex items-start mt-[3px]">
+        <div className="shrink-0 flex items-start mt-1">
           {hasSignal ? (
             // 徽章自身带 tooltip；再套一层会被 base-ui 的嵌套触发抑制，永远弹不出来
             <Link

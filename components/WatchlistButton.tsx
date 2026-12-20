@@ -30,7 +30,7 @@ export default function WatchlistButton({ type, id, className, compact = false }
       aria-label={on ? "取消跟踪" : "跟踪"}
       onClick={() => toggleWatchlist(type, String(id))}
       className={cn(
-        "inline-flex items-center gap-1 rounded-lg border transition-colors",
+        "inline-flex items-center gap-1 rounded-control border transition-colors",
         on
           ? "border-amber-400/60 bg-amber-400/10 text-amber-500 hover:bg-amber-400/20"
           : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",

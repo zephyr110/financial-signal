@@ -254,7 +254,7 @@ export default function SearchBar({
         {showScoreDropdown && (
           <div
             role="menu"
-            className="absolute left-0 top-full mt-1 bg-card border rounded-lg shadow-lg py-1 z-20 min-w-[88px]"
+            className="absolute left-0 top-full mt-1 bg-card border rounded-control shadow-lg py-1 z-20 min-w-[88px]"
           >
             {SCORE_OPTIONS.map((opt) => (
               <button
@@ -298,7 +298,7 @@ export default function SearchBar({
         {showTimeDropdown && (
           <div
             role="menu"
-            className="absolute left-0 top-full mt-1 bg-card border rounded-lg shadow-lg py-1 z-20 min-w-[88px]"
+            className="absolute left-0 top-full mt-1 bg-card border rounded-control shadow-lg py-1 z-20 min-w-[88px]"
           >
             {TIME_OPTIONS.map((opt) => (
               <button

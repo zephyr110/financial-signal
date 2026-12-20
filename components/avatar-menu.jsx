@@ -79,7 +79,7 @@ export default function AvatarMenu({ username = "", onOpenSettings = undefined }
             className={cn("p-2", isMobile ? "w-(--anchor-width) max-w-[calc(100vw-1rem)]" : "w-64")}
           >
             {/* 用户信息 */}
-            <div className="flex items-center gap-2.5 rounded-lg bg-muted px-3 py-2.5">
+            <div className="flex items-center gap-2.5 rounded-control bg-muted px-3 py-2.5">
               <Avatar className="size-10 shrink-0">
                 <AvatarFallback className="bg-primary text-body font-semibold text-primary-foreground">
                   {avatarInitial}
@@ -93,14 +93,14 @@ export default function AvatarMenu({ username = "", onOpenSettings = undefined }
             {/* 设置 / GitHub / 退出 */}
             <div className="flex flex-col gap-0.5">
               <DropdownMenuItem
-                className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 hover:bg-accent hover:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                className="cursor-pointer gap-2.5 rounded-item px-2.5 py-2 hover:bg-accent hover:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 onClick={() => onOpenSettings?.()}
               >
                 <Settings size={16} className="shrink-0 opacity-60" />
                 设置
               </DropdownMenuItem>
               <DropdownMenuItem
-                className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 hover:bg-accent hover:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                className="cursor-pointer gap-2.5 rounded-item px-2.5 py-2 hover:bg-accent hover:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 onClick={() => window.open("https://github.com/zephyr110/financial-signal", "_blank", "noopener")}
               >
                 <GitBranch size={16} className="shrink-0 opacity-60" />
@@ -108,7 +108,7 @@ export default function AvatarMenu({ username = "", onOpenSettings = undefined }
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
-                className="cursor-pointer gap-2.5 rounded-md px-2.5 py-2 hover:bg-destructive/10 dark:hover:bg-destructive/20 data-highlighted:bg-destructive/10 dark:data-highlighted:bg-destructive/20"
+                className="cursor-pointer gap-2.5 rounded-item px-2.5 py-2 hover:bg-destructive/10 dark:hover:bg-destructive/20 data-highlighted:bg-destructive/10 dark:data-highlighted:bg-destructive/20"
                 onClick={logout}
                 disabled={loggingOut}
               >

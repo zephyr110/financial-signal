@@ -235,7 +235,7 @@ export function PaperSetup({
                         disabled={review}
                         onClick={() => setCashInput(centsToYuanInput(tier.cents))}
                         className={cn(
-                          'rounded-lg border px-3 py-3 text-left transition-colors',
+                          'rounded-control border px-3 py-3 text-left transition-colors',
                           selected
                             ? 'border-primary bg-primary/5'
                             : 'border-border bg-card hover:border-foreground/25',
@@ -286,9 +286,9 @@ export function PaperSetup({
             <div className="grid gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 {TERMS.map((term) => (
-                  <div className="rounded-lg border p-3" key={term.title}>
+                  <div className="rounded-control border p-3" key={term.title}>
                     <div className="flex items-start gap-2.5">
-                      <span className="flex size-7 flex-none items-center justify-center rounded-md bg-muted text-muted-foreground">
+                      <span className="flex size-7 flex-none items-center justify-center rounded-item bg-muted text-muted-foreground">
                         <term.icon className="size-3.5" aria-hidden="true" />
                       </span>
                       <div>
@@ -319,7 +319,7 @@ export function PaperSetup({
                       disabled={review}
                       onClick={() => setRiskTier(tier.id)}
                       className={cn(
-                        'rounded-lg border p-3 text-left transition-colors',
+                        'rounded-control border p-3 text-left transition-colors',
                         selected
                           ? 'border-primary bg-primary/5'
                           : 'border-border bg-card hover:border-foreground/25',
@@ -347,7 +347,7 @@ export function PaperSetup({
 
           {step === 4 && (
             <div className="grid gap-3">
-              <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-caption leading-5">
+              <dl className="grid gap-2 rounded-control border bg-muted/30 p-3 text-caption leading-5">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">投资顾问</dt>
                   <dd className="font-medium">{name.trim() || '虚拟投资顾问'}</dd>
