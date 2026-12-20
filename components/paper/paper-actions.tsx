@@ -141,12 +141,12 @@ export function PaperActions({
 
       {mode === 'reset' && (
         <div className="w-full max-w-sm rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-left">
-          <p className="text-[13px] font-semibold">重置会关闭当前实验</p>
-          <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
+          <p className="text-body-sm font-semibold">重置会关闭当前实验</p>
+          <p className="mt-1 text-caption leading-5 text-muted-foreground">
             旧账户与账本保留只读，新实验从今天重新计时并重新授权；初始资金与风险档位可调整。仍有未结束委托时会被拒绝。
           </p>
           {canAdoptLatest && (
-            <label className="mt-2 flex items-start gap-2 text-[12px] leading-5">
+            <label className="mt-2 flex items-start gap-2 text-caption leading-5">
               <input
                 type="checkbox"
                 className="mt-0.5 size-3.5 flex-none accent-primary"
@@ -170,7 +170,7 @@ export function PaperActions({
                     aria-pressed={selected}
                     onClick={() => setResetTier(tier)}
                     className={cn(
-                      'rounded-lg border px-3 py-2 text-left text-[12px] font-medium transition-colors',
+                      'rounded-lg border px-3 py-2 text-left text-caption font-medium transition-colors',
                       selected
                         ? 'border-primary bg-primary/5'
                         : 'border-border bg-card hover:border-foreground/25',
@@ -201,7 +201,7 @@ export function PaperActions({
             <p
               id="paper-reset-cash-hint"
               className={cn(
-                'mt-1 text-[11px] leading-5',
+                'mt-1 text-caption leading-5',
                 resetCashError ? 'text-destructive' : 'text-muted-foreground',
               )}
             >

@@ -98,11 +98,11 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
       </div>
       <h2 className="ck-hero-claim" id="paper-headline">
         <span className="tabular-nums">{formatCny(totalCents)}</span>
-        <span className={cn('ml-2 align-baseline text-base tabular-nums', positiveTone(returnBp))}>
+        <span className={cn('ml-2 align-baseline text-title tabular-nums', positiveTone(returnBp))}>
           {formatBpPct(returnBp)}
         </span>
       </h2>
-      <p className="ck-hero-pad-x text-[12px] leading-5 text-muted-foreground">
+      <p className="ck-hero-pad-x text-caption leading-5 text-muted-foreground">
         初始 {formatCny(experiment.initialCashCents)} ·{' '}
         {nav.latest
           ? `截至 ${formatShortDate(nav.latest.tradeDate)} 收盘${nav.latest.quality === 'warn' ? '（含非该交易日价格）' : ''}`
@@ -140,7 +140,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
                       </button>
                     }
                   />
-                  <TooltipContent side="top" className="max-w-64 text-[11px] leading-4">
+                  <TooltipContent side="top" className="max-w-64 text-caption leading-4">
                     夏普比率 = 年化收益 ÷ 年化波动，无风险利率按 0，衡量每承担 1 单位波动换来多少收益；越高说明盈利过程越平滑。样本不足 252 个交易日时波动很大，只宜参考。
                   </TooltipContent>
                 </Tooltip>
@@ -158,7 +158,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
       </div>
 
       <div className="ck-hero-foot">
-        <div className="min-w-0 text-[12px] leading-5 text-muted-foreground">
+        <div className="min-w-0 text-caption leading-5 text-muted-foreground">
           <b className="font-medium text-foreground">{experiment.name}</b>
           {experiment.startedAt && (
             <>
@@ -218,7 +218,7 @@ function DecisionDetails({ decision }: { decision: PaperDecision }) {
     : `执行状态：${agentDecisionStatusLabel(decision.status, false)}${decision.statusReason ? ` · ${reasonLabel(decision.statusReason)}` : ''}`
 
   return (
-    <div className="relative grid gap-2.5 bg-muted/25 px-4 py-3 text-[12px] leading-5 before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border before:content-['']">
+    <div className="relative grid gap-2.5 bg-muted/25 px-4 py-3 text-caption leading-5 before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border before:content-['']">
       <TextList title="证据" items={decision.evidence} fallback="没有留下证据条目。" />
       <TextList title="反证" items={decision.counterEvidence} fallback="没有记录反证。" />
       <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -242,28 +242,28 @@ function DecisionRow({ decision }: { decision: PaperDecision }) {
       <details className="group">
         <summary className="grid cursor-pointer list-none gap-1.5 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] tabular-nums text-muted-foreground">{formatShortDate(decision.decidedForDate)}</span>
+            <span className="text-caption tabular-nums text-muted-foreground">{formatShortDate(decision.decidedForDate)}</span>
             <span className="text-sm font-semibold">{decision.symbolName || decision.symbolCode}</span>
-            <code className="text-[11px] text-muted-foreground">{decision.symbolCode}</code>
+            <code className="text-caption text-muted-foreground">{decision.symbolCode}</code>
             <Tag tone={agentActionTone(decision.action)}>{AGENT_ACTION[decision.action] ?? decision.action}</Tag>
             <Tag tone={decisionStatusTone(decision.status)}>
               {agentDecisionStatusLabel(decision.status, decision.fill != null)}
             </Tag>
-            <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+            <span className="ml-auto inline-flex items-center gap-1 text-caption text-muted-foreground">
               置信 {decision.conviction}
               <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
             </span>
           </div>
           {decision.thesis && (
-            <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground group-open:line-clamp-none">{decision.thesis}</p>
+            <p className="line-clamp-2 text-body-sm leading-5 text-muted-foreground group-open:line-clamp-none">{decision.thesis}</p>
           )}
           {fill ? (
-            <p className="text-[11px] tabular-nums text-muted-foreground">
+            <p className="text-caption tabular-nums text-muted-foreground">
               成交 {formatNumber(fill.qty)} 股 × ¥{formatPrice(fill.priceCents / 100)} · 成交额 {formatCny(fill.grossCents)} · 费用 {formatCny(fill.totalFeesCents)}
               {decision.plannedQty != null && decision.plannedQty !== fill.qty ? ` · 计划 ${formatNumber(decision.plannedQty)} 股` : ''}
             </p>
           ) : decision.statusReason ? (
-            <p className="text-[11px] text-muted-foreground">未成交：{reasonLabel(decision.statusReason)}</p>
+            <p className="text-caption text-muted-foreground">未成交：{reasonLabel(decision.statusReason)}</p>
           ) : null}
         </summary>
         <DecisionDetails decision={decision} />
@@ -297,12 +297,12 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
             <div className="ck-card ck-card-pad">
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={runStatusTone(run.status)}>{AGENT_RUN_STATUS[run.status] ?? run.status}</Tag>
-                <span className="text-[12px] text-muted-foreground">
+                <span className="text-caption text-muted-foreground">
                   {formatShortDate(run.barsDate)} 收盘生成 · 计划 {formatShortDate(run.planTradeDate)} 下单 · {formatTime(run.createdAt)}
                 </span>
               </div>
               {run.marketView && (
-                <p className="mt-2 whitespace-pre-line text-[13px] leading-6 text-muted-foreground">{run.marketView}</p>
+                <p className="mt-2 whitespace-pre-line text-body-sm leading-6 text-muted-foreground">{run.marketView}</p>
               )}
             </div>
           )}
@@ -361,7 +361,7 @@ function PositionsSection({
       ) : (
         <div className="ck-card ck-card-pad">
           <div className="overflow-x-auto">
-            <table className="w-full text-[12px]">
+            <table className="w-full text-caption">
               <thead>
                 <tr className="text-muted-foreground">
                   <th scope="col" className="py-1.5 pr-3 text-left font-medium">标的</th>
@@ -379,13 +379,13 @@ function PositionsSection({
                     <td className="py-1.5 pr-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <b className="font-medium">{position.symbolName || position.symbolCode}</b>
-                        <code className="text-[10px] text-muted-foreground">{position.symbolCode}</code>
+                        <code className="text-micro text-muted-foreground">{position.symbolCode}</code>
                       </div>
                     </td>
                     <td className="px-3 py-1.5 text-left tabular-nums">
                       {formatNumber(position.totalQty)}
                       {position.frozenQty > 0 && (
-                        <span className="block text-[10px] text-muted-foreground">
+                        <span className="block text-micro text-muted-foreground">
                           可卖 {formatNumber(position.availableQty)} · 冻结 {formatNumber(position.frozenQty)}
                         </span>
                       )}
@@ -394,13 +394,13 @@ function PositionsSection({
                     <td className="px-3 py-1.5 text-left tabular-nums">
                       {position.priceCents == null ? '缺价' : `¥${formatPrice(position.priceCents / 100)}`}
                       {position.priceCents != null && (position.priceAt ? (
-                        <span className="block text-[10px] text-muted-foreground">
+                        <span className="block text-micro text-muted-foreground">
                           行情 {formatTimeWithDate(position.priceAt)}
                         </span>
                       ) : position.stalePrice && position.priceDate ? (
                         <span className="ck-stale-tag">按 {formatShortDate(position.priceDate)}</span>
                       ) : position.priceDate ? (
-                        <span className="block text-[10px] text-muted-foreground">
+                        <span className="block text-micro text-muted-foreground">
                           收盘 {formatShortDate(position.priceDate)}
                         </span>
                       ) : null)}
@@ -415,7 +415,7 @@ function PositionsSection({
                         <>
                           <span className={positiveTone(position.unrealizedCents)}>{formatCny(position.unrealizedCents)}</span>
                           {position.unrealizedPct != null && (
-                            <span className={cn('block text-[10px]', positiveTone(position.unrealizedPct))}>
+                            <span className={cn('block text-micro', positiveTone(position.unrealizedPct))}>
                               {formatBpPct(position.unrealizedPct * 100)}
                             </span>
                           )}
@@ -430,7 +430,7 @@ function PositionsSection({
               </tbody>
             </table>
           </div>
-          <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
+          <p className="mt-1.5 text-caption leading-5 text-muted-foreground">
             {livePricing
               ? '市值按最新价估值（盘中优先实时快照）；缺价持仓不计入市值、权重与浮动盈亏。'
               : '市值按最近收盘价估值；缺价持仓不计入市值、权重与浮动盈亏。'}
@@ -480,7 +480,7 @@ function BaselineSection({ summary }: { summary: PaperSummary }) {
             <span className="ck-stat-note">累计收益差</span>
           </div>
         </div>
-        <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+        <p className="mt-3 text-caption leading-5 text-muted-foreground">
           影子账户长期空仓意味着规则引擎没有给出候选卡，不是执行故障；它只代表「纯规则」这条线的表现。
         </p>
       </div>
@@ -492,12 +492,12 @@ function OrderRow({ order }: { order: OrderItem }) {
   return (
     <li className="flex items-start justify-between gap-3 border-t px-4 py-2.5 first:border-t-0">
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-1.5 text-[13px]">
+        <p className="flex flex-wrap items-center gap-1.5 text-body-sm">
           <b className="font-medium">{order.symbolName || order.symbolCode}</b>
           <Tag tone={order.side === 'buy' ? 'accent' : 'neutral'}>{order.side === 'buy' ? '买入' : '卖出'}</Tag>
           <span className="text-muted-foreground">{formatNumber(order.qty)} 股</span>
         </p>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-caption text-muted-foreground">
           目标 {formatShortDate(order.targetTradeDate)} · {formatTime(order.createdAt)}
           {order.rejectCode ? ` · ${order.rejectCode}` : ''}
         </p>
@@ -514,18 +514,18 @@ function FillRow({ fill }: { fill: FillItem }) {
   return (
     <li className="flex items-start justify-between gap-3 border-t px-4 py-2.5 first:border-t-0">
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-1.5 text-[13px]">
+        <p className="flex flex-wrap items-center gap-1.5 text-body-sm">
           <b className="font-medium">{fill.symbolName || fill.symbolCode}</b>
           <Tag tone={fill.side === 'buy' ? 'accent' : 'neutral'}>{fill.side === 'buy' ? '买入' : '卖出'}</Tag>
           <span className="text-muted-foreground">{formatNumber(fill.qty)} 股</span>
         </p>
-        <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 flex flex-wrap gap-x-2 text-caption text-muted-foreground">
           <span>{formatShortDate(fill.tradeDate)}</span>
           <span>成交价 ¥{formatPrice(fill.priceCents / 100)}</span>
           <span>成交额 {formatCny(grossCents)}</span>
           <span>费用 {formatCny(fill.totalFeesCents)}</span>
         </p>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-caption text-muted-foreground">
           {fill.side === 'buy'
             ? `含费成本 ¥${formatPrice(perShare)}/股`
             : `净入 ${formatCny(netCents)} · 净价 ¥${formatPrice(perShare)}/股`}
@@ -546,10 +546,10 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       <div>
-        <h3 className="text-sm font-semibold">
+        <h3 className="type-section-title">
           委托{orders.openCount ? ` · ${orders.openCount} 笔在途` : ''}
         </h3>
-        <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+        <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
           计划在目标交易日开盘前自动下单，16:20 按官方开盘价结算，不需要人工确认；列表最多 8 笔，在途优先。
         </p>
         {orders.recent.length === 0 ? (
@@ -568,8 +568,8 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
         )}
       </div>
       <div>
-        <h3 className="text-sm font-semibold">成交</h3>
-        <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+        <h3 className="type-section-title">成交</h3>
+        <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
           16:20 按官方日线开盘价结算成交；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
         </p>
         {fills.recent.length === 0 ? (
@@ -596,7 +596,7 @@ function MetricsDetail({ summary }: { summary: PaperSummary }) {
   const userMetrics = metrics?.accounts.user ?? null
   if (!metrics) {
     return (
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-caption text-muted-foreground">
         {summary.metricsError ? `指标暂不可用：${summary.metricsError}` : '指标尚未计算。'}
       </p>
     )
@@ -618,11 +618,11 @@ function MetricsDetail({ summary }: { summary: PaperSummary }) {
         </div>
       </div>
       {metrics.notes.length > 0 && (
-        <ul className="mt-2 space-y-1 text-[11px] leading-5 text-muted-foreground">
+        <ul className="mt-2 space-y-1 text-caption leading-5 text-muted-foreground">
           {metrics.notes.map((note) => <li key={note}>· {note}</li>)}
         </ul>
       )}
-      <p className="mt-2 text-[11px] leading-5 text-muted-foreground">{metrics.sample.rules}</p>
+      <p className="mt-2 text-caption leading-5 text-muted-foreground">{metrics.sample.rules}</p>
     </>
   )
 }
@@ -655,18 +655,18 @@ function ExperimentLedger({
 
           <div className="grid gap-3 lg:grid-cols-2">
             <div>
-              <h3 className="text-sm font-semibold">风险状态</h3>
-              <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+              <h3 className="type-section-title">风险状态</h3>
+              <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
                 投资顾问账户停牌或数据失败时，新决策不会成交；影子账户的风控只影响它自己的自动执行。
               </p>
               <div className="mt-2 grid gap-3 rounded-lg border p-3">
                 {accounts.map((account) => (
                   <div className="flex items-start justify-between gap-3" key={account.id}>
                     <div>
-                      <p className="text-[13px] font-medium">
+                      <p className="text-body-sm font-medium">
                         {account.kind === 'user' ? '投资顾问账户' : '规则基线账户'}
                       </p>
-                      <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+                      <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
                         {RISK_LABEL[account.risk.dataQuality] ?? account.risk.dataQuality}
                         {account.risk.missingPriceSince ? ` · 缺价自 ${formatShortDate(account.risk.missingPriceSince)}` : ''}
                         {account.risk.killReason ? ` · ${account.risk.killReason}` : ''}
@@ -678,8 +678,8 @@ function ExperimentLedger({
               </div>
             </div>
             <div>
-              <h3 className="text-sm font-semibold">对账</h3>
-              <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">现金、持仓、净值三者必须一致；不平衡会触发停牌，先修复再继续。</p>
+              <h3 className="type-section-title">对账</h3>
+              <p className="mt-0.5 text-caption leading-5 text-muted-foreground">现金、持仓、净值三者必须一致；不平衡会触发停牌，先修复再继续。</p>
               {!reconciliation.user && !reconciliation.shadow ? (
                 <EmptyState title="尚无对账记录">每日收盘结算后写入；缺价时保留挂起状态。</EmptyState>
               ) : (
@@ -692,8 +692,8 @@ function ExperimentLedger({
                     return (
                       <div className="flex items-start justify-between gap-3" key={label as string}>
                         <div>
-                          <p className="text-[13px] font-medium">{label as string}</p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          <p className="text-body-sm font-medium">{label as string}</p>
+                          <p className="mt-0.5 text-caption text-muted-foreground">
                             {row ? `${formatShortDate(row.tradeDate)} · 差额 ${formatCny(row.mismatchCents)}` : '尚无记录'}
                           </p>
                         </div>
@@ -709,8 +709,8 @@ function ExperimentLedger({
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold">复盘</h3>
-            <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">先看事实与偏离，再解释；没有样本就不下有效性结论。</p>
+            <h3 className="type-section-title">复盘</h3>
+            <p className="mt-0.5 text-caption leading-5 text-muted-foreground">先看事实与偏离，再解释；没有样本就不下有效性结论。</p>
             {!reviews.daily && !reviews.weekly ? (
               <EmptyState title="还没有复盘">
                 每个交易日收盘后生成当日复盘，周六生成周复盘。没有复盘时不补写故事。
@@ -722,10 +722,10 @@ function ExperimentLedger({
                   return (
                     <article className="rounded-lg border p-3" key={item.id}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="text-sm font-semibold">{item.kind === 'daily' ? '本日复盘' : '本周复盘'}</h4>
+                        <h4 className="text-body font-semibold">{item.kind === 'daily' ? '本日复盘' : '本周复盘'}</h4>
                         <Tag tone="neutral">{formatShortDate(item.periodStart)}–{formatShortDate(item.periodEnd)}</Tag>
                       </div>
-                      <p className="mt-2 whitespace-pre-line text-[12px] leading-6 text-muted-foreground">
+                      <p className="mt-2 whitespace-pre-line text-caption leading-6 text-muted-foreground">
                         {item.narrative || '本期只记录事实，没有生成叙述。'}
                       </p>
                       <div className="ck-stat-line">
@@ -751,7 +751,7 @@ function ExperimentLedger({
 
           {experiment.status === 'active' && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-caption leading-5 text-muted-foreground">
                 暂停会吊销自动交易授权、撤销 09:15 前未结算委托；已有持仓与净值照常保留。
               </p>
               <PaperActions
@@ -792,19 +792,19 @@ function PaperStatusBar({
   return (
     <div className="sticky top-0 z-20 -mx-1 mb-2 bg-background/95 px-1 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-caption font-medium text-muted-foreground">
           <Info className="size-3" aria-hidden="true" />
           虚拟资金 · 不构成投资建议
         </span>
         <Tag tone={running ? 'ok' : experiment.status === 'planned' ? 'neutral' : 'warning'}>
           {running ? '运行中' : accountStatusLabel(experiment.status)}
         </Tag>
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-caption text-muted-foreground">
           净值{' '}
           <b className="tabular-nums text-foreground">{formatCny(totalCents)}</b>{' '}
           <span className={cn('tabular-nums', positiveTone(returnBp))}>{formatBpPct(returnBp)}</span>
         </span>
-        <span className="hidden text-[12px] text-muted-foreground sm:inline">
+        <span className="hidden text-caption text-muted-foreground sm:inline">
           较{benchmarkName}{' '}
           <b className={cn('tabular-nums', positiveTone(metrics?.excessBp.user))}>{formatBpPct(metrics?.excessBp.user)}</b>
         </span>
@@ -844,7 +844,7 @@ function TodayPlanSection({ summary }: { summary: PaperSummary }) {
         {today.todos.length > 0 && (
           <ul className="mt-2 grid gap-1.5">
             {today.todos.map((todo, index) => (
-              <li className="flex flex-wrap items-baseline gap-x-2 text-[12px] leading-5" key={`${todo.label}-${index}`}>
+              <li className="flex flex-wrap items-baseline gap-x-2 text-caption leading-5" key={`${todo.label}-${index}`}>
                 <Tag tone={toneFor(todo.kind)}>{todo.kind === 'warning' ? '注意' : todo.kind === 'action' ? '待办' : '信息'}</Tag>
                 <span className="font-medium">{todo.label}</span>
                 {todo.detail && <span className="text-muted-foreground">{todo.detail}</span>}
@@ -892,7 +892,7 @@ export function PaperOverview({
             <p className="text-sm font-semibold">
               实验{EXPERIMENT_STATUS[experiment.status] ?? experiment.status} · 投资顾问暂停生成决策
             </p>
-            <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">
+            <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
               {experiment.pauseReason || '恢复实验后才会继续生成并执行决策。'}
             </p>
           </div>

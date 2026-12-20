@@ -35,7 +35,7 @@ function FilterChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors",
+        "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-caption font-medium transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
           ? "border-primary/30 bg-primary/10 text-primary"
@@ -149,7 +149,7 @@ export default function NewsList({ todayItems, pastDates }: Props) {
           role="group"
           aria-label="按分类筛选今日快讯"
         >
-          <span className="shrink-0 text-xs text-muted-foreground">按分类：</span>
+          <span className="shrink-0 text-caption text-muted-foreground">按分类：</span>
           <FilterChip active={!activeCategory} onClick={() => setCategory(null)}>
             全部
             <span className="tabular-nums opacity-70">{todayItems.length}</span>
@@ -190,10 +190,10 @@ export default function NewsList({ todayItems, pastDates }: Props) {
                   )}
                   aria-hidden
                 />
-                <span className="text-sm font-medium text-foreground">
+                <span className="text-title-sm font-semibold text-foreground">
                   {formatDayLabel(group.date)}
                 </span>
-                <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
+                <span className="text-caption px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
                   {group.items.length} 条
                 </span>
                 <ChevronDown
@@ -246,17 +246,17 @@ export default function NewsList({ todayItems, pastDates }: Props) {
                     )}
                     aria-hidden
                   />
-                  <span className="text-sm font-medium text-foreground">
+                  <span className="text-title-sm font-semibold text-foreground">
                     {formatDayLabel(date)}
                   </span>
                   {state?.loading ? (
                     <Loader2 className="h-3 w-3 text-muted-foreground animate-spin" />
                   ) : state?.items ? (
-                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
+                    <span className="text-caption px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground tabular-nums">
                       {Math.max(state.items.length, state.total ?? 0)} 条
                     </span>
                   ) : (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-caption text-muted-foreground">
                       点击展开
                     </span>
                   )}

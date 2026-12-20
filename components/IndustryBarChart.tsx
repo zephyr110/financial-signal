@@ -153,14 +153,14 @@ export default function IndustryBarChart({ data, emptyMessage, onIndustryClick }
             <LabelList
               dataKey="count"
               position="right"
-              style={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              style={{ fontSize: 11, fill: 'var(--muted-foreground)' }}
             />
           </Bar>
         </BarChart>
       </ChartContainer>
 
       <div className="flex items-center justify-between flex-wrap gap-1 mt-1">
-        <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-2 text-micro text-muted-foreground">
           {Object.entries(SENTIMENT_TONE).map(([tone, meta]) => (
             <span key={tone} className="inline-flex items-center gap-1">
               <span className="w-3 h-2 rounded-sm" style={{ backgroundColor: meta.color }} aria-hidden="true" />
@@ -170,11 +170,11 @@ export default function IndustryBarChart({ data, emptyMessage, onIndustryClick }
           <span className="text-muted-foreground/70">柱长 = 信号数</span>
         </div>
         {onIndustryClick && (
-          <span className="text-[10px] text-muted-foreground">点击柱条切换关注</span>
+          <span className="text-micro text-muted-foreground">点击柱条切换关注</span>
         )}
       </div>
       {data.length > 8 && (
-        <p className="text-[10px] sm:text-[11px] text-muted-foreground mt-1">
+        <p className="text-micro text-muted-foreground mt-1">
           共 {data.length} 个行业有 ≥3 分信号，图中显示前 8 个
         </p>
       )}

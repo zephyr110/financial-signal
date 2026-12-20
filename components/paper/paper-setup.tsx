@@ -162,7 +162,7 @@ export function PaperSetup({
             <p className="text-xs font-medium tracking-wide text-muted-foreground">
               {review ? '投资顾问引导 · 重看' : '首次使用'}
             </p>
-            <h2 className="mt-1 text-xl font-semibold tracking-tight" id="paper-setup-title">
+            <h2 className="mt-1 text-display-sm font-semibold tracking-tight" id="paper-setup-title">
               {review ? '四步了解投资顾问' : '四步启动投资顾问'}
             </h2>
           </div>
@@ -172,7 +172,7 @@ export function PaperSetup({
             </Link>
           )}
         </div>
-        <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
+        <p className="mt-2 text-body-sm leading-6 text-muted-foreground">
           这不是回测，也不是荐股：设定虚拟本金并授权后，投资顾问自主决策、自动买卖，再用真实行情逐日对账。
         </p>
 
@@ -188,7 +188,7 @@ export function PaperSetup({
                   disabled={review ? false : item.id > step}
                   onClick={() => setStep(item.id)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-micro font-medium transition-colors',
                     current
                       ? 'border-primary bg-primary/5 text-foreground'
                       : done
@@ -245,7 +245,7 @@ export function PaperSetup({
                           <b className="text-sm font-semibold">{tier.label}</b>
                           {selected && <Check className="size-4 text-primary" aria-hidden="true" />}
                         </span>
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{tier.note}</span>
+                        <span className="mt-0.5 block text-caption text-muted-foreground">{tier.note}</span>
                       </button>
                     )
                   })}
@@ -267,7 +267,7 @@ export function PaperSetup({
                   <p
                     id="paper-cash-hint"
                     className={cn(
-                      'mt-1 text-[11px] leading-5',
+                      'mt-1 text-caption leading-5',
                       cashError ? 'text-destructive' : 'text-muted-foreground',
                     )}
                   >
@@ -276,7 +276,7 @@ export function PaperSetup({
                 </div>
               </fieldset>
 
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-caption leading-5 text-muted-foreground">
                 基准固定为上证指数（000001.SH，价格指数，不含股息）。
               </p>
             </div>
@@ -292,14 +292,14 @@ export function PaperSetup({
                         <term.icon className="size-3.5" aria-hidden="true" />
                       </span>
                       <div>
-                        <h3 className="text-sm font-semibold">{term.title}</h3>
-                        <p className="mt-1 text-[12px] leading-5 text-muted-foreground">{term.text}</p>
+                        <h3 className="text-body font-semibold">{term.title}</h3>
+                        <p className="mt-1 text-caption leading-5 text-muted-foreground">{term.text}</p>
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-caption leading-5 text-muted-foreground">
                 授权只覆盖虚拟资金与页面记录，不接券商、不发真实委托；所有操作可在顶部状态条暂停。
               </p>
             </div>
@@ -329,8 +329,8 @@ export function PaperSetup({
                         <b className="text-sm font-semibold">{tier.label}</b>
                         {selected && <Check className="size-4 text-primary" aria-hidden="true" />}
                       </span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">{tier.tagline}</span>
-                      <ul className="mt-2 grid gap-1 pl-4 text-[11px] leading-5 text-muted-foreground">
+                      <span className="mt-0.5 block text-caption text-muted-foreground">{tier.tagline}</span>
+                      <ul className="mt-2 grid gap-1 pl-4 text-caption leading-5 text-muted-foreground">
                         {tier.points.map((point) => (
                           <li className="list-disc" key={point}>{point}</li>
                         ))}
@@ -339,7 +339,7 @@ export function PaperSetup({
                   )
                 })}
               </div>
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-caption leading-5 text-muted-foreground">
                 档位写进实验后不能放宽；如需更换，只能重置实验并显式选择新档位。
               </p>
             </fieldset>
@@ -347,7 +347,7 @@ export function PaperSetup({
 
           {step === 4 && (
             <div className="grid gap-3">
-              <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-[12px] leading-5">
+              <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-caption leading-5">
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">投资顾问</dt>
                   <dd className="font-medium">{name.trim() || '虚拟投资顾问'}</dd>
@@ -371,7 +371,7 @@ export function PaperSetup({
               </dl>
 
               {!review && (
-                <label className="flex items-start gap-2 text-[12px] leading-5">
+                <label className="flex items-start gap-2 text-caption leading-5">
                   <input
                     type="checkbox"
                     className="mt-0.5 size-3.5 flex-none accent-primary"

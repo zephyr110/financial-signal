@@ -39,11 +39,11 @@ export default function NewsCard({ item, index }: NewsCardProps) {
       style={isAnimated ? { animationDelay: `${index * 50}ms` } : undefined}
     >
       <CardContent className="p-4 sm:p-5 flex gap-3 sm:gap-4">
-        <span className="text-xs lg:text-sm text-muted-foreground tabular-nums shrink-0 mt-[5px] font-medium">
+        <span className="text-caption text-muted-foreground tabular-nums shrink-0 mt-[5px] font-medium">
           {formatTime(time)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm lg:text-base leading-loose text-foreground">
+          <p className="type-body">
             {text}
           </p>
           {(item.docurl || analysis) && (
@@ -53,13 +53,13 @@ export default function NewsCard({ item, index }: NewsCardProps) {
                   href={item.docurl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-primary no-underline"
+                  className="text-caption text-primary no-underline"
                 >
                   阅读原文
                 </a>
               )}
               {analysis && (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-caption text-muted-foreground">
                   {CATEGORY_LABELS[analysis.category as keyof typeof CATEGORY_LABELS] || analysis.category || ""}
                 </span>
               )}

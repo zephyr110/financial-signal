@@ -27,7 +27,7 @@ export default function AgentCodeBlock({ lang, children }) {
   return (
     <CodeBlock size="sm" className="my-2 bg-muted/30 dark:bg-muted/30">
       <CodeBlockHeader className="pb-1">
-        <CodeBlockTitle className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+        <CodeBlockTitle className="font-mono text-xs font-semibold tracking-wider text-muted-foreground uppercase">
           {lang || "code"}
         </CodeBlockTitle>
         <CodeBlockActions>

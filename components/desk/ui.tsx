@@ -28,8 +28,8 @@ export function DeskPanel({
       <CardHeader className="relative flex shrink-0 flex-row items-center justify-between gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 after:content-['']">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>
-          <h2 className="truncate text-[14px] font-semibold tracking-tight">{title}</h2>
-          {meta && <span className="truncate text-xs text-muted-foreground">{meta}</span>}
+          <h2 className="truncate text-title-sm font-semibold tracking-tight">{title}</h2>
+          {meta && <span className="truncate text-caption text-muted-foreground">{meta}</span>}
         </div>
         {action}
       </CardHeader>
@@ -95,11 +95,11 @@ export function JudgmentRow({ judgment, onSelect }: { judgment: JudgmentView; on
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-[14px] font-semibold tracking-tight">{judgment.industry || '市场'}</span>
+          <span className="truncate text-body font-semibold tracking-tight">{judgment.industry || '市场'}</span>
           {judgment.relation && (
             <Badge
               variant={judgment.relation === 'holding' ? 'secondary' : 'outline'}
-              className="h-5 shrink-0 px-1.5 text-[11px]"
+              className="h-5 shrink-0 px-1.5 text-micro"
             >
               {judgment.relation === 'holding' ? '持仓' : '自选'}
             </Badge>
@@ -107,7 +107,7 @@ export function JudgmentRow({ judgment, onSelect }: { judgment: JudgmentView; on
           <StanceBadge stance={judgment.stance} />
           <ConfidenceBadge confidence={judgment.confidence} />
         </div>
-        <p className="line-clamp-2 text-[13px] leading-5 text-muted-foreground">{judgment.headline}</p>
+        <p className="line-clamp-2 text-body-sm leading-5 text-muted-foreground">{judgment.headline}</p>
       </div>
       <span className="shrink-0 pt-0.5 text-xs font-medium tabular-nums text-muted-foreground">{judgment.score.toFixed(1)}</span>
     </button>

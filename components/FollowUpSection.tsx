@@ -30,8 +30,8 @@ export default function FollowUpSection({
       {hasWatchPoints && (
         <section className={cn("min-w-0", split && "md:border-r md:border-border/60 md:pr-5")}>
           <div className="flex min-h-5 items-center gap-2">
-            <h4 className="text-xs font-semibold text-foreground">观察点</h4>
-            <span className="text-[10px] tabular-nums text-muted-foreground">
+            <h4 className="text-caption font-semibold text-foreground">观察点</h4>
+            <span className="text-micro tabular-nums text-muted-foreground">
               {watchPoints.length}
             </span>
           </div>

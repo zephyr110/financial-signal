@@ -557,7 +557,7 @@ export default function Analysis({
           <header className="flex flex-col gap-2 pb-4 pt-6">
             <h1 className="sr-only">信号分析</h1>
             <TodayTabs />
-            <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+            <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">
               政策、行业与公司信号，按强度与事件线索聚合
             </p>
           </header>
@@ -585,7 +585,7 @@ export default function Analysis({
           <WatchlistPanel items={items} threads={threads} heatmap={normHeatmap} />
 
           <div id="overview" className="scroll-mt-28">
-            <h3 className="text-[15px] font-semibold text-foreground mb-3">概览</h3>
+            <h3 className="type-section-title mb-3">概览</h3>
             <AnalysisOverview
               stats={stats}
               items={watchedItems}
@@ -599,11 +599,11 @@ export default function Analysis({
           {hasData && (
             <ClientOnly fallback={<div className="h-40 rounded-xl bg-muted/20 animate-pulse mb-6" />}>
               <div id="charts" className="scroll-mt-28">
-              <h3 className="text-[15px] font-semibold text-foreground mb-3">图表</h3>
+              <h3 className="type-section-title mb-3">图表</h3>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
                 <div className="bg-card border rounded-xl p-4 sm:p-5">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-[15px] font-semibold text-foreground">
+                    <h3 className="type-section-title">
                       {viewMode === "industry" ? "行业信号分布" : "公司提及热度"}
                     </h3>
                     <div className="flex items-center rounded-lg border text-xs overflow-hidden">
@@ -681,8 +681,8 @@ export default function Analysis({
                 {sentimentBreakdown.length > 0 && (
                   <div id="sentiment" className="scroll-mt-28 bg-card border rounded-xl p-4 sm:p-5">
                     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-[15px] font-semibold text-foreground">情感分布</h3>
-                      <span className="text-[11px] text-muted-foreground">按信号分类</span>
+                      <h3 className="type-section-title">情感分布</h3>
+                      <span className="text-caption text-muted-foreground">按信号分类</span>
                     </div>
                     <p className="text-xs text-muted-foreground mb-3">
                       按信号分类看多空构成；分类下方为样本量。
@@ -696,7 +696,7 @@ export default function Analysis({
               {trend.length >= 2 && (
                 <div id="trend" className="scroll-mt-28">
                   <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-                    <h3 className="text-[15px] font-semibold text-foreground">
+                    <h3 className="type-section-title">
                       行业热度趋势
                     </h3>
                     <TimeRangeFilter value={trendHours} onChange={setTrendHours} />
@@ -711,7 +711,7 @@ export default function Analysis({
           )}
 
           <div id="threads" className="scroll-mt-28">
-            <h3 className="text-[15px] font-semibold text-foreground mb-3">
+            <h3 className="type-section-title mb-3">
               事件线索
             </h3>
             <p className="text-xs text-muted-foreground mb-3">
@@ -726,7 +726,7 @@ export default function Analysis({
           </div>
 
           <div id="backtest" className="scroll-mt-28">
-            <h3 className="text-[15px] font-semibold text-foreground mb-3">
+            <h3 className="type-section-title mb-3">
               信号有效性回测
             </h3>
             <p className="text-xs text-muted-foreground mb-3">
@@ -739,7 +739,7 @@ export default function Analysis({
           {isSearchActive ? (
             <div className="mb-6">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-[15px] font-semibold text-foreground">
+                <h3 className="type-section-title">
                   搜索结果
                 </h3>
                 <button
@@ -765,7 +765,7 @@ export default function Analysis({
             <>
               <ScoreFilter value={scoreFilter} onChange={setScoreFilter} />
 
-              <h3 className="text-[15px] font-semibold text-foreground mb-3">
+              <h3 className="type-section-title mb-3">
                 信号时间线 {filteredItems.length > 0 && `(${filteredItems.length})`}
               </h3>
               <SignalTimeline

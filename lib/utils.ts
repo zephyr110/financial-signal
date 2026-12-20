@@ -1,7 +1,33 @@
 import { clsx } from "clsx";
-import { twMerge } from "tailwind-merge"
+import { extendTailwindMerge } from "tailwind-merge";
 
-export function cn(...inputs) {
+// 自定义字号类必须登记，否则 tailwind-merge 会把 text-body-sm 之类当成文字颜色，
+// 与后面的 text-muted-foreground 合并时把字号整个丢掉。名称与 globals.css 的 @theme --text-* 对应。
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: [
+        "micro",
+        "caption",
+        "body-sm",
+        "body",
+        "title-sm",
+        "title",
+        "heading",
+        "display-sm",
+        "display",
+        "display-lg",
+        "price",
+        "hero",
+        "metric",
+        "metric-sm",
+        "index",
+      ],
+    },
+  },
+});
+
+export function cn(...inputs: Parameters<typeof clsx>) {
   return twMerge(clsx(inputs));
 }
 

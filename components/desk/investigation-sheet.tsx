@@ -175,8 +175,8 @@ export function InvestigationSheet({
             {target?.kind === 'alert' && <SeverityBadge severity={target.alert.severity} />}
             {target?.kind === 'judgment' && <StanceBadge stance={target.judgment.stance} />}
           </div>
-          <SheetTitle className="pr-8 text-[17px] font-semibold leading-6 tracking-tight">{target ? targetTitle(target) : ''}</SheetTitle>
-          <SheetDescription className="line-clamp-2 text-[14px] leading-6">
+          <SheetTitle className="pr-8 text-heading font-semibold leading-6 tracking-tight">{target ? targetTitle(target) : ''}</SheetTitle>
+          <SheetDescription className="line-clamp-2 text-body leading-6">
             {target?.kind === 'alert' ? target.alert.whyNow : target?.judgment.summary}
           </SheetDescription>
         </SheetHeader>
@@ -189,7 +189,7 @@ export function InvestigationSheet({
           )}
 
           {error && (
-            <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] text-destructive">
+            <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-body-sm text-destructive">
               {error}
             </div>
           )}
@@ -197,8 +197,8 @@ export function InvestigationSheet({
           {!loading && !investigation && (
             <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed px-4 py-5">
               <div>
-                <p className="text-[15px] font-medium">这条{target?.kind === 'judgment' ? '判断' : '预警'}还没有深挖记录</p>
-                <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                <p className="text-title-sm font-medium">这条{target?.kind === 'judgment' ? '判断' : '预警'}还没有深挖记录</p>
+                <p className="mt-1 text-body-sm leading-5 text-muted-foreground">
                   深挖只读公告、行情与证据，最多 8 步 / 90 秒；结论会附上引用与置信度，不产生交易指令。
                 </p>
               </div>
@@ -240,7 +240,7 @@ export function InvestigationSheet({
 
               {investigation.status === 'failed' && (
                 <div className="flex flex-col items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2">
-                  <p className="text-[13px] text-destructive">
+                  <p className="text-body-sm text-destructive">
                     {investigation.errorMessage ? sanitizeErrorMessage(investigation.errorMessage) : '调查失败'}
                   </p>
                   <Button size="sm" variant="outline" onClick={start} disabled={starting || !target}>
@@ -251,20 +251,20 @@ export function InvestigationSheet({
               )}
 
               {investigation.conclusion && (
-                <div className="markdown-body rounded-lg bg-muted/30 px-4 py-3 text-[14px] leading-6">
+                <div className="markdown-body rounded-lg bg-muted/30 px-4 py-3">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{sanitizeAnswerText(stripToolProtocolFromAnswer(investigation.conclusion))}</ReactMarkdown>
                 </div>
               )}
 
               {investigation.steps.length > 0 && (
                 <details className="group rounded-lg bg-muted/25">
-                  <summary className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground">
+                  <summary className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                     <ChevronDown className="size-3.5 transition-transform duration-200 group-open:rotate-180" />
                     证据与工具步骤（{investigation.steps.length}）
                   </summary>
                   <ol className="space-y-2 px-3 pb-3">
                     {investigation.steps.map((step) => (
-                      <li key={step.stepNo} className="text-[13px] leading-5">
+                      <li key={step.stepNo} className="text-body-sm leading-5">
                         <span className="mr-1 text-muted-foreground">#{step.stepNo}</span>
                         <span className="font-medium">{step.tool || STEP_LABEL[step.kind] || step.kind}</span>
                         {!step.ok && <span className="ml-1 text-destructive">失败</span>}
@@ -277,7 +277,7 @@ export function InvestigationSheet({
 
               {investigation.status === 'succeeded' && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] text-muted-foreground">这条调查有用吗？</span>
+                  <span className="text-body-sm text-muted-foreground">这条调查有用吗？</span>
                   <Button
                     size="xs"
                     variant={investigation.feedback === 'useful' ? 'secondary' : 'ghost'}

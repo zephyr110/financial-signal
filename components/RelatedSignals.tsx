@@ -24,7 +24,7 @@ export default function RelatedSignals({ items }: RelatedSignalsProps) {
 
   return (
     <div className="border rounded-xl p-4 sm:p-5">
-      <h3 className="text-sm font-semibold text-foreground mb-3">
+      <h3 className="type-section-title mb-3">
         相关信号
       </h3>
       <div className="space-y-2">
@@ -44,16 +44,16 @@ export default function RelatedSignals({ items }: RelatedSignalsProps) {
                   </p>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                     {item.category && (
-                      <span className="text-xs px-1.5 py-0.5 rounded bg-accent text-accent-foreground">
+                      <span className="text-caption px-1.5 py-0.5 rounded bg-accent text-accent-foreground">
                         {CATEGORY_LABELS[item.category] || item.category}
                       </span>
                     )}
                     {item.industries?.slice(0, 2).map((ind: string) => (
-                      <span key={ind} className="text-xs text-muted-foreground">
+                      <span key={ind} className="text-caption text-muted-foreground">
                         {ind}
                       </span>
                     ))}
-                    <span className="text-xs text-muted-foreground ml-auto">
+                    <span className="text-caption text-muted-foreground ml-auto">
                       {timeStr}
                     </span>
                   </div>

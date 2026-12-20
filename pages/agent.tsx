@@ -809,7 +809,7 @@ function AgentChatPage() {
                   { href: "/agent?tab=research", label: "论点与日记", current: false },
                 ]}
               />
-              <p className="max-w-2xl text-[13px] leading-5 text-muted-foreground">
+              <p className="max-w-2xl text-body-sm leading-5 text-muted-foreground">
                 基于已入库的真实信号，回答政策、行业与事件问题
               </p>
             </header>
@@ -856,7 +856,7 @@ function AgentChatPage() {
               {loadingHistory && (
                 <div className="flex items-center justify-center text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span className="ml-2 text-xs">正在加载会话…</span>
+                  <span className="ml-2 text-caption">正在加载会话…</span>
                 </div>
               )}
 
@@ -865,8 +865,8 @@ function AgentChatPage() {
                   <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <MessageSquareText className="h-6 w-6" />
                   </span>
-                  <p className="text-sm font-medium text-foreground">想研究点什么？</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="type-item-title">想研究点什么？</p>
+                  <p className="mt-1 text-caption text-muted-foreground">
                     可以试试下方推荐问题，或直接输入你的问题
                   </p>
                 </div>
@@ -875,7 +875,7 @@ function AgentChatPage() {
               {messages.map((m, index) => {
                 if (m.role === "system") {
                   return (
-                    <Marker key={m.id} variant="separator" role="status" className="py-1 text-xs">
+                    <Marker key={m.id} variant="separator" role="status" className="py-1 text-caption">
                       <MarkerContent>{sanitizeAnswerText(m.content)}</MarkerContent>
                     </Marker>
                   );
@@ -1202,7 +1202,7 @@ function AgentChatPage() {
                           onClick={toggleWebSearch}
                           aria-pressed={webSearch}
                           className={cn(
-                            "h-8 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs",
+                            "h-8 shrink-0 gap-1.5 rounded-xl px-2.5 text-caption",
                             webSearch && "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary",
                           )}
                         >
@@ -1223,7 +1223,7 @@ function AgentChatPage() {
                     </InputGroupAddon>
                   </InputGroup>
                 </form>
-                <p className="mt-2.5 px-1 text-center text-xs text-muted-foreground">
+                <p className="mt-2.5 px-1 text-center text-caption text-muted-foreground">
                   回答由 AI 基于已入库信号整理，仅供参考，不构成投资建议
                 </p>
               </div>

@@ -335,7 +335,7 @@ function ScoreBadge({ score }: { score: number | null | undefined }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center rounded-full text-xs font-bold shrink-0 w-6 h-6",
+        "inline-flex items-center justify-center rounded-full text-caption font-semibold shrink-0 w-6 h-6",
         score >= 5
           ? "bg-red-600 text-white"
           : score >= 4

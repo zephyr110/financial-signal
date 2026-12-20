@@ -35,13 +35,13 @@ export default function EmptyState({
         <Icon className="h-6 w-6" aria-hidden />
       </span>
 
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
-      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
+      <h3 className="type-item-title">{title}</h3>
+      <p className="mt-1.5 max-w-sm text-caption leading-relaxed text-muted-foreground">
         {description}
       </p>
 
       {!refreshing && (
-        <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <p className="mt-3 inline-flex items-center gap-1.5 text-caption text-muted-foreground">
           <span className="relative flex h-1.5 w-1.5" aria-hidden>
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-50" />
             <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />

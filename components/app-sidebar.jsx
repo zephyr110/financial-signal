@@ -67,10 +67,10 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
               >
                 <BrandLogo className="size-7 group-data-[collapsible=icon]:size-6" />
                 <span className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
-                  <span className="truncate text-[15px] font-semibold leading-5 tracking-tight text-sidebar-foreground">
+                  <span className="truncate text-title-sm font-semibold leading-5 tracking-tight text-sidebar-foreground">
                     财经信号
                   </span>
-                  <span className="truncate text-[10px] font-medium uppercase leading-3 tracking-[0.16em] text-sidebar-foreground/45">
+                  <span className="truncate text-micro font-medium uppercase leading-3 tracking-[0.16em] text-sidebar-foreground/45">
                     Financial Signal
                   </span>
                 </span>
@@ -91,7 +91,7 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
                 />
               )}
               <SidebarGroup className="gap-1 px-2 pb-1 pt-3 first:pt-1">
-                <SidebarGroupLabel className="mb-0.5 h-6 px-2 text-[11px] font-medium tracking-wide text-sidebar-foreground/55">
+                <SidebarGroupLabel className="mb-0.5 h-6 px-2 text-micro font-medium tracking-wide text-sidebar-foreground/55">
                   {group.label}
                 </SidebarGroupLabel>
                 <SidebarMenu className="gap-0.5">
@@ -112,7 +112,7 @@ export default function AppSidebar({ sidebarExtra = null, ...props }) {
                           isActive={active}
                           tooltip={item.label}
                           onClick={closeOnMobile}
-                          className="h-9 gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 hover:bg-sidebar-accent/70 data-active:!bg-sidebar-primary/10 data-active:!text-sidebar-primary"
+                          className="h-9 gap-2.5 rounded-lg px-2.5 text-body-sm transition-colors duration-150 hover:bg-sidebar-accent/70 data-active:!bg-sidebar-primary/10 data-active:!text-sidebar-primary"
                         >
                           <item.icon />
                           <span>{item.label}</span>

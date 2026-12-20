@@ -116,26 +116,26 @@ export default function SignalDetail({
           <SignalBadge score={signal.signal_score} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-2">
-              <h1 className="text-base sm:text-lg font-semibold text-foreground leading-snug">
+              <h1 className="type-page-title">
                 {signal.summary}
               </h1>
               <WatchlistButton type="signal" id={signal.id} compact className="shrink-0 mt-0.5" />
             </div>
             <div className="flex items-center gap-2 mt-2 flex-wrap">
               <span
-                className={`text-xs px-1.5 py-0.5 rounded font-medium ${CATEGORY_COLORS[signal.category] || "bg-gray-100 text-gray-700"}`}
+                className={`text-caption px-1.5 py-0.5 rounded font-medium ${CATEGORY_COLORS[signal.category] || "bg-gray-100 text-gray-700"}`}
               >
                 {categoryLabel}
               </span>
               <span
-                className={`text-xs font-medium ${sentimentBadge}`}
+                className={`text-caption font-medium ${sentimentBadge}`}
               >
                 {sentimentLabel}
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-caption text-muted-foreground">
                 · {impactLabel}信号
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-caption text-muted-foreground">
                 · {formatDate(signal.published_at)}
               </span>
             </div>
@@ -147,7 +147,7 @@ export default function SignalDetail({
           {signal.industries?.map((ind: string) => (
             <span
               key={ind}
-              className="text-xs px-2 py-0.5 rounded-full bg-accent text-accent-foreground font-medium"
+              className="text-caption px-2 py-0.5 rounded-full bg-accent text-accent-foreground font-medium"
             >
               {ind}
             </span>
@@ -155,7 +155,7 @@ export default function SignalDetail({
           {signal.companies?.map((comp: string) => (
             <span
               key={comp}
-              className="text-xs px-2 py-0.5 rounded-full border text-muted-foreground"
+              className="text-caption px-2 py-0.5 rounded-full border text-muted-foreground"
             >
               {comp}
             </span>
@@ -173,16 +173,16 @@ export default function SignalDetail({
 
       {/* ── Deep Analysis ── */}
       <div className="bg-card border rounded-xl p-4 sm:p-5">
-        <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
+        <h3 className="type-section-title mb-3 flex items-center gap-1.5">
           <Zap className="h-4 w-4 text-primary" />
           深度分析
         </h3>
         {signal.deep_analysis ? (
-          <p className="text-sm text-foreground leading-relaxed whitespace-pre-line">
+          <p className="type-body whitespace-pre-line">
             {signal.deep_analysis}
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground italic">
+          <p className="type-caption italic">
             深度分析生成中，请稍后刷新页面…
           </p>
         )}
@@ -191,15 +191,15 @@ export default function SignalDetail({
       {/* ── Industry Backtest ── */}
       {backtest && backtest.length > 0 && (
         <div className="bg-card border rounded-xl p-4 sm:p-5">
-          <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
+          <h3 className="type-section-title mb-3 flex items-center gap-1.5">
             <TrendingUp className="h-4 w-4 text-primary" />
             行业回测
           </h3>
-          <p className="text-xs text-muted-foreground mb-3">
+          <p className="text-caption text-muted-foreground mb-3">
             信号出现后行业指数平均涨跌幅 · 过去 30 天 · 命中率 = 看多信号次日板块上涨/看空信号次日下跌占比(中性/混合事件不计入)
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-body-sm">
               <thead>
                 <tr className="text-muted-foreground border-b">
                   <th className="text-left py-2 pr-4 font-medium">行业</th>
@@ -224,10 +224,10 @@ export default function SignalDetail({
                           <span
                             className={
                               tier === "sufficient"
-                                ? "text-xs px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
+                                ? "text-caption px-1 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
                                 : tier === "reference"
-                                  ? "text-xs px-1 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
-                                  : "text-xs px-1 py-0.5 rounded bg-muted text-muted-foreground"
+                                  ? "text-caption px-1 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
+                                  : "text-caption px-1 py-0.5 rounded bg-muted text-muted-foreground"
                             }
                           >
                             {TIER_LABELS[tier]}
@@ -238,7 +238,7 @@ export default function SignalDetail({
                         <td className="py-2 px-2 text-left tabular-nums">
                           {dirCount}
                           {!showNumbers && (
-                            <span className="ml-1 text-xs text-muted-foreground">
+                            <span className="ml-1 text-caption text-muted-foreground">
                               /10
                             </span>
                           )}
@@ -274,16 +274,16 @@ export default function SignalDetail({
       {/* ── Event Thread Context ── */}
       {signal.event_thread && (
         <div className="bg-card border rounded-xl p-4 sm:p-5">
-          <h3 className="text-sm font-semibold text-foreground mb-3 flex items-center gap-1.5">
+          <h3 className="type-section-title mb-3 flex items-center gap-1.5">
             <AlertCircle className="h-4 w-4 text-primary" />
             所属事件线索
           </h3>
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-sm font-medium text-foreground">
+            <span className="type-item-title">
               {signal.event_thread.title}
             </span>
             <span
-              className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${
+              className={`text-caption px-1.5 py-0.5 rounded-full font-medium ${
                 STAGE_COLORS[signal.event_thread.stage] || STAGE_COLORS.early
               }`}
             >
@@ -296,7 +296,7 @@ export default function SignalDetail({
           <div className="mt-3">
             <Link
               href={`/thread/${signal.event_thread.id}`}
-              className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+              className="text-caption text-primary hover:underline inline-flex items-center gap-1"
             >
               查看完整线索 <ExternalLink className="h-3 w-3" />
             </Link>
@@ -306,11 +306,11 @@ export default function SignalDetail({
 
       {/* ── Original News ── */}
       <div className="bg-card border rounded-xl p-4 sm:p-5">
-        <h3 className="text-sm font-semibold text-foreground mb-3">
+        <h3 className="type-section-title mb-3">
           原始快讯
         </h3>
         <div className="flex items-center justify-between flex-wrap gap-1.5 mb-2">
-          <p className="text-xs text-muted-foreground">
+          <p className="text-caption text-muted-foreground">
             来源：{sourceDisplayName(signal.source)} · {formatDate(signal.published_at)}
           </p>
           {signal.docurl && (
@@ -318,13 +318,13 @@ export default function SignalDetail({
               href={signal.docurl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+              className="inline-flex items-center gap-1 text-caption text-primary hover:underline"
             >
               查看原文 <ExternalLink className="h-3 w-3" />
             </a>
           )}
         </div>
-        <div className="text-sm text-foreground leading-relaxed bg-accent/30 rounded-lg p-3">
+        <div className="type-body bg-accent/30 rounded-lg p-3">
           {signal.content || "原始快讯暂不可用"}
         </div>
       </div>

@@ -49,7 +49,8 @@ describe('全局 Tooltip 深色主题', () => {
     const content = await screen.findByText('说明文字')
 
     expect(content).toHaveAttribute('data-slot', 'tooltip-content')
-    expect(content).toHaveClass('bg-tooltip', 'text-tooltip-foreground', 'shadow-md', 'ring-1')
+    // type-tooltip 角色类同时给出字号/行高/字重与 color: var(--tooltip-foreground)
+    expect(content).toHaveClass('bg-tooltip', 'type-tooltip', 'shadow-md', 'ring-1')
     expect(content).not.toHaveClass('bg-foreground')
     expect(content).not.toHaveClass('text-background')
 

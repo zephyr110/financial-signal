@@ -58,12 +58,12 @@ export default function AvatarMenu({ username = "", onOpenSettings = undefined }
                   size="sm"
                   className="size-8 shrink-0 group-data-[collapsible=icon]:size-4 group-data-[collapsible=icon]:after:border-0"
                 >
-                  <AvatarFallback className="bg-sidebar-primary text-xs font-bold text-sidebar-primary-foreground">
+                  <AvatarFallback className="bg-sidebar-primary text-caption font-semibold text-sidebar-primary-foreground">
                     {avatarInitial}
                   </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-                  <p className="truncate text-[13px] font-medium">{displayName || "…"}</p>
+                  <p className="truncate text-body-sm font-medium">{displayName || "…"}</p>
                 </div>
                 <ChevronRight
                   size={14}
@@ -81,7 +81,7 @@ export default function AvatarMenu({ username = "", onOpenSettings = undefined }
             {/* 用户信息 */}
             <div className="flex items-center gap-2.5 rounded-lg bg-muted px-3 py-2.5">
               <Avatar className="size-10 shrink-0">
-                <AvatarFallback className="bg-primary text-sm font-bold text-primary-foreground">
+                <AvatarFallback className="bg-primary text-body font-semibold text-primary-foreground">
                   {avatarInitial}
                 </AvatarFallback>
               </Avatar>

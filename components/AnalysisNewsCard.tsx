@@ -23,7 +23,7 @@ const CATEGORY_BADGE: Record<string, string> = {
 };
 
 // 所有底部标签共用这套形状，只靠上面的语义色区分
-const BADGE_BASE = "h-[18px] rounded-full px-1.5 py-0 text-[11px] font-medium";
+const BADGE_BASE = "h-[18px] rounded-full px-1.5 py-0 text-micro font-medium";
 const NEUTRAL_BADGE = "border-border text-muted-foreground";
 
 // A股惯例：红涨绿跌；方向另有文字标签，不靠颜色单独传达
@@ -46,7 +46,7 @@ export default function AnalysisNewsCard({ item }) {
       <CardContent className="px-3 py-2.5">
         <div className="flex items-start gap-2.5">
           <span className={cn(
-            "inline-flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-bold shrink-0",
+            "inline-flex items-center justify-center w-6 h-6 rounded-full text-micro font-semibold shrink-0",
             SCORE_COLORS[item.signal_score] || SCORE_COLORS[1]
           )}>
             {item.signal_score}
@@ -104,14 +104,14 @@ export default function AnalysisNewsCard({ item }) {
                 </Badge>
               ))}
 
-              <span className="text-[11px] text-muted-foreground ml-auto tabular-nums whitespace-nowrap">
+              <span className="text-caption text-muted-foreground ml-auto tabular-nums whitespace-nowrap">
                 {dateLabel} {timeLabel}
               </span>
             </div>
 
             {companies.length > 0 && (
               <Hint content={`个股：${companies.join("、")}`}>
-                <p className="mt-1 text-[11px] text-muted-foreground truncate">
+                <p className="mt-1 text-caption text-muted-foreground truncate">
                   个股：{companies.join("、")}
                 </p>
               </Hint>
