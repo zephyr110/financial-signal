@@ -13,6 +13,11 @@ import {
 } from '@/components/ui/sheet'
 import type { AlertView, InvestigationFeedback, InvestigationView, JudgmentView } from '@/lib/desk/types'
 import { stripToolProtocolFromAnswer } from '@/lib/agent/format'
+import {
+  EVIDENCE_STRENGTH_LABELS,
+  INVESTIGATION_STATUS_LABELS,
+  INVESTIGATION_STEP_KIND_LABELS,
+} from '@/lib/constants'
 import { deskApi } from './api'
 import { ConfidenceBadge, SeverityBadge, StanceBadge } from './ui'
 import { sanitizeAnswerText, sanitizeErrorMessage } from '@/lib/safe-json'
@@ -20,28 +25,6 @@ import { sanitizeAnswerText, sanitizeErrorMessage } from '@/lib/safe-json'
 export type InvestigationTarget =
   | { kind: 'alert'; alert: AlertView }
   | { kind: 'judgment'; judgment: JudgmentView }
-
-const STATUS_LABEL: Record<string, string> = {
-  queued: '排队中',
-  running: '深挖中',
-  succeeded: '已完成',
-  failed: '失败',
-}
-
-const STRENGTH_LABEL: Record<string, string> = {
-  thin: '证据偏薄',
-  moderate: '证据适中',
-  strong: '证据较强',
-}
-
-const STEP_LABEL: Record<string, string> = {
-  evidence: '初始证据',
-  counter: '反方核查',
-  conclusion: '结论',
-  reason: '推理',
-  fallback: '降级',
-  budget: '预算',
-}
 
 function targetTitle(target: InvestigationTarget): string {
   return target.kind === 'alert' ? target.alert.title : target.judgment.headline
@@ -213,11 +196,11 @@ export function InvestigationSheet({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={investigation.status === 'succeeded' ? 'secondary' : 'outline'}>
-                  {STATUS_LABEL[investigation.status] || investigation.status}
+                  {INVESTIGATION_STATUS_LABELS[investigation.status] || investigation.status}
                 </Badge>
                 {investigation.confidence && <ConfidenceBadge confidence={investigation.confidence} />}
                 {investigation.evidenceStrength && (
-                  <Badge variant="outline">{STRENGTH_LABEL[investigation.evidenceStrength]}</Badge>
+                  <Badge variant="outline">{EVIDENCE_STRENGTH_LABELS[investigation.evidenceStrength] || investigation.evidenceStrength}</Badge>
                 )}
                 <span className="text-xs text-muted-foreground">
                   {investigation.stepsUsed} 步
@@ -266,7 +249,7 @@ export function InvestigationSheet({
                     {investigation.steps.map((step) => (
                       <li key={step.stepNo} className="text-body-sm leading-5">
                         <span className="mr-1 text-muted-foreground">#{step.stepNo}</span>
-                        <span className="font-medium">{step.tool || STEP_LABEL[step.kind] || step.kind}</span>
+                        <span className="font-medium">{step.tool || INVESTIGATION_STEP_KIND_LABELS[step.kind] || step.kind}</span>
                         {!step.ok && <span className="ml-1 text-destructive">失败</span>}
                         <p className="line-clamp-3 text-muted-foreground">{sanitizeAnswerText(step.digest)}</p>
                       </li>

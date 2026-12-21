@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { RiskCard } from '@/components/ui/risk-card'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { formatSignedPct } from '@/lib/cockpit/format'
-import { evidenceKindLabel } from '@/lib/constants'
+import { evidenceKindLabel, JUDGMENT_STATUS_LABELS } from '@/lib/constants'
 import type { JudgmentView } from '@/lib/desk/types'
 import { ConfidenceBadge, StanceBadge } from './ui'
 
@@ -124,7 +124,7 @@ export function JudgmentSheet({
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>交易日 {judgment.tradeDate}</span>
                 <span>版本 v{judgment.version}</span>
-                <span>{judgment.status === 'open' ? '有效' : judgment.status === 'expired' ? '已过期' : '已被替代'}</span>
+                <span>{JUDGMENT_STATUS_LABELS[judgment.status] || judgment.status}</span>
                 {judgment.isDemo && <Badge variant="outline" className="h-5 px-1.5 text-micro">示例数据</Badge>}
               </div>
             </div>

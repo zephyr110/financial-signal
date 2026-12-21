@@ -16,6 +16,7 @@ import {
 } from './calendar'
 import { buildDecisionCard, sizePositionCents, validateDecisionCardDraft } from './cards'
 import { loadPaperFeatureBundle, type HeldPositionInput } from './features'
+import { RECON_STATUS, RISK_EVENT_SEVERITY_LABEL } from './labels'
 import { derivePositions, portfolioMarketValue } from './ledger'
 import { calcFees } from './market'
 import { ensurePaperMarketData } from './market-data'
@@ -1073,10 +1074,10 @@ function buildDailyNarrative(facts: DailyFacts): string {
     ).join('；') + '。')
   }
   lines.push('对账：' + (Object.keys(facts.reconciliations).length
-    ? Object.entries(facts.reconciliations).map(([kind, status]) => `${kind === 'user' ? '主账户' : '影子'} ${status}`).join('；')
+    ? Object.entries(facts.reconciliations).map(([kind, status]) => `${kind === 'user' ? '主账户' : '影子'} ${RECON_STATUS[status] || status}`).join('；')
     : '今日未生成对账记录') + '。')
   if (facts.riskEvents.length) {
-    lines.push('风险事件：' + facts.riskEvents.slice(0, 5).map((e) => `[${e.severity}] ${e.message}`).join('；') + '。')
+    lines.push('风险事件：' + facts.riskEvents.slice(0, 5).map((e) => `[${RISK_EVENT_SEVERITY_LABEL[e.severity] || e.severity}] ${e.message}`).join('；') + '。')
   }
   if (facts.positions.length) {
     lines.push(`持仓 ${facts.positions.length} 只，前三大权重合计 ${(facts.concentration.top3WeightBp / 100).toFixed(1)}%；`

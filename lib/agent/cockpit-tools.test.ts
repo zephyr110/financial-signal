@@ -29,7 +29,10 @@ const fts = vi.hoisted(() => ({ searchSourceDocuments: vi.fn() }));
 const market = vi.hoisted(() => ({ getTodayMarketData: vi.fn() }));
 
 vi.mock('../cockpit/repo', () => repo);
-vi.mock('../cockpit/tasks', () => tasks);
+vi.mock('../cockpit/tasks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../cockpit/tasks')>();
+  return { ...actual, ...tasks };
+});
 vi.mock('../cockpit/notifications', () => notifications);
 vi.mock('../search/fts', () => fts);
 vi.mock('../db', () => db);
@@ -82,7 +85,7 @@ describe('get_today_brief', () => {
     expect(text).toContain('贵州茅台');
     expect(text).toContain('关于推进资本市场改革的意见');
     expect(text).toContain('观察成交量能否放大');
-    expect(text).toContain('Tushare：stale');
+    expect(text).toContain('Tushare：延迟');
   });
 
   it('输出判断依据、影响说明与公告文号/生效日/原文链接', async () => {
@@ -129,7 +132,7 @@ describe('search_documents', () => {
     db.getDb.mockResolvedValue({ execute });
     const text = await tool('search_documents').execute({ query: '资本市场' });
     expect(text).toContain('#doc-1');
-    expect(text).toContain('[policy]');
+    expect(text).toContain('[政策]');
     expect(text).toContain('证监会');
     expect(text).toContain('https://example.com/doc');
   });
@@ -187,7 +190,7 @@ describe('get_portfolio', () => {
     expect(text).toContain('600519 贵州茅台');
     expect(text).toContain('权重 75.0%');
     expect(text).toContain('行业暴露：食品饮料 75.0%');
-    expect(text).toContain('[warn] 行业集中');
+    expect(text).toContain('[注意] 行业集中');
   });
 });
 
@@ -449,7 +452,7 @@ describe('get_notifications', () => {
     notifications.listNotifications.mockResolvedValue({ items, unread: 1 });
     const text = await tool('get_notifications').execute({});
     expect(text).toContain('未读 1 / 显示 2 条');
-    expect(text).toContain('[warn] 任务失败：每日简报');
+    expect(text).toContain('[注意] 任务失败：每日简报');
     expect(text).toContain('未读');
     expect(text).toContain('已读');
     expect(text).toContain('链接：/tasks');
@@ -482,9 +485,9 @@ describe('get_tasks', () => {
   it('按状态过滤并输出失败原因', async () => {
     tasks.listTasks.mockResolvedValue(rows);
     const text = await tool('get_tasks').execute({ status: 'failed' });
-    expect(text).toContain('daily_brief');
+    expect(text).toContain('收盘简报');
     expect(text).toContain('Tushare 超时');
-    expect(text).not.toContain('market_ingest');
+    expect(text).not.toContain('行情入库');
   });
 
   it('按 taskId 返回参数、结果与事件日志', async () => {
@@ -499,7 +502,7 @@ describe('get_tasks', () => {
       { seq: 2, type: 'step', payload: { step: '拉取行情' }, createdAt: '2026-11-17 08:03' },
     ]);
     const text = await tool('get_tasks').execute({ taskId: 't1' });
-    expect(text).toContain('t1 daily_brief [失败] 40%');
+    expect(text).toContain('t1 收盘简报 [失败] 40%｜核心｜');
     expect(text).toContain('参数：{"tradeDate":"2026-11-17"}');
     expect(text).toContain('结果：{"docs":3}');
     expect(text).toContain('错误：Tushare 超时');

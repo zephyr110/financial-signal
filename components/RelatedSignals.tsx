@@ -1,6 +1,6 @@
 import Link from "next/link";
 import SignalBadge from "./SignalBadge";
-import { CATEGORY_LABELS } from "@/lib/constants";
+import { CATEGORY_LABELS, industryDisplayList } from "@/lib/constants";
 
 interface RelatedSignalItem {
   id: number;
@@ -48,7 +48,7 @@ export default function RelatedSignals({ items }: RelatedSignalsProps) {
                         {CATEGORY_LABELS[item.category] || item.category}
                       </span>
                     )}
-                    {item.industries?.slice(0, 2).map((ind: string) => (
+                    {industryDisplayList(item.industries).slice(0, 2).map((ind: string) => (
                       <span key={ind} className="text-caption text-muted-foreground">
                         {ind}
                       </span>

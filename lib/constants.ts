@@ -55,6 +55,15 @@ export const SCORE_TO_IMPACT = {
   1: 'noise',
 };
 
+// 影响等级的中文标签（与 SCORE_LABELS 同词表，按 impact_level 枚举取）
+export const IMPACT_LABELS: Record<string, string> = {
+  critical: '重大',
+  significant: '重要',
+  moderate: '关注',
+  minor: '一般',
+  noise: '噪声',
+};
+
 // ── 行业名展示归一 ──
 // LLM 输出的行业名与行情板块名不一致时,统一到板块名展示(与回测/板块对照行同一词汇)。
 // 与 lib/market.ts 的行情映射同源;idempotent:板块名本身不在 key 中,重复调用不变。
@@ -142,6 +151,19 @@ export function industryDisplayName(name: string): string {
   return INDUSTRY_ALIASES[localized] ?? localized;
 }
 
+/** 行业列表的展示态：逐项归一为中文并按展示名去重（保序）。 */
+export function industryDisplayList(names?: readonly (string | null | undefined)[] | null): string[] {
+  if (!Array.isArray(names)) return [];
+  return Array.from(new Set(names.map((name) => industryDisplayName(String(name ?? ''))).filter(Boolean)));
+}
+
+/** 研究值守触发方式（research watch triggerType）。 */
+export const WATCH_TRIGGER_LABELS: Record<string, string> = {
+  news: '新闻关键词',
+  price: '价格波动',
+  alert: '预警事件',
+};
+
 // --- 新闻信源展示名（DB/API 存 id，前端统一映射） ---
 
 export const SOURCE_LABELS: Record<string, string> = {
@@ -186,3 +208,93 @@ export function evidenceKindLabel(kind: string | null | undefined): string {
   if (!kind) return '';
   return EVIDENCE_KIND_LABELS[kind] ?? kind;
 }
+
+// --- 投研台 / 驾驶舱枚举展示名（接口与落库为英文，展示层与 Agent 工具统一转中文） ---
+
+export const STAGE_LABELS: Record<string, string> = {
+  early: '早期',
+  brewing: '发酵中',
+  spreading: '全面扩散',
+  priced_in: '成熟定价',
+};
+
+export const STANCE_LABELS: Record<string, string> = {
+  bullish: '看多',
+  bearish: '看空',
+  neutral: '中性',
+};
+
+/** 投研台判断置信度（high/medium/low）。 */
+export const DESK_CONFIDENCE_LABELS: Record<string, string> = {
+  high: '高置信',
+  medium: '中置信',
+  low: '低置信',
+};
+
+/** 投研台预警严重度（与 SeverityBadge 同词表）。 */
+export const SEVERITY_LABELS: Record<string, string> = {
+  info: '提示',
+  watch: '关注',
+  important: '重要',
+  critical: '关键',
+};
+
+export const JUDGMENT_STATUS_LABELS: Record<string, string> = {
+  open: '有效',
+  expired: '已过期',
+  superseded: '已被替代',
+};
+
+export const ALERT_CATEGORY_LABELS: Record<string, string> = {
+  market_breadth: '市场广度',
+  industry_move: '行业异动',
+  document: '政策公告',
+  policy: '政策',
+  announcement: '公告',
+  market: '市场',
+};
+
+export const INVESTIGATION_STATUS_LABELS: Record<string, string> = {
+  queued: '排队中',
+  running: '深挖中',
+  succeeded: '已完成',
+  failed: '失败',
+};
+
+export const INVESTIGATION_STEP_KIND_LABELS: Record<string, string> = {
+  plan: '研究计划',
+  tool: '工具',
+  evidence: '初始证据',
+  counter: '反方核查',
+  conclusion: '结论',
+  reason: '推理',
+  fallback: '降级',
+  budget: '预算',
+};
+
+export const EVIDENCE_STRENGTH_LABELS: Record<string, string> = {
+  thin: '证据偏薄',
+  moderate: '证据适中',
+  strong: '证据较强',
+};
+
+export const DOC_TYPE_LABELS: Record<string, string> = {
+  policy: '政策',
+  announcement: '公告',
+  news: '新闻',
+};
+
+/** 组合风险与站内通知的级别（info/warn/critical，与 RiskCard 同词表）。 */
+export const RISK_LEVEL_LABELS: Record<string, string> = {
+  info: '提示',
+  warn: '注意',
+  critical: '严重',
+};
+
+export const HEALTH_LABELS: Record<string, string> = {
+  ok: '正常',
+  stale: '延迟',
+  error: '异常',
+  demo: '示例',
+  inactive: '未接入',
+};

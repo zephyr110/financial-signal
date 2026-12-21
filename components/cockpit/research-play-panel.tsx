@@ -355,7 +355,7 @@ export function ResearchPlayPanel() {
             return (
               <article className="ck-play-item" key={play.id}>
                 <div className="ck-play-head">
-                  <span className={`ck-play-status is-${play.status}`}>{STATUS_LABEL[play.status]}</span>
+                  <span className={`ck-play-status is-${play.status}`}>{STATUS_LABEL[play.status] ?? play.status}</span>
                   {play.symbolCode ? (
                     <Link className="ck-journal-code" href={`/stock/${encodeURIComponent(play.symbolCode)}`}>
                       {play.symbolCode}

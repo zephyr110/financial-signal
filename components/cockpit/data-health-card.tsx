@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Database, HardDriveDownload, Loader2, RefreshCw, ShieldCheck, ShieldAlert } from 'lucide-react'
 import type { PaperDataHealth } from '@/lib/ops/health'
-import { formatTimeWithDate } from '@/lib/cockpit/format'
+import { formatTimeWithDate, taskStatusLabel } from '@/lib/cockpit/format'
+import { TASK_LABEL } from '@/lib/cockpit/tasks'
 import { http, httpErrorMessage } from '@/lib/http/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -215,7 +216,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
           <Row label="任务（近 24 小时）">
             <span className="text-caption text-muted-foreground">
               {['succeeded', 'failed', 'running', 'queued', 'canceled']
-                .map((status) => `${status} ${data.tasks.last24h[status] ?? 0}`)
+                .map((status) => `${taskStatusLabel(status)} ${data.tasks.last24h[status] ?? 0}`)
                 .join(' · ')}
             </span>
           </Row>
@@ -223,7 +224,7 @@ export function DataHealthCard({ active }: { active: boolean }) {
             <ul className="space-y-0.5 text-caption text-muted-foreground">
               {data.tasks.recentFailed.slice(0, 3).map((task) => (
                 <li key={task.id} className="truncate">
-                  {task.type} {task.status}：{task.errorMessage || task.errorCode || '无错误信息'}
+                  {TASK_LABEL[task.type] ?? task.type} {taskStatusLabel(task.status)}：{task.errorMessage || task.errorCode || '无错误信息'}
                 </li>
               ))}
             </ul>

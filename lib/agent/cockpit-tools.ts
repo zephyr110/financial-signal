@@ -37,14 +37,26 @@ import { getJournal, getPortfolio, getSourceHealth, getStockDetail, getTheses, g
 import { liveQuotesAvailable } from '../cockpit/live-mode';
 import { searchSymbols } from '../cockpit/symbol-search';
 import { listNotifications } from '../cockpit/notifications';
-import { enqueueTask, getTask, getTaskEvents, listTasks, scheduleTaskDrain } from '../cockpit/tasks';
+import { enqueueTask, getTask, getTaskEvents, listTasks, scheduleTaskDrain, TASK_EVENT_TYPE_LABELS, TASK_LABEL, TASK_LANE_LABELS } from '../cockpit/tasks';
 import { listThesisAudits } from '../desk/thesis-audit';
 import { listResearchWatches, scanResearchWatches } from '../desk/research-watch';
 import { buildResearchPlan, listResearchPlays, RESEARCH_PLAY_LABELS } from '../desk/research-play';
 import type { ResearchWatchView, ThesisAuditView } from '../cockpit/types';
 import type { InvestigationView } from '../desk/types';
 import { searchSourceDocuments } from '../search/fts';
-import { CATEGORY_LABELS, SENTIMENT_LABELS } from '../constants';
+import {
+  CATEGORY_LABELS,
+  DESK_CONFIDENCE_LABELS,
+  DOC_TYPE_LABELS,
+  HEALTH_LABELS,
+  IMPACT_LABELS,
+  RISK_LEVEL_LABELS,
+  SENTIMENT_LABELS,
+  STAGE_LABELS,
+  WATCH_TRIGGER_LABELS,
+  industryDisplayList,
+  sourceDisplayName,
+} from '../constants';
 import { aggregateSentimentRows } from '../sentiment';
 
 /** 单次工具结果的行数上限，避免把整张表塞进上下文；截断时明确说明。 */
@@ -59,27 +71,19 @@ const JOURNAL_ACTION_LABELS: Record<string, string> = {
   review: '复盘旧决定',
 };
 
-const HEALTH_LABELS: Record<string, string> = {
-  ok: '正常',
-  stale: '延迟',
-  error: '异常',
-  demo: '示例',
-  inactive: '未接入',
-};
-
 const HEALTH_ORDER: Record<string, number> = { error: 0, stale: 1, demo: 2, inactive: 3, ok: 4 };
+
+const WATCHLIST_BACKFILL_LABELS: Record<string, string> = {
+  queued: '排队中',
+  running: '补齐中',
+  failed: '失败',
+};
 
 const AUDIT_VERDICT_LABELS: Record<string, string> = {
   healthy: '健康',
   weakened: '走弱',
   broken: '失效',
   insufficient: '证据不足',
-};
-
-const WATCH_TRIGGER_LABELS: Record<string, string> = {
-  news: '新闻关键词',
-  price: '价格波动',
-  alert: '预警事件',
 };
 
 /** 巡检只读视图；采纳必须由用户在界面点确认，工具不能代替。 */
@@ -214,7 +218,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       const documents = payload.documents.slice(0, 8).map(documentLine);
       const quality = payload.dataQuality
         .filter((q) => q.status !== 'ok')
-        .map((q) => `- ${q.name}：${q.status}${q.message ? `，${q.message}` : ''}`);
+        .map((q) => `- ${q.name}：${HEALTH_LABELS[q.status] || q.status}${q.message ? `，${q.message}` : ''}`);
 
       return [
         `交易日 ${payload.tradeDate}｜第 ${payload.issueNo} 期｜生成于 ${dateShanghai(payload.generatedAt)} ${formatTime(payload.generatedAt)}${payload.isDemo ? '（示例数据）' : ''}`,
@@ -275,7 +279,8 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       }
       const lines = rows.map((r) => {
         const m = meta.get(String(r.id));
-        const kind = m?.doc_type ? `[${m.doc_type}] ` : '';
+        const docType = m?.doc_type ? String(m.doc_type) : '';
+        const kind = docType ? `[${DOC_TYPE_LABELS[docType] || docType}] ` : '';
         const issuer = m?.issuer ? `（${m.issuer}）` : '';
         const url = m?.url ? `\n  ${m.url}` : '';
         return `- #${r.id} ${dateOnly(r.published_at)} ${kind}${r.title}${issuer}${url}`;
@@ -331,7 +336,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           const note = it.note ? `｜备注：${it.note}` : '';
           const thesis = it.thesisStatus ? `｜论点：${thesisStatusLabel(it.thesisStatus)}` : '';
           const nextEvent = it.nextEvent ? `｜事件：${it.nextEvent}` : '';
-          const backfill = it.backfill ? `｜行情补库：${it.backfill}` : '';
+          const backfill = it.backfill ? `｜行情补库：${WATCHLIST_BACKFILL_LABELS[it.backfill] || it.backfill}` : '';
           const source = it.source?.name ? `｜来源 ${it.source.name}` : '';
           return `- ${it.code} ${it.name}：${formatPrice(it.price)}（${pct(it.changePct)}）${stamp}${industry}${note}${thesis}${nextEvent}${backfill}${source}`;
         }),
@@ -352,7 +357,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
         .slice(0, 8)
         .map((e) => `${e.industry} ${e.weight.toFixed(1)}%`)
         .join('、');
-      const risks = portfolio.risks.map((r) => `- [${r.level}] ${r.title}：${r.detail}`);
+      const risks = portfolio.risks.map((r) => `- [${RISK_LEVEL_LABELS[r.level] || r.level}] ${r.title}：${r.detail}`);
       return [
         `持仓 ${portfolio.positions.length} 只${portfolio.isDemo ? '（示例数据）' : ''}｜总市值 ${formatCny(portfolio.totalValue, true)}` +
           `｜持仓成本 ${formatCny(portfolio.costBasis, true)}｜总盈亏 ${formatCny(portfolio.totalPnl, true)}（${pct(portfolio.totalPnlPct)}）` +
@@ -478,7 +483,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       const signal = await getSignalById(id);
       if (!signal) return `信号 ${id} 不存在。`;
 
-      const industries = (signal.industries || []).join('/') || '无';
+      const industries = industryDisplayList(signal.industries).join('/') || '无';
       const companies = (signal.companies || []).join('/') || '无';
       const tags = (signal.tags || []).join('/');
       let related: Awaited<ReturnType<typeof getRelatedSignals>> = [];
@@ -501,9 +506,12 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       const docurl = rawDocurl ? `原文链接：${String(rawDocurl)}` : '';
       const category = CATEGORY_LABELS[String(signal.category) as keyof typeof CATEGORY_LABELS] || signal.category;
       const sentiment = SENTIMENT_LABELS[String(signal.sentiment) as keyof typeof SENTIMENT_LABELS] || signal.sentiment;
+      const impact = IMPACT_LABELS[String(signal.impact_level)] || signal.impact_level;
+      const threadStage = String(signal.event_thread?.stage ?? '');
+      const threadConfidence = String(signal.event_thread?.confidence ?? '');
 
       return [
-        `#${signal.id} ${signal.signal_score}分/${category}/${signal.impact_level}/${sentiment}｜${signal.published_at}｜${signal.source}`,
+        `#${signal.id} ${signal.signal_score}分/${category}/${impact}/${sentiment}｜${signal.published_at}｜${sourceDisplayName(signal.source as string | null)}`,
         `行业：${industries}｜公司：${companies}${tags ? `｜标签：${tags}` : ''}`,
         `摘要：${signal.summary}`,
         deep,
@@ -513,7 +521,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           ? `相关行业回测（近30天）：\n${formatBacktestRows(backtestRows, 8)}`
           : '相关行业回测：暂无匹配行业数据',
         signal.event_thread
-          ? `事件线索：#${signal.event_thread.id} ${signal.event_thread.title}（${signal.event_thread.stage}/${signal.event_thread.confidence}）`
+          ? `事件线索：#${signal.event_thread.id} ${signal.event_thread.title}（${STAGE_LABELS[threadStage] || '未知阶段'}/${DESK_CONFIDENCE_LABELS[threadConfidence] || threadConfidence || '—'}）`
           : '',
         related.length > 0
           ? `相关信号：\n${related.map((r) =>
@@ -738,7 +746,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
         ...shown.map((n) => {
           const body = n.body ? `\n  ${clip(n.body, 200)}` : '';
           const link = n.deepLink ? `\n  链接：${n.deepLink}` : '';
-          return `- [${n.severity}] ${n.title}｜${dateShanghai(n.createdAt)} ${formatTime(n.createdAt)}｜${n.readAt ? '已读' : '未读'}${body}${link}`;
+          return `- [${RISK_LEVEL_LABELS[n.severity] || n.severity}] ${n.title}｜${dateShanghai(n.createdAt)} ${formatTime(n.createdAt)}｜${n.readAt ? '已读' : '未读'}${body}${link}`;
         }),
       ].join('\n');
     },
@@ -772,7 +780,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
         const parameterText = clip(publicJson(task.params ?? {}), 500);
         const resultText = task.result ? clip(publicJson(task.result), 800) : '无';
         return [
-          `${task.id} ${task.type} [${taskStatusLabel(task.status)}] ${Math.round(task.progress)}%｜${task.lane}｜尝试 ${task.attempts} 次｜成本 ${formatCost(task.costMicros)}｜${span}`,
+          `${task.id} ${TASK_LABEL[task.type] ?? task.type} [${taskStatusLabel(task.status)}] ${Math.round(task.progress)}%｜${TASK_LANE_LABELS[task.lane] || task.lane}｜尝试 ${task.attempts} 次｜成本 ${formatCost(task.costMicros)}｜${span}`,
           task.step ? `当前步骤：${task.step}` : '',
           `参数：${parameterText}`,
           `结果：${resultText}`,
@@ -780,7 +788,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           shownEvents.length > 0
             ? `最近事件（${shownEvents.length}/${events.length} 条）：\n${shownEvents.map((e) => {
                 const payload = e.payload ? ` ${clip(publicJson(e.payload), 200)}` : '';
-                return `- #${e.seq} ${e.type} ${formatTime(e.createdAt)}${payload}`;
+                return `- #${e.seq} ${TASK_EVENT_TYPE_LABELS[e.type] || e.type} ${formatTime(e.createdAt)}${payload}`;
               }).join('\n')}`
             : '任务事件：无',
         ].filter(Boolean).join('\n');
@@ -790,7 +798,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       const limit = intArg(args.limit, 10, 1, 30);
       const all = await listTasks(50);
       const filtered = status ? all.filter((t) => t.status === status) : all;
-      if (filtered.length === 0) return status ? `没有状态为 ${status} 的任务。` : '任务中心暂无任务。';
+      if (filtered.length === 0) return status ? `没有状态为 ${taskStatusLabel(status)} 的任务。` : '任务中心暂无任务。';
       const shown = filtered.slice(0, limit);
       return [
         `最近任务 ${filtered.length} 条${filtered.length > shown.length ? `（显示前${shown.length}条）` : ''}：`,
@@ -798,7 +806,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
           const step = t.step ? `｜${t.step}` : '';
           const error = t.error ? `｜错误：${sanitizeErrorMessage(t.error)}` : '';
           const span = t.finishedAt ? `${t.createdAt} ~ ${t.finishedAt}` : t.createdAt;
-          return `- ${t.id} ${t.type} [${taskStatusLabel(t.status)}] ${Math.round(t.progress)}%${step}${error}｜${span}`;
+          return `- ${t.id} ${TASK_LABEL[t.type] ?? t.type} [${taskStatusLabel(t.status)}] ${Math.round(t.progress)}%${step}${error}｜${span}`;
         }),
       ].join('\n');
     },
@@ -952,7 +960,7 @@ export const COCKPIT_TOOLS: ToolDefinition[] = [
       const filtered = status ? all.filter((play) => play.status === status) : all;
       if (filtered.length === 0) {
         return status
-          ? `没有状态为 ${status} 的研究任务。`
+          ? `没有状态为 ${PLAY_STATUS_LABELS[status] || status} 的研究任务。`
           : '还没有研究任务。用户要求做研究或跟踪时，先用 plan_research 生成计划并让用户确认。';
       }
       const shown = filtered.slice(0, limit);

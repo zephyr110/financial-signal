@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Loader2, SearchX } from "lucide-react";
 import SignalBadge from "./SignalBadge";
-import { CATEGORY_LABELS, sourceDisplayName } from "@/lib/constants";
+import { CATEGORY_LABELS, industryDisplayList, sourceDisplayName } from "@/lib/constants";
 
 interface SearchResultItem {
   id: number;
@@ -99,7 +99,7 @@ export default function SignalSearchResults({
                         {CATEGORY_LABELS[item.category] || item.category}
                       </span>
                     )}
-                    {item.industries?.slice(0, 3).map((ind: string) => (
+                    {industryDisplayList(item.industries).slice(0, 3).map((ind: string) => (
                       <span
                         key={ind}
                         className="text-caption text-muted-foreground truncate max-w-[80px]"

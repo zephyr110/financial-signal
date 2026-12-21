@@ -1,6 +1,7 @@
 /** 研究项目：把一组行业/个股与证据、判断、笔记装进同一上下文。 */
 import crypto from 'crypto'
 import { getDb } from '../db'
+import { industryDisplayList } from '../constants'
 
 export type ProjectStatus = 'active' | 'archived'
 export type ProjectItemKind = 'note' | 'evidence' | 'judgment' | 'document' | 'symbol'
@@ -231,16 +232,25 @@ export async function removeProjectItem(
   return res.rowsAffected > 0
 }
 
+const PROJECT_ITEM_KIND_LABELS: Record<string, string> = {
+  note: '笔记',
+  evidence: '证据',
+  judgment: '判断',
+  document: '文档',
+  symbol: '个股',
+}
+
 export async function projectContext(projectId: string, userId?: number | null): Promise<string> {
   const project = await getProject(projectId, userId)
   if (!project) return ''
+  const industries = industryDisplayList(project.industries)
   const lines = [
     `研究项目：${project.name}`,
     project.thesis ? `论点：${project.thesis}` : '',
-    project.industries.length ? `行业：${project.industries.join('、')}` : '',
+    industries.length ? `行业：${industries.join('、')}` : '',
     project.symbols.length ? `个股：${project.symbols.join('、')}` : '',
     project.items.length
-      ? `关联条目：\n${project.items.slice(0, 12).map((item) => `- [${item.kind}] ${item.title || item.refId}${item.note ? `｜${item.note}` : ''}`).join('\n')}`
+      ? `关联条目：\n${project.items.slice(0, 12).map((item) => `- [${PROJECT_ITEM_KIND_LABELS[item.kind] || item.kind}] ${item.title || item.refId}${item.note ? `｜${item.note}` : ''}`).join('\n')}`
       : '',
   ]
   return lines.filter(Boolean).join('\n')

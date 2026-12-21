@@ -103,7 +103,7 @@ const SOURCE_LABEL: Record<string, string> = {
   akshare: 'AKShare 侧车',
 }
 
-const TASK_LABEL: Record<string, string> = {
+export const TASK_LABEL: Record<string, string> = {
   news_pipeline: '新闻管线',
   market_snapshot: '板块行情快照',
   daily_brief: '收盘简报',
@@ -132,6 +132,21 @@ const TASK_LABEL: Record<string, string> = {
   research_watch_scan: '研究值守扫描',
   db_backup: '数据库备份',
   db_restore_drill: '数据库恢复演练',
+}
+
+export const TASK_LANE_LABELS: Record<string, string> = {
+  core: '核心',
+  interactive: '交互',
+  background: '后台',
+}
+
+export const TASK_EVENT_TYPE_LABELS: Record<string, string> = {
+  queued: '入队',
+  started: '开始执行',
+  retry: '重试',
+  succeeded: '成功',
+  failed: '失败',
+  canceled: '已取消',
 }
 
 type Row = Record<string, unknown>

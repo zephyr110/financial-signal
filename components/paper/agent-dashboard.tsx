@@ -13,7 +13,7 @@ import type {
   AgentRunDetail,
 } from '@/lib/paper/agent-stats'
 import { cn } from '@/lib/utils'
-import { AGENT_RUN_STATUS, ORDER_STATUS, agentDecisionStatusLabel, positiveTone, reasonLabel } from './labels'
+import { AGENT_EVENT_KIND, AGENT_RUN_STATUS, ORDER_STATUS, agentDecisionStatusLabel, positiveTone, reasonLabel } from './labels'
 import { Tag, runStatusTone } from './ui'
 
 type Horizon = 1 | 5 | 20
@@ -313,7 +313,7 @@ function RunDetailPanel({
                 <li className="px-2.5 py-1.5 text-caption" key={event.id}>
                   <span className="text-muted-foreground">{formatTime(event.createdAt)}</span>
                   <span className="mx-1.5">·</span>
-                  <span className="font-medium">{event.kind}</span>
+                  <span className="font-medium">{AGENT_EVENT_KIND[event.kind] ?? event.kind}</span>
                   <span className="mx-1.5">·</span>
                   {event.message}
                 </li>
