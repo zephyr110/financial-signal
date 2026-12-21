@@ -9,30 +9,18 @@ import { getBacktestTier, shouldShowNumbers, TIER_LABELS } from "@/lib/backtest"
 import {
   CATEGORY_LABELS,
   CATEGORY_COLORS,
+  IMPACT_LABELS,
   SENTIMENT_LABELS,
+  STAGE_LABELS,
+  industryDisplayList,
   sourceDisplayName,
 } from "@/lib/constants";
-
-const STAGE_LABELS: Record<string, string> = {
-  early: "早期",
-  brewing: "发酵中",
-  spreading: "全面扩散",
-  priced_in: "成熟定价",
-};
 
 const STAGE_COLORS: Record<string, string> = {
   early: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
   brewing: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
   spreading: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
   priced_in: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
-};
-
-const IMPACT_LABELS: Record<string, string> = {
-  critical: "重大",
-  significant: "重要",
-  moderate: "关注",
-  minor: "一般",
-  noise: "噪声",
 };
 
 interface SignalDetailSignal {
@@ -94,6 +82,7 @@ export default function SignalDetail({
 }: SignalDetailProps) {
   if (!signal) return null;
 
+  const industries = industryDisplayList(signal.industries);
   const categoryLabel = CATEGORY_LABELS[signal.category] || signal.category;
   const impactLabel = IMPACT_LABELS[signal.impact_level] || signal.impact_level;
   const sentimentLabel =
@@ -144,7 +133,7 @@ export default function SignalDetail({
 
         {/* Industries & Companies */}
         <div className="flex flex-wrap gap-1.5 mt-3">
-          {signal.industries?.map((ind: string) => (
+          {industries.map((ind: string) => (
             <span
               key={ind}
               className="text-caption px-2 py-0.5 rounded-full bg-accent text-accent-foreground font-medium"
@@ -163,9 +152,9 @@ export default function SignalDetail({
         </div>
 
         {/* Inline backtest */}
-        {(signal.industries?.length > 0) && (
+        {industries.length > 0 && (
           <IndustryBacktestInline
-            industries={signal.industries}
+            industries={industries}
             backtestData={backtest}
           />
         )}
@@ -287,7 +276,7 @@ export default function SignalDetail({
                 STAGE_COLORS[signal.event_thread.stage] || STAGE_COLORS.early
               }`}
             >
-              {STAGE_LABELS[signal.event_thread.stage] || signal.event_thread.stage}
+              {STAGE_LABELS[signal.event_thread.stage] || "未知阶段"}
             </span>
             {signal.event_thread.confidence === "high" && (
               <Zap className="h-3.5 w-3.5 text-amber-500" />

@@ -10,7 +10,22 @@ import { fixMarkdown, repairJson, formatBacktestRows, formatEvidenceLines } from
 import { getDeskSnapshot, getDeskStatus, listAlerts, listJudgments } from '../desk/repo';
 import { getInvestigation, listInvestigations } from '../desk/investigation';
 import { getThreadMarketContext } from '../market';
-import { CATEGORY_LABELS, sourceDisplayName } from '../constants';
+import {
+  ALERT_CATEGORY_LABELS,
+  CATEGORY_LABELS,
+  DESK_CONFIDENCE_LABELS,
+  EVIDENCE_STRENGTH_LABELS,
+  HEALTH_LABELS,
+  INVESTIGATION_STATUS_LABELS,
+  INVESTIGATION_STEP_KIND_LABELS,
+  JUDGMENT_STATUS_LABELS,
+  SENTIMENT_LABELS,
+  SEVERITY_LABELS,
+  STAGE_LABELS,
+  STANCE_LABELS,
+  industryDisplayList,
+  sourceDisplayName,
+} from '../constants';
 import { AGENT_ACTION_TYPES } from './action-types';
 import { proposeAgentAction, type AgentActionType } from './actions';
 import { searchWeb } from './web-search';
@@ -18,11 +33,6 @@ import { COCKPIT_TOOLS } from './cockpit-tools';
 import { sanitizeErrorMessage } from '../safe-json';
 import { formatQuoteAge } from '../cockpit/format';
 import { quoteAgeSeconds } from '../cockpit/quote-age';
-
-/** 简洁化工具输出：限制文本长度，避免撑爆上下文 */
-function summarizeList(rows, fields, limit = 10) {
-  return rows.slice(0, limit).map((r) => fields.map((f) => r[f]).join(' | ')).join('\n');
-}
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…（已截断）` : text;
@@ -87,13 +97,18 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
         limit: numArg(args.limit, 10),
       });
       if (result.items.length === 0) return '未找到匹配信号。';
+      const lines = result.items.slice(0, 10).map((r) => [
+        r.id,
+        r.signal_score,
+        CATEGORY_LABELS[String(r.category) as keyof typeof CATEGORY_LABELS] || r.category,
+        industryDisplayList((Array.isArray(r.industries) ? r.industries : []) as string[]).join('/') || '无',
+        r.summary,
+        sourceDisplayName(r.source as string | null),
+        r.published_at,
+      ].join(' | '));
       return [
         `共 ${result.total} 条匹配，显示前 ${result.items.length} 条：`,
-        summarizeList(
-          result.items,
-          ['id', 'signal_score', 'category', 'industries', 'summary', 'source', 'published_at'],
-          10
-        ),
+        lines.join('\n'),
         '（引用时请标注来源与发布时间）',
       ].join('\n');
     },
@@ -113,7 +128,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
       const threads = await getEventThreads(numArg(args.hoursBack, 24));
       if (threads.length === 0) return '当前时间窗内没有事件线索。';
       return threads.map((t) =>
-        `#${t.id} [${t.stage}] ${t.title}（置信度:${t.confidence}，涉及行业:${(t.industries || []).join('/')}，` +
+        `#${t.id} [${STAGE_LABELS[t.stage] || '未知阶段'}] ${t.title}（置信度:${DESK_CONFIDENCE_LABELS[t.confidence] || t.confidence}，涉及行业:${industryDisplayList(t.industries).join('/') || '无'}，` +
         `关联信号:${(t.news_ids || []).length}条）\n${t.narrative}` +
         (t.watch_points?.length ? `\n关注点: ${t.watch_points.join('；')}` : '') +
         `\n${focusStocksLine(t)}`
@@ -137,7 +152,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
       if (heatmap.length === 0) return '该时间窗内没有行业信号数据。';
       const top = heatmap.slice(0, 12);
       const lines = top.map((h) =>
-        `${h.industry}: ${h.signalCount}条信号 平均分${h.avgScore} 情绪${h.sentiment}`
+        `${h.industry}: ${h.signalCount}条信号 平均分${h.avgScore} 情绪${SENTIMENT_LABELS[h.sentiment] || h.sentiment}`
       );
       return `行业信号热力图（近${hoursBack}h，前${top.length}名）：\n${lines.join('\n')}`;
     },
@@ -202,9 +217,9 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
         : '';
       return [
         `事件线索 #${thread.id}: ${thread.title}`,
-        `阶段: ${thread.stage} | 置信度: ${thread.confidence}｜生成于 ${thread.created_at}`,
+        `阶段: ${STAGE_LABELS[thread.stage] || '未知阶段'} | 置信度: ${DESK_CONFIDENCE_LABELS[thread.confidence] || thread.confidence}｜生成于 ${thread.created_at}`,
         `叙事: ${thread.narrative}`,
-        `涉及行业: ${(thread.industries || []).join('/') || '无'}`,
+        `涉及行业: ${industryDisplayList(thread.industries).join('/') || '无'}`,
         `关注点: ${(thread.watch_points || []).join('；') || '无'}`,
         focusStocksLine(thread),
         market,
@@ -232,17 +247,17 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
         ])
         if (!snapshot.tradeDate) return '投研台还没有快照，请先在 /desk 触发刷新。'
         const judgmentMeta = (j: typeof snapshot.industries[number]): string => [
-          j.status,
+          JUDGMENT_STATUS_LABELS[j.status] || j.status,
           j.relation ? `关联 ${j.relation === 'holding' ? '持仓' : '自选'}` : '',
           j.reviewAt ? `复核 ${String(j.reviewAt).slice(0, 10)}` : '',
         ].filter(Boolean).join('｜')
         const market = snapshot.market
-          ? `市场判断：${snapshot.market.headline}（${snapshot.market.stance}/${snapshot.market.confidence}）｜${judgmentMeta(snapshot.market)}`
+          ? `市场判断：${snapshot.market.headline}（${STANCE_LABELS[snapshot.market.stance] || snapshot.market.stance}/${DESK_CONFIDENCE_LABELS[snapshot.market.confidence] || snapshot.market.confidence}）｜${judgmentMeta(snapshot.market)}`
           : '市场判断：暂无'
         const industries = snapshot.industries.slice(0, 8).map((j) =>
-          `- ${j.industry}：${j.stance}/${j.confidence} ${j.headline}｜${judgmentMeta(j)}`).join('\n')
+          `- ${j.industry}：${STANCE_LABELS[j.stance] || j.stance}/${DESK_CONFIDENCE_LABELS[j.confidence] || j.confidence} ${j.headline}｜${judgmentMeta(j)}`).join('\n')
         const alerts = snapshot.alerts.slice(0, 6).map((a) =>
-          `- [${a.severity}] ${a.title}${a.industry ? `（${a.industry}）` : ''}${a.symbolCode ? ` ${a.symbolCode}` : ''}：${a.summary}`).join('\n')
+          `- [${SEVERITY_LABELS[a.severity] || a.severity}] ${a.title}${a.industry ? `（${a.industry}）` : ''}${a.symbolCode ? ` ${a.symbolCode}` : ''}：${a.summary}`).join('\n')
         const realtime = snapshot.realtime.slice(0, 6).map((q) => {
           const age = quoteAgeSeconds(q.tradeTime)
           return `- ${q.code}${q.name ? ` ${q.name}` : ''} ${q.price}（${signedPct(q.changePct)}，${age == null ? '行情时间 —' : formatQuoteAge(age, false)}，${q.tradeTime}）`
@@ -251,7 +266,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
           `- ${q.symbol} ${q.price}（${signedPct(q.changePct)}，延迟 ${q.delayMinutes ?? '?'} 分钟，${q.tradeTime}）`).join('\n')
         const quality = snapshot.dataQuality
           .filter((q) => q.status !== 'ok')
-          .map((q) => `- ${q.name}：${q.status}${q.message ? `，${q.message}` : ''}`).join('\n')
+          .map((q) => `- ${q.name}：${HEALTH_LABELS[q.status] || q.status}${q.message ? `，${q.message}` : ''}`).join('\n')
         const freshness = status
           ? `｜最后计算 ${status.lastComputedAt ?? '—'}${status.stale ? '（数据可能过期）' : ''}`
           : ''
@@ -287,7 +302,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
       const filtered = await listAlerts({ status: 'open', severity, limit })
       if (!filtered.length) return '当前没有未处理预警。'
       return filtered.map((a) => [
-        `#${a.id} [${a.severity}] ${a.title}${a.symbolCode ? ` ${a.symbolCode}` : ''}${a.industry ? `（${a.industry}）` : ''}｜${a.category}｜交易日 ${a.tradeDate}${a.isDemo ? '｜示例数据' : ''}`,
+        `#${a.id} [${SEVERITY_LABELS[a.severity] || a.severity}] ${a.title}${a.symbolCode ? ` ${a.symbolCode}` : ''}${a.industry ? `（${a.industry}）` : ''}｜${ALERT_CATEGORY_LABELS[a.category] || a.category}｜交易日 ${a.tradeDate}${a.isDemo ? '｜示例数据' : ''}`,
         `摘要：${a.summary}`,
         `触发原因：${a.whyNow}`,
         `触发于 ${a.triggeredAt}｜证据 ${a.evidence.length} 条${a.judgmentId ? `｜关联判断 #${a.judgmentId}` : ''}`,
@@ -328,7 +343,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
         })
         return [
           `#${j.id} [${j.kind === 'market' ? '市场' : j.industry}] ${j.headline}`,
-          `${j.stance}/${j.confidence}｜评分 ${j.score}｜状态 ${j.status}｜交易日 ${j.tradeDate}${relation}${j.isDemo ? '｜示例数据' : ''}`,
+          `${STANCE_LABELS[j.stance] || j.stance}/${DESK_CONFIDENCE_LABELS[j.confidence] || j.confidence}｜评分 ${j.score}｜状态 ${JUDGMENT_STATUS_LABELS[j.status] || j.status}｜交易日 ${j.tradeDate}${relation}${j.isDemo ? '｜示例数据' : ''}`,
           `摘要：${j.summary}`,
           j.drivers.length ? `驱动：${j.drivers.join('；')}` : '',
           j.risks.length ? `风险：${j.risks.join('；')}` : '',
@@ -360,10 +375,10 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
       }
       if (!investigation) return '没有找到该预警的深挖调查。'
       const steps = investigation.steps.slice(0, 15).map((s) =>
-        `- 第${s.stepNo}步 [${s.kind}${s.tool ? `·${s.tool}` : ''}] ${s.ok ? '成功' : '失败'}` +
+        `- 第${s.stepNo}步 [${INVESTIGATION_STEP_KIND_LABELS[s.kind] || s.kind}${s.tool ? `·${s.tool}` : ''}] ${s.ok ? '成功' : '失败'}` +
         `${s.durationMs != null ? `｜${s.durationMs}ms` : ''}\n  ${clip(s.digest, 200)}`)
       return [
-        `调查状态：${investigation.status}｜进度 ${investigation.progress}%｜置信度 ${investigation.confidence || '—'}｜证据强度 ${investigation.evidenceStrength || '—'}`,
+        `调查状态：${INVESTIGATION_STATUS_LABELS[investigation.status] || investigation.status}｜进度 ${investigation.progress}%｜置信度 ${DESK_CONFIDENCE_LABELS[investigation.confidence || ''] || investigation.confidence || '—'}｜证据强度 ${EVIDENCE_STRENGTH_LABELS[investigation.evidenceStrength || ''] || investigation.evidenceStrength || '—'}`,
         `触发原因：${investigation.triggerReason}`,
         `问题：${investigation.question}`,
         `创建 ${investigation.createdAt}${investigation.startedAt ? `｜开始 ${investigation.startedAt}` : ''}${investigation.finishedAt ? `｜完成 ${investigation.finishedAt}` : ''}`,

@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { RiskCard } from '@/components/ui/risk-card'
 import { cn } from '@/lib/utils'
 import { EmptyData } from '@/components/EmptyData'
+import { DESK_CONFIDENCE_LABELS, SEVERITY_LABELS, STANCE_LABELS } from '@/lib/constants'
 import type { AlertView, DeskConfidence, DeskStance, JudgmentView } from '@/lib/desk/types'
 
 export function DeskPanel({
@@ -40,7 +41,7 @@ export function DeskPanel({
 }
 
 export function stanceText(stance: DeskStance): string {
-  return stance === 'bullish' ? '看多' : stance === 'bearish' ? '看空' : '中性'
+  return STANCE_LABELS[stance] ?? stance
 }
 
 export function StanceBadge({ stance }: { stance: DeskStance }) {
@@ -61,7 +62,7 @@ export function StanceBadge({ stance }: { stance: DeskStance }) {
 }
 
 export function confidenceText(confidence: DeskConfidence): string {
-  return confidence === 'high' ? '高置信' : confidence === 'medium' ? '中置信' : '低置信'
+  return DESK_CONFIDENCE_LABELS[confidence] ?? confidence
 }
 
 export function ConfidenceBadge({ confidence }: { confidence: DeskConfidence }) {
@@ -69,7 +70,7 @@ export function ConfidenceBadge({ confidence }: { confidence: DeskConfidence }) 
 }
 
 export function SeverityBadge({ severity }: { severity: AlertView['severity'] }) {
-  const label = { info: '提示', watch: '关注', important: '重要', critical: '关键' }[severity]
+  const label = SEVERITY_LABELS[severity] ?? severity
   return (
     <Badge
       variant="outline"

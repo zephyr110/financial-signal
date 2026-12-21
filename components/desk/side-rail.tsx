@@ -12,6 +12,8 @@ import type { AgentActionView } from '@/lib/agent/actions'
 import type { AgentMemoryView, MemoryScope } from '@/lib/agent/memory'
 import type { AgentProjectView } from '@/lib/agent/projects'
 import { dateShanghai, formatShortDate, formatTime, thesisStatusLabel } from '@/lib/cockpit/format'
+import { TASK_LABEL } from '@/lib/cockpit/task-labels'
+import { WATCH_TRIGGER_LABELS, industryDisplayList } from '@/lib/constants'
 import { deskApi } from './api'
 import { EmptyHint } from './ui'
 import { sanitizeErrorMessage } from '@/lib/safe-json'
@@ -42,13 +44,36 @@ const SCOPE_LABEL: Record<MemoryScope, string> = {
 const CREATABLE_SCOPES: MemoryScope[] = ['user', 'industry', 'symbol']
 const SCOPE_ITEMS = CREATABLE_SCOPES.map((scope) => ({ value: scope, label: SCOPE_LABEL[scope] }))
 
+const TASK_PARAM_LABELS: Record<string, string> = {
+  code: '代码',
+  symbol: '个股',
+  question: '问题',
+  tradeDate: '交易日',
+  date: '日期',
+  horizon: '期限',
+  focus: '关注点',
+  days: '天数',
+  industry: '行业',
+  title: '标题',
+}
+
 function actionSummary(action: AgentActionView): string {
   const payload = action.payload
   switch (action.type) {
     case 'watch_event':
       return [payload.title, payload.code].filter(Boolean).map(String).join(' · ') || '关注项'
-    case 'create_task':
-      return `${String(payload.type || '任务')}${payload.params && Object.keys(payload.params).length ? `（${Object.keys(payload.params).join(', ')}）` : ''}`
+    case 'create_task': {
+      const type = String(payload.type || '')
+      const paramKeys = payload.params && typeof payload.params === 'object' && !Array.isArray(payload.params)
+        ? Object.keys(payload.params as Record<string, unknown>)
+        : []
+      const suffix = paramKeys.length === 0
+        ? ''
+        : paramKeys.every((key) => key in TASK_PARAM_LABELS)
+          ? `（${paramKeys.map((key) => TASK_PARAM_LABELS[key]).join('、')}）`
+          : `（${paramKeys.length} 项参数）`
+      return `${TASK_LABEL[type] ?? (type ? '自定义任务' : '任务')}${suffix}`
+    }
     case 'pin_project':
       return String(payload.title || payload.note || '加入研究项目')
     case 'save_memory':
@@ -83,8 +108,11 @@ function actionSummary(action: AgentActionView): string {
       const target = payload.label ? `（${String(payload.label)}）` : ''
       return `更新日志${target}：${payload.outcomeNote ? String(payload.outcomeNote).slice(0, 60) : '清除复盘备注'}`
     }
-    case 'research_watch_add':
-      return `创建研究值守：${String(payload.name || '未命名')} · ${String(payload.triggerType || '')}`
+    case 'research_watch_add': {
+      const trigger = String(payload.triggerType || '')
+      const triggerLabel = trigger ? (WATCH_TRIGGER_LABELS[trigger] ?? '自定义触发') : ''
+      return `创建研究值守：${String(payload.name || '未命名')}${triggerLabel ? ` · ${triggerLabel}` : ''}`
+    }
     case 'research_watch_remove':
       return `删除研究值守：${String(payload.name || payload.watchId || '未命名')}`
     case 'research_play_add':
@@ -321,7 +349,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
                     </Hint>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1">
-                    {project.industries.map((industry) => (
+                    {industryDisplayList(project.industries).map((industry) => (
                       <Badge key={industry} variant="secondary" className="h-5 px-1.5 text-micro">{industry}</Badge>
                     ))}
                     {project.symbols.map((symbol) => (

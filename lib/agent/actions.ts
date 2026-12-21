@@ -11,6 +11,7 @@ import { normalizeCode } from '../cockpit/codes'
 import { DEMO_JOURNAL_PREFIX, DEMO_THESIS_ID_PREFIX } from '../cockpit/demo-markers'
 import { thesisStatusLabel } from '../cockpit/format'
 import { parseEntryId } from '../cockpit/ids'
+import { WATCH_TRIGGER_LABELS } from '../constants'
 import { lookupSymbolName, resolveSymbolName } from '../cockpit/symbol-search'
 import { enqueueTask, scheduleTaskDrain, TASK_TYPES } from '../cockpit/tasks'
 import { CONFIDENCE_LABELS, THESIS_STATUSES, type TaskType } from '../cockpit/types'
@@ -64,11 +65,6 @@ const THESIS_FIELD_LABELS: Record<string, string> = {
   invalidation: '失效条件',
 }
 const ACTION_TTL_HOURS = 24
-const WATCH_TRIGGER_LABELS: Record<string, string> = {
-  news: '新闻关键词',
-  price: '价格波动',
-  alert: '预警事件',
-}
 
 function str(value: unknown, fallback = ''): string {
   return value == null ? fallback : String(value)

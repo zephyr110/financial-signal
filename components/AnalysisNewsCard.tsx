@@ -7,6 +7,7 @@ import {
   CATEGORY_LABELS,
   SCORE_COLORS,
   SENTIMENT_LABELS,
+  industryDisplayList,
   sourceDisplayName,
 } from "@/lib/constants";
 import { parseItemTime, formatTime, formatDate } from "@/lib/format";
@@ -94,7 +95,7 @@ export default function AnalysisNewsCard({ item }) {
                 </Badge>
               )}
 
-              {item.industries?.map((ind) => (
+              {industryDisplayList(item.industries).map((ind) => (
                 <Badge
                   key={ind}
                   variant="outline"

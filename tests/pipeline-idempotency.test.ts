@@ -134,6 +134,21 @@ describe('event_threads 幂等（dedup_key UNIQUE + ON CONFLICT DO UPDATE）', (
     expect(links.rows.map((r) => Number(r.signal_id))).toEqual(signalIds.sort((a, b) => a - b));
   });
 
+  it('related_industries 里的英文 slug 落库前转回中文', async () => {
+    const db = await getDb();
+    await saveEventThreads([{
+      title: '政策与科技融合',
+      news_ids: [901],
+      narrative: 'n',
+      stage: 'early',
+      confidence: 'high',
+      related_industries: ['policy', 'Data Infrastructure', 'telecom', '半导体'],
+      key_watch_points: [],
+    }]);
+    const rows = await db.execute("SELECT industries FROM event_threads WHERE title = '政策与科技融合'");
+    expect(JSON.parse(String(rows.rows[0].industries))).toEqual(['政策', '数据基础设施', '通信', '半导体']);
+  });
+
   it('规范化标题不同（空白差异）视为同一线程', async () => {
     const db = await getDb();
     await saveEventThreads([{ title: '半导体  设备  国产化', news_ids: [9], narrative: 'n', stage: 'early', confidence: 'high', related_industries: [], key_watch_points: [] }]);

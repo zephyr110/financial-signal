@@ -48,7 +48,7 @@ describe('信号时间线卡片底部标签', () => {
     expect(badgeOf('行业')).toHaveClass('border-blue-500/30', 'bg-blue-500/10', 'text-blue-700')
     expect(badgeOf('利好')).toHaveClass('border-red-500/30', 'bg-red-500/10', 'text-red-700')
     expect(badgeOf('财联社')).toHaveClass('border-border', 'text-muted-foreground')
-    expect(badgeOf('半导体')).toHaveClass('border-border', 'text-muted-foreground')
+    expect(badgeOf('半导体材料')).toHaveClass('border-border', 'text-muted-foreground')
   })
 
   it('未知分类回退为中性色而不是默认实心样式', () => {

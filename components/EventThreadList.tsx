@@ -6,13 +6,7 @@ import { track } from "@/lib/track";
 import EmptyData from "@/components/EmptyData";
 import FollowUpSection from "@/components/FollowUpSection";
 import { countFocusStocks } from "@/components/FocusStocks";
-
-const stageLabels = {
-  early: "早期",
-  brewing: "发酵中",
-  spreading: "全面扩散",
-  priced_in: "成熟定价",
-};
+import { industryDisplayList, STAGE_LABELS } from "@/lib/constants";
 
 const stageColors = {
   early: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
@@ -141,7 +135,7 @@ function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boole
               "text-xs px-1.5 py-0.5 rounded-full font-medium",
               stageColors[thread.stage] || stageColors.early
             )}>
-              {stageLabels[thread.stage] || thread.stage}
+              {STAGE_LABELS[thread.stage] || "未知阶段"}
             </span>
           </div>
           {!open && (
@@ -173,7 +167,7 @@ function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boole
           {thread.industries?.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs text-muted-foreground">涉及行业：</span>
-              {thread.industries.map((ind: string) => (
+              {industryDisplayList(thread.industries).map((ind: string) => (
                 <span
                   key={ind}
                   className="text-xs px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground"

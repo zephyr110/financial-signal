@@ -6,6 +6,7 @@ import { loadPaperSymbolNames, parseJsonColumn } from './api'
 import { isPaperTradingDay } from './calendar'
 import { localizeAgentCopy } from './copy'
 import { clockMinutesToTime, futureCardWhen, riskBlocking } from './display'
+import { ORDER_STATUS, RECON_STATUS } from './labels'
 import { derivePositions } from './ledger'
 import { computePaperMetrics, PAPER_BENCHMARK_CODE, type PaperMetricsReport } from './metrics'
 import {
@@ -858,14 +859,14 @@ function buildTodos(input: {
     todos.push({
       kind: 'warning',
       label: '最近一次对账不平衡',
-      detail: `${input.reconciliation.user.tradeDate} 主账户对账为 ${input.reconciliation.user.status}。`,
+      detail: `${input.reconciliation.user.tradeDate} 主账户对账为 ${RECON_STATUS[input.reconciliation.user.status] || input.reconciliation.user.status}。`,
     })
   }
   if (input.orders.openCount > 0) {
     todos.push({
       kind: 'info',
       label: `${input.orders.openCount} 笔委托未结束`,
-      detail: `确认后的委托等收盘按官方开盘价结算；${input.cutoffAt} 前可撤销 confirmed。`,
+      detail: `确认后的委托等收盘按官方开盘价结算；${input.cutoffAt} 前可撤销${ORDER_STATUS.confirmed}的委托。`,
     })
   }
 

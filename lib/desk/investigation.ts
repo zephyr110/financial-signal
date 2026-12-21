@@ -10,7 +10,7 @@ import { getEffectiveLlmConfig, PRICING } from '../llm/config'
 import { tryParseToolCall } from '../agent/tool-call'
 import { parseToolMarkupCalls, stripToolProtocolFromAnswer } from '../agent/format'
 import { todayShanghai } from '../cockpit/format'
-import { sourceDisplayName } from '../constants'
+import { IMPACT_LABELS, SENTIMENT_LABELS, sourceDisplayName } from '../constants'
 import { searchSourceDocuments } from '../search/fts'
 import { getOverseasQuotes } from './repo'
 import { partitionOverseasQuotes } from './overseas-freshness'
@@ -226,13 +226,15 @@ export async function collectEvidence(input: {
       args: [`%${input.symbolCode}%`],
     })
     for (const row of news.rows as unknown as Row[]) {
+      const sentiment = SENTIMENT_LABELS[str(row.sentiment)] || str(row.sentiment) || '—'
+      const impact = IMPACT_LABELS[str(row.impact_level)] || str(row.impact_level) || '—'
       refs.push({
         ref: `news:${input.symbolCode}:${str(row.published_at)}:${refs.length}`,
         kind: 'news',
         label: str(row.title),
-        value: `${str(row.published_at)}｜情绪 ${str(row.sentiment) || '—'}｜影响 ${str(row.impact_level) || '—'}`,
+        value: `${str(row.published_at)}｜情绪 ${sentiment}｜影响 ${impact}`,
       })
-      lines.push(`${str(row.published_at)}｜${str(row.title)}｜情绪 ${str(row.sentiment) || '—'}`)
+      lines.push(`${str(row.published_at)}｜${str(row.title)}｜情绪 ${sentiment}`)
     }
   }
 

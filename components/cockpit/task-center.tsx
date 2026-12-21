@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import type { TaskRecord } from '@/lib/cockpit/types'
 import { formatCost, formatTime, taskStatusLabel, thesisStatusLabel } from '@/lib/cockpit/format'
-import { publicJson, sanitizeAnswerText, sanitizeErrorMessage } from '@/lib/safe-json'
+import { sanitizeAnswerText, sanitizeErrorMessage } from '@/lib/safe-json'
 import { http, httpErrorMessage } from '@/lib/http/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -223,7 +223,7 @@ function resultView(task: TaskRecord): TaskResultView | null {
         body: String(result.conclusion || '结论尚未生成。').slice(0, 600),
       }
     default:
-      return { title: '任务完成', body: publicJson(result).slice(0, 600) }
+      return { title: '任务完成', body: '该任务类型暂无中文摘要视图。' }
   }
 }
 

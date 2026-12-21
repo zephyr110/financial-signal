@@ -11,7 +11,7 @@ import ErrorBanner from "../../components/ErrorBanner";
 import WatchlistButton from "../../components/WatchlistButton";
 import { Hint } from "../../components/ui/hint";
 import { cn } from "@/lib/utils";
-import { CATEGORY_LABELS, CATEGORY_COLORS, SCORE_LABELS, sourceDisplayName } from "@/lib/constants";
+import { CATEGORY_LABELS, CATEGORY_COLORS, SCORE_LABELS, STAGE_LABELS, industryDisplayList, sourceDisplayName } from "@/lib/constants";
 import { CONTENT_GUTTER } from "@/lib/layout-classes";
 import { getEventThreads, getEventThreadById } from "../../lib/db";
 import { getThreadMarketContext } from "../../lib/market";
@@ -19,13 +19,6 @@ import { getBacktestTier, shouldShowNumbers, TIER_LABELS } from "@/lib/backtest"
 import { formatDate, formatTime } from "../../lib/format";
 import { track } from "@/lib/track";
 import { http, HttpError } from "@/lib/http/client";
-
-const STAGE_LABELS = {
-  early: "早期",
-  brewing: "发酵中",
-  spreading: "全面扩散",
-  priced_in: "成熟定价",
-};
 
 const STAGE_COLORS = {
   early: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
@@ -158,7 +151,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                     "text-caption px-1.5 py-0.5 rounded-full font-medium",
                     STAGE_COLORS[thread.stage] || STAGE_COLORS.early
                   )}>
-                    {STAGE_LABELS[thread.stage] || thread.stage}
+                    {STAGE_LABELS[thread.stage] || "未知阶段"}
                   </span>
                   <WatchlistButton type="thread" id={thread.id} compact className="ml-auto shrink-0" />
                 </div>
@@ -175,7 +168,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                 {thread.industries?.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap mt-3">
                     <span className="text-caption text-muted-foreground">涉及行业：</span>
-                    {thread.industries.map((ind: string) => (
+                    {industryDisplayList(thread.industries).map((ind: string) => (
                       <span
                         key={ind}
                         className="text-caption px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground"

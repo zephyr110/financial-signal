@@ -73,8 +73,8 @@ describe('get_desk_snapshot', () => {
     });
     const text = await tool('get_desk_snapshot').execute({});
     expect(text).toContain('快照更新于 2026-11-17T08:30:00Z｜最后计算 2026-11-17T07:30:00Z（数据可能过期）');
-    expect(text).toContain('- 半导体：看多/中 国产替代加速｜open｜关联 持仓｜复核 2026-11-24');
-    expect(text).toContain('[important] 出口管制升级（半导体） 688041：先进制程设备受限');
+    expect(text).toContain('- 半导体：看多/中 国产替代加速｜有效｜关联 持仓｜复核 2026-11-24');
+    expect(text).toContain('[重要] 出口管制升级（半导体） 688041：先进制程设备受限');
     expect(text).toContain('- SOX 5120.3（+1.80%，延迟 15 分钟，2026-11-17T05:00:00Z）');
     expect(text).toContain('- 600519 贵州茅台 1500（-0.50%，行情距今');
     expect(text).toContain('，2026-11-17T14:55:00Z）');
@@ -94,7 +94,7 @@ describe('get_judgments', () => {
       kind: undefined, industry: '半导体', from: '2026-11-01', to: '2026-11-30', limit: 10,
     });
     expect(text).toContain('#j1 [半导体] 国产替代加速');
-    expect(text).toContain('看多/中｜评分 72｜状态 open｜交易日 2026-11-17｜关联 持仓');
+    expect(text).toContain('看多/中｜评分 72｜状态 有效｜交易日 2026-11-17｜关联 持仓');
     expect(text).toContain('摘要：订单与政策共振');
     expect(text).toContain('驱动：大基金三期落地；招标放量');
     expect(text).toContain('风险：估值偏高');
@@ -118,7 +118,7 @@ describe('get_open_alerts', () => {
     repo.listAlerts.mockResolvedValue([alert]);
     const text = await tool('get_open_alerts').execute({ severity: 'important' });
     expect(repo.listAlerts).toHaveBeenCalledWith({ status: 'open', severity: 'important', limit: 10 });
-    expect(text).toContain('#a1 [important] 出口管制升级 688041（半导体）｜policy｜交易日 2026-11-17');
+    expect(text).toContain('#a1 [重要] 出口管制升级 688041（半导体）｜政策｜交易日 2026-11-17');
     expect(text).toContain('摘要：先进制程设备受限');
     expect(text).toContain('触发原因：新规即日生效');
     expect(text).toContain('触发于 2026-11-17T09:00:00Z｜证据 1 条｜关联判断 #j1');
@@ -145,14 +145,14 @@ describe('get_investigation', () => {
       ],
     }]);
     const text = await tool('get_investigation').execute({ alertId: 'a1' });
-    expect(text).toContain('调查状态：succeeded｜进度 100%｜置信度 中｜证据强度 moderate');
+    expect(text).toContain('调查状态：已完成｜进度 100%｜置信度 中｜证据强度 证据适中');
     expect(text).toContain('触发原因：重要预警自动深挖');
     expect(text).not.toContain('inv1');
     expect(text).not.toContain('#a1');
     expect(text).not.toContain('tokens');
     expect(text).toContain('结论：短期影响有限');
     expect(text).toContain('用户反馈：有用');
-    expect(text).toContain('- 第1步 [tool·search_news] 成功｜120ms\n  检索到 3 条');
+    expect(text).toContain('- 第1步 [工具·search_news] 成功｜120ms\n  检索到 3 条');
     expect(text).toContain('- 第2步 [think] 成功\n  归纳证据');
   });
 });

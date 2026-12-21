@@ -157,7 +157,7 @@ pnpm typecheck  # tsc --noEmit
 pnpm paper-rebuild  # 账本重建核对：退出码 0 一致 / 1 有偏差 / 2 执行失败
 ```
 
-把 `.env.example` 复制为 `.env.local` 并按需填写。应用在单用户登录门卫（`proxy.ts`）之后，首次运行会创建初始账号。
+把 `.env.example` 复制为 `.env.local` 并按需填写。应用在单用户登录门卫（`proxy.ts`）之后，首次运行会创建初始账号。会话使用 15 分钟有效的签名访问令牌（`fs_session`，HttpOnly）加 30 天轮换刷新令牌（`fs_refresh`，哈希存储）；`proxy.ts` 会在受保护请求上透明刷新过期的访问令牌，轮换后的刷新令牌在 10 秒宽限期外被重放会吊销整个会话。
 
 ## 环境变量
 
@@ -175,9 +175,19 @@ pnpm paper-rebuild  # 账本重建核对：退出码 0 一致 / 1 有偏差 / 2 
 | `DB_CONFIG_PATH` | 覆盖设置页存储选择的保存位置（仅自托管/服务端；桌面端固定使用数据目录） | 与 `NEWS_DB_PATH` 同目录的 `db-config.json` |
 | `NEWS_DB_PATH` | 本地 SQLite 路径 | `news_archive.db` |
 | `AUTH_DB_PATH` | 独立认证库（桌面端） | 与 `NEWS_DB_PATH` 同目录 |
+| `AUTH_TOKEN_SECRET` | 访问令牌的 HMAC 密钥；未设置时首次随机生成并保存到认证库（`app_auth_config`） | 自动生成 |
 | `BACKUP_DIR` | 本地数据库备份与清单目录 | 数据库同目录的 `backups/` |
 
 解析顺序：显式 `DB_BACKEND` → Vercel（强制 Turso）→ 设置页选择 → 本地文件。只残留一个 `TURSO_DATABASE_URL` 不会生效，避免旧凭据把已有安装悄悄重定向。设置页的凭据只写入数据库旁的 `db-config.json`（权限 0600、已 gitignore）；切换后端或修改 Turso 凭据后需重启应用。
+
+## 设计系统
+
+界面沿用 shadcn/ui 约定：Base UI 基础件在 `components/ui/`，所有字号、间距、圆角都来自 `styles/globals.css` 的 token（`styles/cockpit.css` 的驾驶舱布局引用同一组 `--` 变量）。组件里不写死尺寸。
+
+- **排版** — 语义字号阶梯 `micro` 11 · `caption` 12 · `body-sm` 13 · `body` 14 · `title-sm` 15 · `title` 16 · `heading` 18 · `display-sm` 20 · `display` 24 · `display-lg` 28，另有面向头部数字的流式 `hero` / `metric` / `index` 档。Tailwind 的 `--text-*` 工具类（`text-body`、`text-caption` 等）自带成对行高；语义角色类（`type-page-title`、`type-section-title`、`type-body`、`type-caption`、`type-tooltip`、`type-metric` 等）再固定字重与颜色。正文与 `strong`/`b` 最高 600；图表标签不低于 11px。
+- **间距** — 4px 基准档位（0 · 2 · 4 · 6 · 8 · 10 · 12 · 16 · 20 · 24 · 32），再加角色 token：`gutter` 页面左右留白（≥640px 时 16 → 24）、`panel` 卡片内边距（16 → 20）、`hero` 主视觉/输入区内边距（20 → 24）、`page-top` 24、`page-bottom` 32、`section` 24、`head` 12。生成命名工具类（`px-gutter`、`p-panel`、`p-hero`、`pt-page-top`、`pb-page-bottom`、`gap-section`、`mb-section`、`pt-head`），`cockpit.css` 里直接写 `var(--spacing-*)`。任意值只留给几何对齐（安全区、图标预留）。
+- **圆角** — 刻度 `xs` 2 · `sm` 4 · `md` 6 · `lg` 8 · `xl` 12 · `2xl` 16 · `3xl` 24 · `4xl` 32，角色别名 `chip` 4（标签）· `item` 6（菜单/侧栏项）· `control` 8（控件、内嵌小面板）· `card` 12（顶层卡片）· `hero` 16（大卡、弹窗）· `pill` 999px。组件用 `rounded-card`、`rounded-control`、`rounded-item`、`rounded-chip`、`rounded-hero`，不再写裸 `rounded-sm…rounded-2xl`。
+- **主题** — 浅色 / 深色 token 分别定义在 `:root` / `.dark`；`tests/design-spacing-radius.test.ts` 守卫这些 token 定义，并禁止旧圆角档位与重复的响应式内边距写法。
 
 ## 桌面端（Electron）
 
@@ -185,7 +195,7 @@ pnpm paper-rebuild  # 账本重建核对：退出码 0 一致 / 1 有偏差 / 2 
 
 - **开发**：`pnpm dev:desktop`（Next dev + Electron 窗口）
 - **本地打包（mac）**：`NEWS_DB_PATH=./seed/news_archive.db pnpm dist:dir`
-- **发布**：推 `v*` tag，CI 三平台打包上传 GitHub Releases。mac 包当前未签名，首次打开会被 Gatekeeper 拦截：右键 → 打开，或 `xattr -cr "/Applications/Financial Signal.app"`。未签名的 mac 包无法自动更新，需手动下载新版本。
+- **发布**：推 `v*` tag，CI 三平台打包上传 GitHub Releases。macOS 包为 ad-hoc 签名（无 Developer ID），下载的副本首次打开会被 Gatekeeper 拦截：`xattr -cr "/Applications/Financial Signal.app"` 后再打开，或在 系统设置 → 隐私与安全性 中放行。ad-hoc 签名的 mac 包无法自动更新，需手动下载新版本。
 - **数据目录**：macOS `~/Library/Application Support/financial-signal/`、Windows `%APPDATA%/financial-signal`、Linux `~/.config/financial-signal`。内含 `news_archive.db`；切换存储后还会写入 `db-config.json`。
 - **首次启动**：可导入现有 `news_archive.db` 或全新开始；在设置里配置 LLM key 后分析管线自动启用。
 - **调度**：内置调度器默认每 30 分钟运行一次，可在 设置 → 自动刷新 中启停或调整间隔；本地库与 Turso 均可使用。
