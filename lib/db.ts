@@ -1,6 +1,6 @@
 import { createClient } from '@libsql/client';
 import type { Client, InStatement, Transaction, TransactionMode } from '@libsql/client';
-import { industryDisplayName } from './constants';
+import { industryDisplayName, localizeIndustrySlug } from './constants';
 import { AGENT_ACTION_TYPES } from './agent/action-types';
 import { cachedRead, readCacheKey, READ_CACHE_TTL, clearReadCache } from './read-cache';
 import { ftsMatchQuery, hasFtsTable } from './search/fts';
@@ -3166,11 +3166,15 @@ export async function saveEventThreads(threads) {
   for (const t of threads) {
     const newsIds = threadNewsIds(t.news_ids);
     const dedupKey = normalizeThreadTitle(t.title);
+    // 落库前把模型偶尔写出的英文 slug 转回中文，读侧展示与过滤都按中文对齐
+    const relatedIndustries = Array.isArray(t.related_industries)
+      ? t.related_industries.map(localizeIndustrySlug)
+      : [];
     const content = [
       t.narrative || '',
       t.stage || 'early',
       t.confidence || 'medium',
-      JSON.stringify(t.related_industries || []),
+      JSON.stringify(relatedIndustries),
       JSON.stringify(t.key_watch_points || []),
     ];
 

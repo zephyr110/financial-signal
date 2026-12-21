@@ -11,7 +11,7 @@ import ErrorBanner from "../../components/ErrorBanner";
 import WatchlistButton from "../../components/WatchlistButton";
 import { Hint } from "../../components/ui/hint";
 import { cn } from "@/lib/utils";
-import { CATEGORY_LABELS, CATEGORY_COLORS, SCORE_LABELS, sourceDisplayName } from "@/lib/constants";
+import { CATEGORY_LABELS, CATEGORY_COLORS, SCORE_LABELS, industryDisplayName, sourceDisplayName } from "@/lib/constants";
 import { CONTENT_GUTTER } from "@/lib/layout-classes";
 import { getEventThreads, getEventThreadById } from "../../lib/db";
 import { getThreadMarketContext } from "../../lib/market";
@@ -175,7 +175,7 @@ export default function ThreadPage({ data: ssgData, error: ssgError }) {
                 {thread.industries?.length > 0 && (
                   <div className="flex items-center gap-1.5 flex-wrap mt-3">
                     <span className="text-caption text-muted-foreground">涉及行业：</span>
-                    {thread.industries.map((ind: string) => (
+                    {Array.from(new Set<string>(thread.industries.map(industryDisplayName))).map((ind: string) => (
                       <span
                         key={ind}
                         className="text-caption px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground"

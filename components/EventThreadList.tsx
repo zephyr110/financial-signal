@@ -6,6 +6,7 @@ import { track } from "@/lib/track";
 import EmptyData from "@/components/EmptyData";
 import FollowUpSection from "@/components/FollowUpSection";
 import { countFocusStocks } from "@/components/FocusStocks";
+import { industryDisplayName } from "@/lib/constants";
 
 const stageLabels = {
   early: "早期",
@@ -173,7 +174,7 @@ function EventThreadCard({ thread, focus = false }: { thread: any; focus?: boole
           {thread.industries?.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-xs text-muted-foreground">涉及行业：</span>
-              {thread.industries.map((ind: string) => (
+              {Array.from(new Set<string>(thread.industries.map(industryDisplayName))).map((ind: string) => (
                 <span
                   key={ind}
                   className="text-xs px-1.5 py-0.5 rounded-chip bg-accent text-accent-foreground"

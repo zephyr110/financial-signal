@@ -1,7 +1,7 @@
 import { getUnanalyzedNews, getNeedsDeepAnalysis, getHighSignalNews, insertAnalysis, updateDeepAnalysis, saveEventThreads, logEvent, EVENT_TYPES, getPipelineCursor, setPipelineCursor, resetStuckCursor } from './db';
 import { describeProvider, getEffectiveLlmConfig } from './llm/config';
 import { chatCompletion } from './llm/client';
-import { SCORE_TO_IMPACT } from './constants';
+import { SCORE_TO_IMPACT, CATEGORY_LABELS } from './constants';
 import { stripToolProtocolFromAnswer } from './agent/format';
 
 // --- System Prompt ---
@@ -331,7 +331,7 @@ const EVENT_THREAD_PROMPT = `你是一个财经事件分析师。给定过去一
       "narrative": "<一句话描述事件发展过程>",
       "stage": "early|brewing|spreading|priced_in",
       "confidence": "high|medium",
-      "related_industries": ["<行业>"],
+      "related_industries": ["<中文行业名>"],
       "key_watch_points": ["<后续关注点>"]
     }
   ]
@@ -341,6 +341,7 @@ const EVENT_THREAD_PROMPT = `你是一个财经事件分析师。给定过去一
 - 只识别有2条以上新闻支持的事件线索
 - 每个线索聚焦一个明确的主题
 - stage判断标准：early(1-2条初步报道)、brewing(3-5条持续报道)、spreading(6+条多角度报道)、priced_in(市场已有充分预期)
+- related_industries 只写中文行业名（如 半导体、通信、国防军工、石油石化），禁止英文 slug 或下划线写法
 - 最多返回5个事件线索`;
 
 export async function detectEventThreads(hoursBack = 24) {
@@ -355,8 +356,9 @@ export async function detectEventThreads(hoursBack = 24) {
 
   console.log(`[event-threads] Analyzing ${news.length} high-signal items for event threads...`);
 
+  // category 用中文标签：喂英文词表会被模型照抄进 related_industries（policy / industry / macro）
   const userMessages = news.map((item, i) =>
-    `[ID:${item.analysis_id}][${item.category}][${item.signal_score}分] ${item.summary}`
+    `[ID:${item.analysis_id}][${(CATEGORY_LABELS as Record<string, string>)[item.category] || item.category}][${item.signal_score}分] ${item.summary}`
   ).join('\n');
 
   try {

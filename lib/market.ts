@@ -4,7 +4,7 @@
  */
 import { getDb, getBacktestByIndustry } from './db';
 import { cachedRead, readCacheKey, READ_CACHE_TTL, clearReadCache } from './read-cache';
-import { INDUSTRY_ALIASES } from './constants';
+import { INDUSTRY_ALIASES, localizeIndustrySlug } from './constants';
 import { todayShanghai } from './cockpit/format';
 
 export type EventDirection = 'long' | 'short' | 'neutral' | 'mixed';
@@ -667,7 +667,9 @@ export async function getBacktestSummary() {
  * 供 /api/thread/[id] 与 thread/[id].tsx SSG 共用（与 signal 详情页同构组装）。
  */
 export async function getThreadMarketContext(industries: string[]) {
-  const inds = Array.isArray(industries) ? industries.map((ind) => String(ind || '')).filter(Boolean) : [];
+  const inds = Array.isArray(industries)
+    ? industries.map((ind) => localizeIndustrySlug(String(ind || ''))).filter(Boolean)
+    : [];
   const [today, backtest, resolved] = await Promise.all([
     getLatestMarketData(),
     getBacktestByIndustry(30),

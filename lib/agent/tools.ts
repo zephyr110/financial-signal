@@ -10,7 +10,7 @@ import { fixMarkdown, repairJson, formatBacktestRows, formatEvidenceLines } from
 import { getDeskSnapshot, getDeskStatus, listAlerts, listJudgments } from '../desk/repo';
 import { getInvestigation, listInvestigations } from '../desk/investigation';
 import { getThreadMarketContext } from '../market';
-import { CATEGORY_LABELS, sourceDisplayName } from '../constants';
+import { CATEGORY_LABELS, localizeIndustrySlug, sourceDisplayName } from '../constants';
 import { AGENT_ACTION_TYPES } from './action-types';
 import { proposeAgentAction, type AgentActionType } from './actions';
 import { searchWeb } from './web-search';
@@ -113,7 +113,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
       const threads = await getEventThreads(numArg(args.hoursBack, 24));
       if (threads.length === 0) return '当前时间窗内没有事件线索。';
       return threads.map((t) =>
-        `#${t.id} [${t.stage}] ${t.title}（置信度:${t.confidence}，涉及行业:${(t.industries || []).join('/')}，` +
+        `#${t.id} [${t.stage}] ${t.title}（置信度:${t.confidence}，涉及行业:${(t.industries || []).map(localizeIndustrySlug).join('/')}，` +
         `关联信号:${(t.news_ids || []).length}条）\n${t.narrative}` +
         (t.watch_points?.length ? `\n关注点: ${t.watch_points.join('；')}` : '') +
         `\n${focusStocksLine(t)}`
@@ -204,7 +204,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
         `事件线索 #${thread.id}: ${thread.title}`,
         `阶段: ${thread.stage} | 置信度: ${thread.confidence}｜生成于 ${thread.created_at}`,
         `叙事: ${thread.narrative}`,
-        `涉及行业: ${(thread.industries || []).join('/') || '无'}`,
+        `涉及行业: ${(thread.industries || []).map(localizeIndustrySlug).join('/') || '无'}`,
         `关注点: ${(thread.watch_points || []).join('；') || '无'}`,
         focusStocksLine(thread),
         market,
