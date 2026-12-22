@@ -222,11 +222,10 @@ export function DataHealthCard({ active }: { active: boolean }) {
           </Row>
           {data.tasks.recentFailed.length > 0 && (
             <ul className="space-y-0.5 text-caption text-muted-foreground">
-              {data.tasks.recentFailed.slice(0, 3).map((task) => (
-                <li key={task.id} className="truncate">
-                  {TASK_LABEL[task.type] ?? task.type} {taskStatusLabel(task.status)}：{task.errorMessage || task.errorCode || '无错误信息'}
-                </li>
-              ))}
+              {data.tasks.recentFailed.slice(0, 3).map((task) => {
+                const line = `${TASK_LABEL[task.type] ?? task.type} ${taskStatusLabel(task.status)}：${task.errorMessage || task.errorCode || '无错误信息'}`
+                return <li key={task.id} className="truncate" title={line}>{line}</li>
+              })}
             </ul>
           )}
         </div>
