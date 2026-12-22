@@ -55,6 +55,17 @@ describe('SettingsDialog', () => {
     expect(dialog.querySelector('[class~="sm:pt-14"]')).not.toBeNull()
   })
 
+  it('右栏加宽到 4xl 且保留窄窗口边距，面板格子可收缩不产生横向滚动', async () => {
+    await renderDialog()
+
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveClass('sm:max-w-[min(56rem,calc(100%-2rem))]')
+    expect(dialog.querySelector('[class~="overflow-x-hidden"][class~="overflow-y-auto"]')).not.toBeNull()
+    const sections = dialog.querySelectorAll('section')
+    expect(sections.length).toBeGreaterThan(0)
+    sections.forEach((section) => expect(section).toHaveClass('min-w-0'))
+  })
+
   it('刷新间隔使用共享 Select：从触发器下方展开，不再用原生 select', async () => {
     await renderDialog()
 

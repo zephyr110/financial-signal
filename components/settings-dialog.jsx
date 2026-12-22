@@ -474,8 +474,9 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
     }
   };
 
+  // min-w-0：否则 truncate 等 nowrap 内容会把 grid 的隐式轨道撑宽，整栏出现横向滚动
   const sectionClass = (id) =>
-    cn("col-start-1 row-start-1 space-y-4", panel !== id && "invisible");
+    cn("col-start-1 row-start-1 min-w-0 space-y-4", panel !== id && "invisible");
 
   const saveButton = (onClick, extraDisabled = false) => (
     <div className="flex justify-end">
@@ -501,9 +502,10 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* sm:max-w-* 会覆盖 base 的 max-w-[calc(100%-2rem)]，用 min() 在窄窗口保留 2rem 边距 */}
       <DialogContent
         showCloseButton={false}
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(56rem,calc(100%-2rem))]"
       >
         <div className="flex min-h-0 flex-1 max-sm:flex-col">
           {/* 左栏：标题与分组导航共处一列，标题同时充当弹窗无障碍名 */}
@@ -546,7 +548,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
           </div>
 
           {/* 右侧：面板叠在同一个 grid 格子里，高度天然等于最高的面板，切换不抽动 */}
-          <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+          <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
             <div className="p-6 sm:pt-14">
               {error && (
                 <div className="mb-4 rounded-control border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">{error}</div>
