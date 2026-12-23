@@ -6,6 +6,10 @@
 
 仓库：[github.com/zephyr110/financial-signal](https://github.com/zephyr110/financial-signal)
 
+![today](https://cdn.jsdelivr.net/gh/zephyr110/blog-img/1797418418794-__2026-12-16_18.52.05.png)
+
+![key event](https://cdn.jsdelivr.net/gh/zephyr110/blog-img/1797418507569-__2026-12-16_18.51.51.png)
+
 ## 功能
 
 - **今日概览（`/today`）** — 收盘简报：市场为什么动、哪些行业转强或转弱，以及驱动它们的新闻线索（内容区顶部可切换 `/` 新闻线索、`/analysis` 信号分析——行业热力、情感分布、事件线索、信号有效性回测与信号时间线，可深挖 `/signal/:id`、`/thread/:id` 与 `/analytics/value` 价值验证报告——以及 `/desk` 投研台视图：市场脉搏、按强度排序的行业判断、可一键深挖的预警与隔夜外盘行情）。
