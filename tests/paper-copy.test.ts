@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { localizeAgentCopy } from '../lib/paper/copy'
+import { agentAttemptFailureLabel, agentFailureLabel, reasonLabel } from '../lib/paper/labels'
 
 /** LLM 自由文本里的英文风控术语在展示前统一成中文，且不出现「闸门」这种比喻。 */
 describe('localizeAgentCopy', () => {
@@ -46,5 +47,27 @@ describe('localizeAgentCopy', () => {
     expect(localizeAgentCopy('MARKET_RISK_OFF')).toBe('MARKET_RISK_OFF')
     expect(localizeAgentCopy('')).toBe('')
     expect(localizeAgentCopy(null)).toBeNull()
+  })
+})
+
+describe('paper labels', () => {
+  it('决策未成交与停牌原因码都翻成中文', () => {
+    expect(reasonLabel('CONVICTION_BELOW_POLICY')).toBe('置信度低于门槛')
+    expect(reasonLabel('LEDGER_MISMATCH')).toBe('账本不一致，账户已停牌核查')
+    expect(reasonLabel('ORDER_REJECTED')).toBe('委托被拒')
+    expect(reasonLabel('risk_blocked')).toBe('风控拦截')
+  })
+
+  it('计划失败码给出一句可读原因，尝试报错区分截断/超时/坏 JSON', () => {
+    expect(agentFailureLabel('LLM_INVALID_OUTPUT')).toBe('模型输出不完整，本次未生成计划')
+    expect(agentFailureLabel('LLM_TIMEOUT')).toBe('模型响应超时，本次未生成计划')
+    expect(agentFailureLabel(null)).toBe('其他原因，本次未生成计划')
+    expect(agentAttemptFailureLabel('模型输出被截断：达到输出长度上限（Unexpected end of JSON input）'))
+      .toBe('模型输出被截断')
+    expect(agentAttemptFailureLabel('模型请求超时（300 秒）')).toBe('模型响应超时')
+    expect(agentAttemptFailureLabel('LLM API 503: overloaded')).toBe('模型服务不可用')
+    expect(agentAttemptFailureLabel('Unexpected end of JSON input')).toBe('模型输出不完整')
+    expect(agentAttemptFailureLabel('输出不是 JSON 对象')).toBe('模型输出不完整')
+    expect(agentAttemptFailureLabel('缺少 marketView')).toBe('模型输出未通过校验')
   })
 })

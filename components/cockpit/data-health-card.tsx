@@ -5,6 +5,7 @@ import type { PaperDataHealth } from '@/lib/ops/health'
 import { formatTimeWithDate, taskStatusLabel } from '@/lib/cockpit/format'
 import { TASK_LABEL } from '@/lib/cockpit/task-labels'
 import { http, httpErrorMessage } from '@/lib/http/client'
+import { sanitizeErrorMessage } from '@/lib/safe-json'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
@@ -223,7 +224,8 @@ export function DataHealthCard({ active }: { active: boolean }) {
           {data.tasks.recentFailed.length > 0 && (
             <ul className="space-y-0.5 text-caption text-muted-foreground">
               {data.tasks.recentFailed.slice(0, 3).map((task) => {
-                const line = `${TASK_LABEL[task.type] ?? task.type} ${taskStatusLabel(task.status)}：${task.errorMessage || task.errorCode || '无错误信息'}`
+                const detail = task.errorMessage || task.errorCode
+                const line = `${TASK_LABEL[task.type] ?? task.type} ${taskStatusLabel(task.status)}：${detail ? sanitizeErrorMessage(detail) : '无错误信息'}`
                 return <li key={task.id} className="truncate" title={line}>{line}</li>
               })}
             </ul>

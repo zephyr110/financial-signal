@@ -28,6 +28,7 @@ import { ingestOfficialDocuments } from './sources/official'
 import { refreshDesk } from '../desk/engine'
 import { createInvestigation, listInvestigations, queueAutoInvestigations, runInvestigation } from '../desk/investigation'
 import { runPaperAgentOutcomes, runPaperAgentPlan } from '../paper/agent'
+import { AGENT_FAILURE_REASON } from '../paper/labels'
 import { runThesisAudits } from '../desk/thesis-audit'
 import { scanResearchWatches } from '../desk/research-watch'
 import {
@@ -531,7 +532,9 @@ const AGENT_RETRYABLE = new Set([
 
 function assertAgentPlanGenerated(result: { skipped: boolean; reason?: string; barsDate: string }): void {
   if (result.skipped && result.reason && AGENT_RETRYABLE.has(result.reason)) {
-    throw new Error(`${result.barsDate} 投资顾问计划未生成（${result.reason}），等待重试`)
+    // 任务中心与通知直接展示这句，不能把内部错误码（LLM_INVALID_OUTPUT 等）原样写出去。
+    const reason = AGENT_FAILURE_REASON[result.reason] ?? '未知原因'
+    throw new Error(`${result.barsDate} 投资顾问计划未生成（${reason}），等待重试`)
   }
 }
 

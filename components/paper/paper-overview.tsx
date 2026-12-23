@@ -873,9 +873,10 @@ export function PaperOverview({
   const userBlocked = Boolean(user && riskBlocking(user.risk))
   const blockedReason = user
     ? user.risk.killReason
-      ?? (user.risk.dataQuality === 'fail'
+      ? reasonLabel(user.risk.killReason)
+      : user.risk.dataQuality === 'fail'
         ? user.risk.missingPriceSince ? `缺价自 ${formatShortDate(user.risk.missingPriceSince)}` : '数据质量失败'
-        : null)
+        : null
     : null
 
   return (

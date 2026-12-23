@@ -1,3 +1,5 @@
+import { AGENT_FAILURE_REASON } from './paper/labels'
+
 /** 对外输出 JSON 前剥掉模型名、请求/会话 ID 等内部字段（设置弹窗除外）。 */
 const INTERNAL_JSON_KEYS = new Set([
   'model', 'narrativeModel', 'requestId', 'request_id', 'traceId', 'trace_id',
@@ -38,6 +40,12 @@ const CURRENCY_CODES = new Set([
   'USD', 'CNY', 'EUR', 'JPY', 'HKD', 'GBP', 'AUD', 'CAD', 'CHF', 'SGD', 'KRW', 'TWD', 'MOP',
 ]);
 
+// 历史任务错误与通知里还留着计划失败码（LLM_INVALID_OUTPUT 等），展示前换成中文原因。
+const AGENT_FAILURE_CODE_RE = /\b(LLM_INVALID_OUTPUT|LLM_TIMEOUT|LLM_UNAVAILABLE|LLM_NOT_CONFIGURED|NO_MARKET_DATA|PLAN_PERSIST_FAILED)\b/g;
+function replaceAgentFailureCodes(text: string): string {
+  return text.replace(AGENT_FAILURE_CODE_RE, (code) => AGENT_FAILURE_REASON[code] ?? code);
+}
+
 /**
  * 任务失败文案会进任务中心与站内通知：去掉接口地址、请求 ID 与模型厂牌，
  * 只留下用户能据此行动的原因。
@@ -67,6 +75,7 @@ export function sanitizeErrorMessage(text: string | null | undefined): string {
     .replace(/\b(?:deepseek|openai|anthropic|qwen|claude|gemini|llama)[\w.-]*/gi, '模型服务')
     .replace(/\brequest[ _-]?id\b["']?\s*[:=]\s*["']?[A-Za-z0-9_-]+["']?/gi, '')
     .replace(UUID_PATTERN, '')
+    .replace(AGENT_FAILURE_CODE_RE, (code) => AGENT_FAILURE_REASON[code] ?? code)
     .replace(/[ \t]{2,}/g, ' ')
     .trim() || '任务执行失败，请稍后重试';
 }
@@ -110,7 +119,7 @@ export function sanitizeAnswerText(text: string): string {
       const lead = line.match(/^[ \t]*/)?.[0] ?? '';
       const trail = line.match(/[ \t]+$/)?.[0] ?? '';
       const body = line.slice(lead.length, line.length - trail.length);
-      const cleaned = body
+      const cleaned = replaceAgentFailureCodes(body)
         .replace(REF_CODE_PATTERN, '$1')
         .replace(UUID_PATTERN, '')
         .replace(LABELED_ID_PATTERN, '$1')
