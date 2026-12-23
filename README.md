@@ -6,6 +6,10 @@ A personal research cockpit for the A-share market. It turns official disclosure
 
 Repository: [github.com/zephyr110/financial-signal](https://github.com/zephyr110/financial-signal)
 
+![today](https://cdn.jsdelivr.net/gh/zephyr110/blog-img/1797418418794-__2026-12-16_18.52.05.png)
+
+![key event](https://cdn.jsdelivr.net/gh/zephyr110/blog-img/1797418507569-__2026-12-16_18.51.51.png)
+
 ## What it does
 
 - **Today overview (`/today`)** — the closing brief: what moved the market, which industries strengthened or weakened, and the news feed that drove it (the content-header tabs switch to `/` for the news feed, `/analysis` for signal analysis — industry heat, sentiment distribution, event threads, signal backtest and timeline, with drill-downs to `/signal/:id`, `/thread/:id` and the `/analytics/value` report — and `/desk`, the cockpit view with market pulse, ranked industry judgments, open risk alerts and overnight overseas quotes).
