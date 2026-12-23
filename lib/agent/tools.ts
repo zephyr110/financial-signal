@@ -411,6 +411,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
             '按类型填写：watchlist_add {code 或 name, note≤200}；watchlist_remove {code}；' +
             'watchlist_note {code, note（空串清除）}；thesis_update {thesisId, patch{title|claim|horizon|status|confidence|invalidation|code}}；' +
             'journal_update {entryId, outcomeNote≤500（空串清除）}；' +
+            'save_memory {scope:"user"|"industry"|"symbol"|"project"（project 需 projectId）, key（简短中文标题，如「风险偏好」「AI制药观察」，不要用英文下划线编码）, value≤2000, confidence?}；' +
             'research_watch_add {name≤40, triggerType:"news"|"price"|"alert", codes≥0, keywords≥0, thresholdPct（price 必填，0-30）, cooldownMinutes, dailyLimit}；' +
             'research_watch_remove {watchId}；其余类型保持原有参数。',
         },
