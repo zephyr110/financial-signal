@@ -7,6 +7,7 @@ import {
   deriveAgentRunStatus,
   extractAgentJson,
   normalizeAgentPlan,
+  parseAgentPlanResponse,
   type AgentSymbolSnapshot,
 } from '../lib/paper/agent'
 import { DEFAULT_PAPER_POLICY } from '../lib/paper/policy'
@@ -109,6 +110,27 @@ describe('extractAgentJson', () => {
   it('修复中文引号与尾逗号', () => {
     expect(extractAgentJson('{"a":“文本”}')).toEqual({ a: '文本' })
     expect(extractAgentJson('{"a":1,}')).toEqual({ a: 1 })
+  })
+})
+
+describe('parseAgentPlanResponse', () => {
+  it('finish_reason=length 报截断，而不是裸的 JSON.parse 错误', () => {
+    expect(() => parseAgentPlanResponse({ content: '{"marketView":', finishReason: 'length' }))
+      .toThrow(/截断/)
+    expect(() => parseAgentPlanResponse({ content: '', finishReason: 'length' }))
+      .toThrow(/截断/)
+    expect(() => parseAgentPlanResponse({ content: null, finishReason: 'length' }))
+      .toThrow(AgentOutputError)
+  })
+
+  it('空内容与非截断的坏 JSON 给出不同原因', () => {
+    expect(() => parseAgentPlanResponse({ content: '  ', finishReason: 'stop' })).toThrow(/空内容/)
+    expect(() => parseAgentPlanResponse({ content: '{"a":', finishReason: 'stop' }))
+      .toThrow(/不是完整 JSON/)
+  })
+
+  it('完整 JSON 正常解析', () => {
+    expect(parseAgentPlanResponse({ content: '```json\n{"a":1}\n```', finishReason: 'stop' })).toEqual({ a: 1 })
   })
 })
 

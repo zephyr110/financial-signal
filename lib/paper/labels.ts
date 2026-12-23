@@ -89,6 +89,33 @@ export const AGENT_EVENT_KIND: Record<string, string> = {
   rejected: '委托被拒',
 }
 
+/** 投资顾问计划失败原因（paper_agent_runs.error_code / 任务 reason）→ 面向用户的中文短句。 */
+export const AGENT_FAILURE_REASON: Record<string, string> = {
+  LLM_TIMEOUT: '模型响应超时',
+  LLM_UNAVAILABLE: '模型服务暂时不可用',
+  LLM_INVALID_OUTPUT: '模型输出不完整',
+  LLM_NOT_CONFIGURED: '未配置模型 API Key',
+  NO_MARKET_DATA: '当日行情尚未入库',
+  PLAN_PERSIST_FAILED: '计划写入失败',
+  PARTIAL_PLAN: '已写入部分决策',
+}
+
+/** 计划失败时给用户看的一句话；错误码与底层报错只留在审计数据里。 */
+export function agentFailureLabel(code: string | null | undefined): string {
+  const reason = (code && AGENT_FAILURE_REASON[code]) || '其他原因'
+  return `${reason}，本次未生成计划`
+}
+
+/** 单次模型尝试的原始报错（JSON.parse / 传输层 / 截断）→ 可读原因。 */
+export function agentAttemptFailureLabel(message: string | null | undefined): string {
+  const text = String(message ?? '')
+  if (/截断|长度上限/.test(text)) return '模型输出被截断'
+  if (/超时|timeout|aborted/i.test(text)) return '模型响应超时'
+  if (/连接失败|LLM API|unavailable|ECONN|ENOTFOUND|fetch failed/i.test(text)) return '模型服务不可用'
+  if (/JSON|Unexpected|Expected|Unterminated|position/i.test(text)) return '模型输出不完整'
+  return '模型输出未通过校验'
+}
+
 /** 决策的 executed 只代表委托已下达；有成交记录才显示为已成交。 */
 export function agentDecisionStatusLabel(status: string, filled: boolean): string {
   if (status === 'executed') return filled ? '已成交' : '已委托'
@@ -128,6 +155,7 @@ export function positiveTone(value: number | null | undefined): string {
   return value > 0 ? 'ck-up' : 'ck-down'
 }
 
+/** 决策未成交/账户停牌的原因码 → 中文短句；界面不能直接回显这些内部码。 */
 export function reasonLabel(reason: string): string {
   return {
     not_confirmed: '未确认',
@@ -135,5 +163,47 @@ export function reasonLabel(reason: string): string {
     risk_blocked: '风控拦截',
     data_blocked: '数据不足',
     SLEEVE_FULL: '卫星仓额度不足',
+    DATA_BLOCKED: '数据不足',
+    DATA_QUALITY: '数据质量不通过',
+    MARKET_RISK_OFF: '市场风险规避，暂不买入',
+    CONVICTION_BELOW_POLICY: '置信度低于门槛',
+    MISSING_PRICE_OR_ATR: '缺少价格或波动数据',
+    NO_SIZE: '仓位不足一手',
+    NOT_HELD: '未持有该标的',
+    MAX_NEW_POSITIONS: '达到当日新开仓上限',
+    MAX_DAILY_ORDERS: '达到当日下单上限',
+    SUSPENDED: '停牌',
+    NO_CARD: '缺少决策卡，未下单',
+    CARD_NOT_ACTIVE: '决策卡未处于生效状态',
+    CARD_INVALID: '决策卡参数无效',
+    NOT_AVAILABLE_T1: '可卖数量不足（T+1 或已冻结）',
+    EXECUTE_ERROR: '执行异常，已跳过',
+    LEDGER_MISMATCH: '账本不一致，账户已停牌核查',
+    RISK_DRAWDOWN: '组合回撤触发暂停，禁止新买入',
+    RISK_POSITION_CAP: '仓位上限受限',
+    RISK_INDUSTRY_CAP: '行业集中度超限',
+    RISK_CASH: '现金不足',
+    RISK_DAILY_LOSS: '当日亏损达到上限',
+    RISK_T1: 'T+1 限制，今天买入的明天才能卖',
+    RISK_GAP: '单笔最大亏损超限',
+    RISK_REJECTED: '风控未通过',
+    LIMIT_UP: '涨停无法买入',
+    LIMIT_DOWN: '跌停无法卖出',
+    MISSING_PRICE: '缺少价格',
+    TRIGGER_NOT_MET: '未到触发价',
+    TOO_LATE: '已过交易时段',
+    ODD_LOT: '零股需一次卖出',
+    INVALID_INPUT: '输入参数无效',
+    INVALID_STATE: '账户状态不允许',
+    POLICY_MISMATCH: '策略版本不一致',
+    IDEMPOTENCY_CONFLICT: '重复提交，已忽略',
+    NOT_FOUND: '未找到记录',
+    ORDER_CONFIRMED: '委托已确认',
+    ORDER_SETTLEMENT_PENDING: '委托待结算',
+    ORDER_FILLED: '委托已成交',
+    ORDER_REJECTED: '委托被拒',
+    ORDER_EXPIRED: '委托已过期',
+    ORDER_TRIGGER_NOT_MET: '委托未触发',
+    ORDER_CANCELED: '委托已撤销',
   }[reason] ?? reason
 }

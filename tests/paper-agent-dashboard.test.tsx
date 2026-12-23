@@ -236,7 +236,10 @@ describe('AgentDashboardView', () => {
     fireEvent.click(screen.getByRole('button', { name: /11\/24 收盘/ }))
 
     expect(global.fetch).toHaveBeenCalledWith('/api/paper/agent/runs/arun-1', expect.anything())
-    expect(await screen.findByText(/运行 arun-1/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '11/24 收盘 → 计划 11/25' })).toBeInTheDocument()
+    // 内部运行 ID 与提示词版本只留给审计数据，不进界面
+    expect(screen.queryByText(/arun-1/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/paper-agent-v1/)).not.toBeInTheDocument()
 
     const logTrigger = screen.getByRole('button', { name: '运行日志' })
     expect(logTrigger).toHaveAttribute('aria-expanded', 'false')
@@ -249,6 +252,98 @@ describe('AgentDashboardView', () => {
     fireEvent.click(rawTrigger)
     expect(screen.getByText('原始输入（行情/新闻/账户快照）')).toBeVisible()
     expect(screen.getByText('{"market":{"gateRiskOff":false}}')).toBeVisible()
+  })
+
+  it('失败计划用中文原因展示，不露出错误码、原始报错与内部标识', async () => {
+    const failedRun = {
+      ...dashboard().runs[0],
+      id: 'arun-exp-fef539b6-2026-12-21',
+      barsDate: '2026-12-21',
+      planTradeDate: '2026-12-22',
+      status: 'failed' as const,
+      marketView: null,
+      review: null,
+      decisions: 0,
+      executed: 0,
+      errorCode: 'LLM_INVALID_OUTPUT',
+      errorMessage: 'Unexpected end of JSON input',
+    }
+    const failedDetail: AgentRunDetail = {
+      run: {
+        ...detail.run,
+        id: failedRun.id,
+        barsDate: '2026-12-21',
+        planTradeDate: '2026-12-22',
+        status: 'failed',
+        promptVersion: 'paper-agent-v6',
+        marketView: null,
+        review: null,
+        rawResponse: '{"marketView":',
+        errorCode: 'LLM_INVALID_OUTPUT',
+        errorMessage: 'Unexpected end of JSON input',
+      },
+      attempts: [
+        {
+          attemptNo: 1,
+          rawResponse: '{"marketView":',
+          errorMessage: 'Unexpected end of JSON input',
+          usageJson: '{}',
+          createdAt: '2026-12-21T09:35:30.000Z',
+        },
+        {
+          attemptNo: 2,
+          rawResponse: '{"marketView":',
+          errorMessage: "Expected ',' or ']' after array element in JSON at position 830",
+          usageJson: '{}',
+          createdAt: '2026-12-21T09:36:30.000Z',
+        },
+      ],
+      decisions: [],
+      events: [
+        {
+          id: 1,
+          decisionId: null,
+          kind: 'attempt_failed',
+          message: "Expected ',' or ']' after array element in JSON at position 830",
+          payload: '{}',
+          createdAt: '2026-12-21T09:36:30.000Z',
+        },
+        {
+          id: 2,
+          decisionId: null,
+          kind: 'failed',
+          message: '模型输出未通过校验',
+          payload: '{}',
+          createdAt: '2026-12-21T09:36:30.000Z',
+        },
+      ],
+      cards: [],
+      orders: [],
+    }
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: failedDetail }),
+    }) as unknown as Response)
+
+    render(<AgentDashboardView dashboard={dashboard({
+      runs: [failedRun],
+      counts: { runs: 1, failedRuns: 1, decisions: 0, executed: 0, evaluated: 0 },
+    })} />)
+
+    expect(screen.getByText('模型输出不完整，本次未生成计划')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /12\/21 收盘/ }))
+    expect(await screen.findByRole('heading', { name: '12/21 收盘 → 计划 12/22' })).toBeInTheDocument()
+    // 列表行与详情横幅各一次，都是同一句可读原因
+    expect(screen.getAllByText('模型输出不完整，本次未生成计划')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: '运行日志' }))
+    expect(screen.getAllByText(/失败：模型输出不完整/)).toHaveLength(2)
+    expect(screen.getByText(/模型输出未通过校验/)).toBeVisible()
+
+    for (const raw of [/LLM_INVALID_OUTPUT/, /Unexpected end of JSON input/, /position 830/, /arun-exp-/, /paper-agent-v/]) {
+      expect(screen.queryByText(raw)).not.toBeInTheDocument()
+    }
   })
 
   it('运行状态区常驻，触发失败改用 alert 且不显示已入队', async () => {

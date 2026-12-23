@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeErrorMessage, sanitizeToolSummary } from '../lib/safe-json'
+import { sanitizeAnswerText, sanitizeErrorMessage, sanitizeToolSummary } from '../lib/safe-json'
 
 describe('sanitizeErrorMessage', () => {
   it('隐藏接口地址与 IP，但保留可行动的失败原因', () => {
@@ -44,6 +44,13 @@ describe('sanitizeErrorMessage', () => {
       .toBe('sqlite3.OperationalError: no such table')
     expect(sanitizeErrorMessage('USD.CNY 汇率缺失')).toBe('USD.CNY 汇率缺失')
     expect(sanitizeErrorMessage('00700.HK 行情缺失')).toBe('00700.HK 行情缺失')
+  })
+
+  it('计划失败码换成中文原因，不把内部错误码带给用户', () => {
+    expect(sanitizeErrorMessage('2026-12-21 投资顾问计划未生成（LLM_INVALID_OUTPUT），等待重试'))
+      .toBe('2026-12-21 投资顾问计划未生成（模型输出不完整），等待重试')
+    expect(sanitizeErrorMessage('LLM_TIMEOUT')).toBe('模型响应超时')
+    expect(sanitizeAnswerText('模型服务暂时不可用（LLM_UNAVAILABLE）')).toBe('模型服务暂时不可用（模型服务暂时不可用）')
   })
 })
 

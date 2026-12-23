@@ -13,7 +13,7 @@ import type {
   AgentRunDetail,
 } from '@/lib/paper/agent-stats'
 import { cn } from '@/lib/utils'
-import { AGENT_EVENT_KIND, AGENT_RUN_STATUS, ORDER_STATUS, agentDecisionStatusLabel, positiveTone, reasonLabel } from './labels'
+import { AGENT_EVENT_KIND, AGENT_RUN_STATUS, ORDER_STATUS, agentAttemptFailureLabel, agentDecisionStatusLabel, agentFailureLabel, positiveTone, reasonLabel } from './labels'
 import { Tag, runStatusTone } from './ui'
 
 type Horizon = 1 | 5 | 20
@@ -250,16 +250,18 @@ function RunDetailPanel({
     <div className="ck-card ck-card-pad grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="ck-section-title">运行 {detail.run.id}</h3>
-          <p className="ck-section-detail">
-            数据日 {detail.run.barsDate} · 计划日 {detail.run.planTradeDate} · 模型 {detail.run.model ?? '—'} · 提示词 {detail.run.promptVersion}
-          </p>
+          <h3 className="ck-section-title">
+            {formatShortDate(detail.run.barsDate)} 收盘 → 计划 {formatShortDate(detail.run.planTradeDate)}
+          </h3>
+          <p className="ck-section-detail">模型 {detail.run.model ?? '—'}</p>
         </div>
         <Tag tone={runStatusTone(detail.run.status)}>
           {AGENT_RUN_STATUS[detail.run.status] ?? detail.run.status}
         </Tag>
       </div>
-      {detail.run.errorMessage && <div className="ck-error-banner">{detail.run.errorCode}：{detail.run.errorMessage}</div>}
+      {(detail.run.errorCode || detail.run.errorMessage) && (
+        <div className="ck-error-banner">{agentFailureLabel(detail.run.errorCode)}</div>
+      )}
       {detail.run.marketView && (
         <div className="text-body-sm leading-5"><b className="font-medium">市场判断</b>：{detail.run.marketView}</div>
       )}
@@ -315,7 +317,7 @@ function RunDetailPanel({
                   <span className="mx-1.5">·</span>
                   <span className="font-medium">{AGENT_EVENT_KIND[event.kind] ?? event.kind}</span>
                   <span className="mx-1.5">·</span>
-                  {event.message}
+                  {event.kind === 'attempt_failed' ? agentAttemptFailureLabel(event.message) : event.message}
                 </li>
               ))}
               {detail.events.length === 0 && <li className="px-2.5 py-2 text-xs text-muted-foreground">没有事件</li>}
@@ -326,7 +328,7 @@ function RunDetailPanel({
             <ul className="mt-1 divide-y rounded-item border">
               {detail.attempts.map((attempt) => (
                 <li className="px-2.5 py-2 text-caption" key={attempt.attemptNo}>
-                  第 {attempt.attemptNo} 次 · {attempt.errorMessage ? `失败：${attempt.errorMessage}` : '通过校验'}
+                  第 {attempt.attemptNo} 次 · {attempt.errorMessage ? `失败：${agentAttemptFailureLabel(attempt.errorMessage)}` : '通过校验'}
                   <span className="block text-muted-foreground">{formatTime(attempt.createdAt)}</span>
                 </li>
               ))}
@@ -390,7 +392,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
       })
       const payload = await response.json()
       if (!response.ok) throw new Error(payload?.error?.message ?? '触发失败')
-      setQueued(`${action === 'plan' ? '计划生成' : '到期评估'}已入队（任务 ${String(payload.data.taskId).slice(0, 10)}…），完成后刷新查看。`)
+      setQueued(`${action === 'plan' ? '计划生成' : '到期评估'}已入队，完成后刷新查看。`)
     } catch (err) {
       setTriggerError(err instanceof Error ? err.message : '触发失败')
     } finally {
@@ -614,7 +616,9 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                         </div>
                         {run.marketView && <p className="mt-1 line-clamp-1 text-caption leading-5 text-muted-foreground">{run.marketView}</p>}
                         {run.review && <p className="mt-0.5 line-clamp-1 text-caption leading-5 text-muted-foreground">复盘：{run.review}</p>}
-                        {run.errorMessage && <p className="mt-0.5 text-caption text-destructive">{run.errorCode}：{run.errorMessage}</p>}
+                        {(run.errorCode || run.errorMessage) && (
+                          <p className="mt-0.5 text-caption text-destructive">{agentFailureLabel(run.errorCode)}</p>
+                        )}
                       </div>
                       <span className="shrink-0 text-caption text-muted-foreground">{detailId === run.id ? '收起' : '查看'}</span>
                     </button>

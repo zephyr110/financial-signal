@@ -44,3 +44,30 @@ describe('chatCompletion transport failures', () => {
       .rejects.toMatchObject({ code: 'LLM_UNAVAILABLE', message: 'LLM API 402: Insufficient Balance' })
   })
 })
+
+/** 推理模型的 reasoning 也计入 max_tokens；截断要靠 finish_reason 识别，而非误判成 JSON 写错。 */
+describe('chatCompletion finishReason', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('surfaces finish_reason=length on the non-stream path', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '{"marketView":' }, finish_reason: 'length' }],
+      usage: { prompt_tokens: 10, completion_tokens: 4000, total_tokens: 4010 },
+    }), { status: 200 })))
+
+    const result = await chatCompletion({ systemPrompt: 's', userMessage: 'u' })
+    expect(result.finishReason).toBe('length')
+    expect(result.content).toBe('{"marketView":')
+  })
+
+  it('defaults finishReason to null when the provider omits it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '{}' } }],
+    }), { status: 200 })))
+
+    const result = await chatCompletion({ systemPrompt: 's', userMessage: 'u' })
+    expect(result.finishReason).toBeNull()
+  })
+})

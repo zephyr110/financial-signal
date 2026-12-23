@@ -19,6 +19,7 @@ import { PAPER_BENCHMARK_CODE } from './metrics'
 import { floorDiv } from './money'
 import { syncPaperSymbolMeta, syncPaperUniverse } from './meta'
 import { AGENT_CARD_PREFIX } from './agent-tags'
+import { AGENT_FAILURE_REASON } from './labels'
 import { confirmPaperOrder } from './orders'
 import {
   getActivePaperExperiment,
@@ -43,8 +44,10 @@ import type { PaperBoard, PaperPolicy } from './types'
 
 const PROMPT_VERSION = 'paper-agent-v6'
 const MAX_ATTEMPTS = 2
-// 4000 token 的 JSON 计划在晚高峰常超过 60 秒；沿用普通调用的默认超时会把整晚切成失败窗口。
-const PLAN_LLM_TIMEOUT_MS = 120_000
+// 推理模型的 reasoning_tokens 也计入 max_tokens：4000 时思考常把额度吃光，content 为空或半截 JSON。
+const PLAN_LLM_MAX_TOKENS = 12_000
+// 预算放宽后单次生成更久；任务心跳会续租，不会被当成租约过期。
+const PLAN_LLM_TIMEOUT_MS = 300_000
 const MAX_DECISIONS = 8
 const MAX_NEWS = 40
 const MAX_TRUTHY_HISTORY = 30
@@ -321,6 +324,31 @@ function repairJson(text: string): string {
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/,\s*([}\]])/g, '$1')
+}
+
+/**
+ * 解析模型返回的计划 JSON。推理模型的 reasoning 也计入 max_tokens，
+ * finish_reason=length 说明输出被截断，错误信息要指明这一点，而不是裸的 JSON.parse 报错。
+ */
+export function parseAgentPlanResponse(result: {
+  content?: string | null
+  finishReason?: string | null
+}): unknown {
+  const content = typeof result.content === 'string' ? result.content : ''
+  const truncated = result.finishReason === 'length'
+  if (!content.trim()) {
+    throw new AgentOutputError(truncated ? '模型输出被截断：达到输出长度上限' : '模型返回空内容')
+  }
+  try {
+    return extractAgentJson(content)
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err)
+    throw new AgentOutputError(
+      truncated
+        ? `模型输出被截断：达到输出长度上限（${truncate(detail, 80)}）`
+        : `模型输出不是完整 JSON（${truncate(detail, 80)}）`,
+    )
+  }
 }
 
 function normalizePriceCents(value: unknown, symbol: AgentSymbolSnapshot): number | null {
@@ -1116,12 +1144,6 @@ export interface AgentPlanJobResult {
 
 export type AgentPlanFailureCode = 'LLM_TIMEOUT' | 'LLM_UNAVAILABLE' | 'LLM_INVALID_OUTPUT'
 
-const PLAN_FAILURE_LABEL: Record<AgentPlanFailureCode, string> = {
-  LLM_TIMEOUT: '模型请求超时',
-  LLM_UNAVAILABLE: '模型服务不可用',
-  LLM_INVALID_OUTPUT: '模型输出未通过校验',
-}
-
 /** 只有传输层失败带 code；JSON 收口与归一化抛错都算模型输出问题。 */
 export function classifyAgentPlanFailure(err: unknown): AgentPlanFailureCode {
   const code = (err as { code?: unknown } | null)?.code
@@ -1191,10 +1213,10 @@ export async function runPaperAgentPlan(input: {
     const db = await getDb()
     await db.execute({
       sql: `UPDATE paper_agent_runs SET status = 'failed', error_code = 'LLM_NOT_CONFIGURED',
-            error_message = '未配置 LLM API Key', completed_at = ? WHERE id = ?`,
+            error_message = '未配置模型 API Key', completed_at = ? WHERE id = ?`,
       args: [now, runId],
     })
-    await insertAgentEvent(db, runId, null, 'failed', '未配置 LLM API Key', {}, now)
+    await insertAgentEvent(db, runId, null, 'failed', '未配置模型 API Key', {}, now)
     return { skipped: true, reason: 'LLM_NOT_CONFIGURED', barsDate, planTradeDate, runId, detail: {} }
   }
 
@@ -1214,7 +1236,7 @@ export async function runPaperAgentPlan(input: {
         systemPrompt: systemPrompt(context),
         userMessage: buildUserMessage(context, feedback || undefined),
         temperature: 0.2,
-        maxTokens: 4000,
+        maxTokens: PLAN_LLM_MAX_TOKENS,
         extra: { response_format: { type: 'json_object' } },
         timeoutMs: PLAN_LLM_TIMEOUT_MS,
       })
@@ -1222,7 +1244,7 @@ export async function runPaperAgentPlan(input: {
       attemptUsage = result.usage ? JSON.stringify(result.usage) : null
       lastRaw = result.content
       usageJson = attemptUsage
-      plan = normalizeAgentPlan(extractAgentJson(result.content), {
+      plan = normalizeAgentPlan(parseAgentPlanResponse(result), {
         symbols,
         policy,
         navCents: context.account.navCents,
@@ -1247,8 +1269,10 @@ export async function runPaperAgentPlan(input: {
           VALUES (?, ?, ?, ?, ?, ?)`,
         args: [runId, attemptNo, attemptRaw || null, truncate(lastError, 500), attemptUsage, now],
       })
+      // 事件消息给人看（中文原因），原始报错留在 payload 里供回溯。
       await insertAgentEvent(
-        db, runId, null, 'attempt_failed', truncate(lastError, 200), { attemptNo, code: failureCode }, now,
+        db, runId, null, 'attempt_failed', AGENT_FAILURE_REASON[failureCode] ?? '模型输出未通过校验',
+        { attemptNo, code: failureCode, error: truncate(lastError, 200) }, now,
       )
       // 超时/断网时带着错误反馈再问一次，只会立刻撞同一堵墙，留给任务与调度器的退避重试。
       if (failureCode !== 'LLM_INVALID_OUTPUT') break
@@ -1264,7 +1288,8 @@ export async function runPaperAgentPlan(input: {
       args: [lastRaw || null, usageJson, failureCode, truncate(lastError, 500), now, runId],
     })
     await insertAgentEvent(
-      db, runId, null, 'failed', PLAN_FAILURE_LABEL[failureCode], { error: lastError, code: failureCode }, now,
+      db, runId, null, 'failed', AGENT_FAILURE_REASON[failureCode] ?? '模型输出未通过校验',
+      { error: lastError, code: failureCode }, now,
     )
     return {
       skipped: true, reason: failureCode, barsDate, planTradeDate, runId,

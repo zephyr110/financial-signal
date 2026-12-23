@@ -86,7 +86,9 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
       };
       pushUsage(entry);
       const content = json.choices?.[0]?.message?.content || '';
-      return { content, usage: json.usage, model: cfg.model };
+      // finishReason='length' 表示达到 max_tokens 被截断，调用方据此区分「答错」与「没答完」
+      const finishReason = json.choices?.[0]?.finish_reason ?? null;
+      return { content, usage: json.usage, model: cfg.model, finishReason };
     }
 
     // ── SSE 流式解析 ──
@@ -97,6 +99,7 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
     let buffer = '';
     let content = '';
     let usage;
+    let finishReason = null;
 
     while (true) {
       const { done, value } = await reader.read();
@@ -118,6 +121,7 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
             onDelta?.(delta);
           }
           if (json.usage) usage = json.usage;
+          if (json.choices?.[0]?.finish_reason) finishReason = json.choices[0].finish_reason;
         } catch {
           // 忽略不完整/非 JSON 数据行
         }
@@ -129,7 +133,7 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
       model: cfg.model,
       usage,
     });
-    return { content, usage, model: cfg.model };
+    return { content, usage, model: cfg.model, finishReason };
   } catch (err) {
     if (err instanceof LlmRequestError) throw err;
     if (err && err.name === 'AbortError') {
