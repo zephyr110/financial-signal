@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Archive, Brain, Check, Loader2, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
+import { Archive, Brain, Check, ChevronDown, Loader2, Plus, ShieldCheck, Trash2, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
@@ -10,8 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import type { AgentActionView } from '@/lib/agent/actions'
 import type { AgentMemoryView, MemoryScope } from '@/lib/agent/memory'
+import { memoryActionSummary, memoryTitle } from '@/lib/agent/memory-display'
 import type { AgentProjectView } from '@/lib/agent/projects'
 import { dateShanghai, formatShortDate, formatTime, thesisStatusLabel } from '@/lib/cockpit/format'
+import { cn } from '@/lib/utils'
 import { TASK_LABEL } from '@/lib/cockpit/task-labels'
 import { WATCH_TRIGGER_LABELS, industryDisplayList } from '@/lib/constants'
 import { deskApi } from './api'
@@ -77,7 +79,7 @@ function actionSummary(action: AgentActionView): string {
     case 'pin_project':
       return String(payload.title || payload.note || '加入研究项目')
     case 'save_memory':
-      return `${String(payload.key || '')}：${String(payload.value || '').slice(0, 60)}`
+      return memoryActionSummary(payload)
     case 'watchlist_add': {
       const target = [payload.code, payload.name].filter(Boolean).map(String).join(' ') || '未指定'
       return `加入自选：${target}${payload.note ? ` · 备注：${String(payload.note)}` : ''}`
@@ -141,6 +143,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
   const [memoryScope, setMemoryScope] = useState<MemoryScope>('user')
   const [memoryKey, setMemoryKey] = useState('')
   const [memoryValue, setMemoryValue] = useState('')
+  const [expandedMemoryId, setExpandedMemoryId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -248,6 +251,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
     try {
       await deskApi(`/api/agent-memory?id=${encodeURIComponent(memory.id)}`, { method: 'DELETE' })
       setMemories((prev) => prev.filter((item) => item.id !== memory.id))
+      setExpandedMemoryId((current) => (current === memory.id ? null : current))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -401,29 +405,51 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
                 </Button>
               </div>
               {!loading && memories.length === 0 && <EmptyHint>还没有长期记忆。研究助手会在后续对话中带上这些偏好与结论。</EmptyHint>}
-              {memories.map((memory) => (
-                <div key={memory.id} className="group relative flex items-start gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant="outline" className="h-5 px-1.5 text-micro">{SCOPE_LABEL[memory.scope]}</Badge>
-                      <span className="truncate text-body-sm font-medium">{memory.key}</span>
-                      <span className="ml-auto shrink-0 text-caption tabular-nums text-muted-foreground">{memory.confidence.toFixed(2)}</span>
+              {memories.map((memory) => {
+                const expanded = expandedMemoryId === memory.id
+                return (
+                  <div key={memory.id} className="group relative flex items-start gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedMemoryId(expanded ? null : memory.id)}
+                        className="block w-full cursor-pointer rounded-item text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Badge variant="outline" className="h-5 px-1.5 text-micro">{SCOPE_LABEL[memory.scope]}</Badge>
+                          <span className="truncate text-body-sm font-medium">{memoryTitle(memory)}</span>
+                          <span className="ml-auto shrink-0 text-caption tabular-nums text-muted-foreground" title="置信度">{memory.confidence.toFixed(2)}</span>
+                          <ChevronDown
+                            aria-hidden
+                            className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')}
+                          />
+                        </span>
+                        <span className={cn('mt-0.5 block text-body-sm leading-5 text-muted-foreground', expanded ? 'whitespace-pre-wrap break-words' : 'line-clamp-2')}>
+                          {memory.value}
+                        </span>
+                        {expanded && (
+                          <span className="mt-1.5 block text-caption text-muted-foreground">
+                            更新于 {formatShortDate(dateShanghai(memory.updatedAt))} {formatTime(memory.updatedAt)}
+                            {memory.sourceSessionId ? ' · 由研究助手记录' : ''}
+                          </span>
+                        )}
+                      </button>
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-body-sm leading-5 text-muted-foreground">{memory.value}</p>
+                    <Hint content="删除记忆">
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label="删除记忆"
+                        disabled={busy === memory.id}
+                        onClick={() => void removeMemory(memory)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </Hint>
                   </div>
-                  <Hint content="删除记忆">
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="删除记忆"
-                      disabled={busy === memory.id}
-                      onClick={() => void removeMemory(memory)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </Hint>
-                </div>
-              ))}
+                )
+              })}
             </TabsContent>
           </div>
         </Tabs>
