@@ -876,7 +876,8 @@ export function PaperOverview({
     : null
 
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
+      {/* 显式单列 = minmax(0,1fr)：隐式 auto 列会被持仓表 min-content 撑宽，窄屏整页溢出 */}
       <PaperStatusBar summary={summary} experiment={experiment} onChanged={onChanged} />
 
       {summary.metricsError && (
