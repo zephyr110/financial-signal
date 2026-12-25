@@ -5,7 +5,7 @@ import { Bot, RefreshCw, Sparkles } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader, Sparkline } from '@/components/cockpit/bits'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Hint } from '@/components/ui/hint'
-import { formatBpPct, formatCny, formatShortDate, formatTime } from '@/lib/cockpit/format'
+import { formatBpPct, formatCny, formatShortDate, formatSignedCny, formatTime } from '@/lib/cockpit/format'
 import type {
   AgentDashboard,
   AgentDecisionView,
@@ -450,6 +450,9 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
   const benchmarkExcess = nav?.returnBp != null && nav.benchmarkReturnBp != null
     ? nav.returnBp - nav.benchmarkReturnBp
     : null
+  const returnCents = nav && dashboard.experiment.initialCashCents > 0
+    ? nav.totalEquityCents - dashboard.experiment.initialCashCents
+    : null
 
   return (
     <div className="grid gap-3">
@@ -521,8 +524,9 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         {triggerError && <p role="alert" className="ck-form-error ck-hero-pad-x mt-2 text-caption">{triggerError}</p>}
         {nav && (
           <p className="ck-hero-pad-x mt-2 text-caption leading-5 text-muted-foreground">
-            主账户总资产 {formatCny(nav.totalEquityCents, true)} · 相对初始 {formatBpPct(nav.returnBp)} ·
-            基准 {formatBpPct(nav.benchmarkReturnBp)} · 超额{' '}
+            主账户总资产 {formatCny(nav.totalEquityCents, true)} · 累计收益{' '}
+            <b className={cn('tabular-nums', positiveTone(returnCents))}>{formatSignedCny(returnCents, true)}</b>
+            {nav.returnBp != null ? `（${formatBpPct(nav.returnBp)}）` : ''} · 基准 {formatBpPct(nav.benchmarkReturnBp)} · 超额{' '}
             <b className={cn('tabular-nums', positiveTone(benchmarkExcess))}>{formatBpPct(benchmarkExcess)}</b>
           </p>
         )}

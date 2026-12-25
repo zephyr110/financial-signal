@@ -23,6 +23,13 @@ export function formatCny(cents: number, compact = false): string {
   return `¥${yuan.format(value)}`
 }
 
+/** formatCny 对负数是 ¥-1.00，汇总行里读着像笔误，统一成 -¥1.00 / +¥1.00。 */
+export function formatSignedCny(cents: number | null | undefined, compact = false): string {
+  if (cents == null || !Number.isFinite(cents)) return '—'
+  if (cents === 0) return formatCny(0, compact)
+  return `${cents > 0 ? '+' : '-'}${formatCny(Math.abs(cents), compact)}`
+}
+
 export function formatPrice(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   return value.toFixed(2)

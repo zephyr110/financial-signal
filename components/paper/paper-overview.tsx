@@ -3,7 +3,7 @@ import { ArrowRight, ChevronDown, Info } from 'lucide-react'
 import { Disclosure, EmptyState, SectionHeader } from '@/components/cockpit/bits'
 import { buttonVariants } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { dateShanghai, formatBpPct, formatCny, formatPrice, formatShortDate, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
+import { dateShanghai, formatBpPct, formatCny, formatPrice, formatShortDate, formatSignedCny, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
 import { riskBlocking } from '@/lib/paper/display'
 import type { PaperSummary } from '@/lib/paper/summary'
 import { cn } from '@/lib/utils'
@@ -63,18 +63,13 @@ function benchmarkLabel(code: string): string {
   return BENCHMARK_LABEL[code] ?? (code || '基准')
 }
 
-/** formatCny 对负数是 ¥-1.00，汇总行里读着像笔误，统一成 -¥1.00 / +¥1.00。 */
-function formatSignedCny(cents: number): string {
-  if (cents === 0) return formatCny(0)
-  return `${cents > 0 ? '+' : '-'}${formatCny(Math.abs(cents))}`
-}
-
 function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment: PaperExperiment }) {
   const { accounts, nav, metrics, agent } = summary
   const user = accounts.find((account) => account.kind === 'user') ?? null
   const userMetrics = metrics?.accounts.user ?? null
   const totalCents = nav.latest?.totalEquityCents ?? user?.nav?.totalEquityCents ?? user?.cashCents ?? experiment.initialCashCents
   const returnBp = userMetrics?.returnBp ?? user?.cumulativeReturnBp ?? null
+  const returnCents = experiment.initialCashCents > 0 ? totalCents - experiment.initialCashCents : null
   const drawdownBp = userMetrics?.maxDrawdownBp ?? user?.nav?.drawdownBp ?? null
   const sharpe = userMetrics?.sharpe ?? null
   const benchmarkCode = metrics?.benchmark.code ?? experiment.benchmarkCode
@@ -103,7 +98,8 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
         </span>
       </h2>
       <p className="ck-hero-pad-x text-caption leading-5 text-muted-foreground">
-        初始 {formatCny(experiment.initialCashCents)} ·{' '}
+        初始 {formatCny(experiment.initialCashCents)} · 累计收益{' '}
+        <b className={cn('tabular-nums', positiveTone(returnCents))}>{formatSignedCny(returnCents)}</b> ·{' '}
         {nav.latest
           ? `截至 ${formatShortDate(nav.latest.tradeDate)} 收盘${nav.latest.quality === 'warn' ? '（含非该交易日价格）' : ''}`
           : '首次结算后生成净值'}

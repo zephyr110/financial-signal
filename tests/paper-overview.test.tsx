@@ -260,6 +260,9 @@ describe('PaperOverview', () => {
     render(<PaperOverview summary={summary()} onChanged={vi.fn()} />)
 
     expect(screen.getByRole('heading', { name: /¥500,526\.63/ })).toBeInTheDocument()
+    const scorecard = screen.getByRole('heading', { name: /¥500,526\.63/ }).closest('article')
+    expect(within(scorecard!).getByText(/累计收益/)).toBeInTheDocument()
+    expect(within(scorecard!).getByText('+¥526.63')).toHaveClass('ck-up')
     expect(screen.getAllByText('+0.11%').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('相对上证指数')).toBeInTheDocument()
     // 状态条与记分卡都显示相对基准，取首个即可
@@ -275,6 +278,29 @@ describe('PaperOverview', () => {
     expect(screen.queryByText(/确认决策卡/)).not.toBeInTheDocument()
     expect(screen.queryByText(/等你决定/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^确认/ })).not.toBeInTheDocument()
+  })
+
+  it('记分卡按初始资金算出累计收益金额，亏损带负号', () => {
+    const base = summary()
+    const lossNav = { ...base.nav.latest!, totalEquityCents: 49_961_428 }
+    const lossSummary: PaperSummary = {
+      ...base,
+      nav: { ...base.nav, latest: lossNav },
+      accounts: base.accounts.map((item) => (
+        item.kind === 'user' ? { ...item, nav: { ...item.nav!, totalEquityCents: 49_961_428 } } : item
+      )),
+      metrics: metricsReport({
+        accounts: {
+          ...base.metrics!.accounts,
+          user: { ...base.metrics!.accounts.user, returnBp: -8 },
+        },
+      }),
+    }
+    render(<PaperOverview summary={lossSummary} onChanged={vi.fn()} />)
+
+    const amount = screen.getByText('-¥385.72')
+    expect(amount).toHaveClass('ck-down')
+    expect(amount.closest('article')).toHaveTextContent('累计收益 -¥385.72')
   })
 
   it('今日计划说明全天由投资顾问自主执行，不需要用户操作', () => {

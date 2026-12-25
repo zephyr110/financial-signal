@@ -193,6 +193,32 @@ describe('AgentDashboardView', () => {
     expect(screen.getByText('震荡偏强，量能温和放大')).toBeInTheDocument()
   })
 
+  it('主账户摘要同时给出累计收益金额与百分比', () => {
+    render(<AgentDashboardView dashboard={dashboard()} />)
+
+    expect(screen.getByText(/主账户总资产 ¥52\.00万/)).toBeInTheDocument()
+    const amount = screen.getByText('+¥2.00万')
+    expect(amount).toHaveClass('ck-up')
+    expect(amount.parentElement).toHaveTextContent('累计收益 +¥2.00万（+4.00%）')
+  })
+
+  it('累计收益为负时带负号并标记下跌色', () => {
+    render(<AgentDashboardView dashboard={dashboard({
+      nav: {
+        totalEquityCents: 49_000_000,
+        cashCents: 20_000_000,
+        marketValueCents: 29_000_000,
+        positionCount: 1,
+        returnBp: -200,
+        benchmarkReturnBp: 100,
+      },
+    })} />)
+
+    const amount = screen.getByText('-¥1.00万')
+    expect(amount).toHaveClass('ck-down')
+    expect(amount.parentElement).toHaveTextContent('累计收益 -¥1.00万（-2.00%）')
+  })
+
   it('列出决策的证据、反证、证伪条件与 T+1 结果', () => {
     render(<AgentDashboardView dashboard={dashboard()} />)
     fireEvent.click(screen.getByRole('button', { name: '按决策' }))
