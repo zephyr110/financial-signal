@@ -107,7 +107,7 @@ async function liveCodes(): Promise<string[]> {
   // 基金不占 MAX_RESEARCH_CODES 名额：代码排序靠后，按 60 只截断会被股票挤掉，
   // 投资顾问就没有快照价可用来买卖债券/宽基 ETF。
   const res = await db.execute({
-    sql: `SELECT code FROM (
+    sql: `SELECT code, pri FROM (
             SELECT code, MIN(pri) AS pri FROM (
               SELECT code, 0 AS pri FROM positions WHERE account_id <> 'demo-account' AND shares > 0
               UNION ALL
@@ -130,12 +130,19 @@ async function liveCodes(): Promise<string[]> {
   const codes: string[] = []
   const extra: string[] = []
   const seen = new Set<string>()
+  // 只有自选股（pri=1）受 60 只名额限制：持仓与股票池是投资顾问实际会交易的标的，必须拿到快照。
+  let watchlistSlots = MAX_RESEARCH_CODES
   for (const row of res.rows) {
     const code = text(row.code).trim().toUpperCase()
     if (!secid(code) || seen.has(code)) continue
     seen.add(code)
     if (isFundCode(code)) extra.push(code)
-    else if (codes.length < MAX_RESEARCH_CODES) codes.push(code)
+    else if (Number(row.pri) === 1) {
+      if (watchlistSlots > 0) {
+        codes.push(code)
+        watchlistSlots -= 1
+      }
+    } else codes.push(code)
   }
   for (const code of [...fundUniverseCodes(), ...LIVE_INDEX_CODES]) {
     if (seen.has(code)) continue

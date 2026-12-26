@@ -31,6 +31,7 @@ vi.resetModules()
 const D1 = '2026-06-01'
 const D2 = '2026-06-02'
 const D3 = '2026-06-03'
+const D4 = '2026-06-04'
 const SAT = '2026-06-06'
 const SYMBOL = '600000.SH'
 const FUND = '510300.SH'
@@ -42,6 +43,8 @@ const now0 = `${D1}T00:00:00.000Z`
 let dbModule: typeof import('../lib/db')
 let repo: typeof import('../lib/paper/repo')
 let intraday: typeof import('../lib/paper/intraday')
+let agentMod: typeof import('../lib/paper/agent')
+let experimentMod: typeof import('../lib/paper/experiment')
 let expId = ''
 let userId = ''
 
@@ -143,11 +146,15 @@ async function seedRunAndDecision(input: {
   plannedPriceCents: number
   stopPriceCents: number | null
   positionQtyBefore: number
+  tradeDate?: string
+  barsDate?: string
 }) {
+  const tradeDate = input.tradeDate ?? D2
+  const barsDate = input.barsDate ?? D1
   await exec(
     `INSERT INTO paper_agent_runs (id, experiment_id, account_id, bars_date, plan_trade_date, trigger_source, status, model, prompt_version, input_json, decisions_json, run_kind, slot, created_at)
      VALUES (?, ?, ?, ?, ?, 'scheduled', 'planned', 'deepseek-chat', 'paper-agent-intraday-v1', '{}', '[]', 'intraday', ?, ?)`,
-    [input.runId, expId, userId, D1, D2, input.slot, now0],
+    [input.runId, expId, userId, barsDate, tradeDate, input.slot, now0],
   )
   await exec(
     `INSERT INTO paper_agent_decisions (id, run_id, experiment_id, account_id, seq, symbol_code, symbol_name, action, conviction, thesis, evidence_json, counter_evidence_json, invalidation, planned_qty, planned_price_cents, stop_price_cents, position_qty_before, card_id, order_id, status, status_reason, decided_for_date, created_at, updated_at)
@@ -155,13 +162,16 @@ async function seedRunAndDecision(input: {
     [
       `adec-${input.runId}-1`, input.runId, expId, userId, input.symbol, input.symbolName, input.action,
       input.plannedQty, input.plannedPriceCents, input.stopPriceCents, input.positionQtyBefore,
-      D2, now0, now0,
+      tradeDate, now0, now0,
     ],
   )
 }
 
 describe('投资顾问盘中自动交易', () => {
   beforeAll(async () => {
+    // 盘中计划的交易时间戳跟随真实耗时；钉住 Date 让 finished_at 可断言
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(now0))
     llm.getEffectiveLlmConfig.mockImplementation(async () => ({ ...llm.config }))
     llm.chatCompletion.mockImplementation(async () => {
       const next = llm.replies.shift()
@@ -176,6 +186,8 @@ describe('投资顾问盘中自动交易', () => {
     dbModule = await import('../lib/db')
     repo = await import('../lib/paper/repo')
     intraday = await import('../lib/paper/intraday')
+    agentMod = await import('../lib/paper/agent')
+    experimentMod = await import('../lib/paper/experiment')
 
     const created = await repo.createPaperExperiment({
       name: '盘中自动交易测试',
@@ -765,7 +777,289 @@ describe('投资顾问盘中自动交易', () => {
       ])
   }, 20_000)
 
+  it('D4 准备：补齐 D3/D4 日线与市场概况', async () => {
+    await exec(
+      `INSERT INTO trading_calendar (trade_date, is_open, source_id, updated_at) VALUES (?, 1, 'test', ?)
+       ON CONFLICT(trade_date) DO UPDATE SET is_open = 1, source_id = 'test', updated_at = excluded.updated_at`,
+      [D4, now0],
+    )
+    for (const code of [SYMBOL, FUND, HELD, BENCH]) await insertBar(code, D3, barSpec(code, 91))
+    for (const code of [FUND, BENCH]) await insertBar(code, D4, barSpec(code, 92))
+    await exec(
+      `INSERT INTO market_overview (trade_date, breadth_json, turnover_json, source_id, is_demo, created_at)
+       VALUES (?, ?, '{}', 'test', 0, ?)`,
+      [D3, JSON.stringify({ up: 3000, flat: 200, down: 1800 }), now0],
+    )
+    expect(Number((await one('SELECT COUNT(*) AS n FROM market_bars WHERE trade_date = ?', [D3]))?.n)).toBe(4)
+    expect(Number((await one('SELECT COUNT(*) AS n FROM market_bars WHERE trade_date = ?', [D4]))?.n)).toBe(2)
+  })
+
+  it('D4 风控快照：livePriceOf 用实时价重估持仓并按前收净值算日损与回撤', async () => {
+    const snapOf = (s: Awaited<ReturnType<typeof repo.loadPaperRiskSnapshot>>) => ({
+      navCents: s.navCents,
+      dailyLossBp: s.dailyLossBp,
+      drawdownBp: s.drawdownBp,
+      dailyOrders: s.dailyOrders,
+      dailyNewPositions: s.dailyNewPositions,
+      pendingBuyCents: s.pendingBuyCents,
+      missingPriceSymbols: s.missingPriceSymbols,
+      positions: s.positions.map((p) => [p.symbolCode, p.marketValueCents, p.totalQty, p.availableQty]),
+    })
+    const up = await repo.loadPaperRiskSnapshot({
+      accountId: userId, tradeDate: D3,
+      livePriceOf: (code) => (code === SYMBOL ? 10500 : null),
+    })
+    expect(snapOf(up)).toEqual({
+      navCents: 50_005_749, dailyLossBp: 0, drawdownBp: 0,
+      dailyOrders: 1, dailyNewPositions: 1, pendingBuyCents: 0, missingPriceSymbols: [],
+      positions: [[FUND, 2_985_700, 7300, 0], [SYMBOL, 2_100_000, 200, 200]],
+    })
+    const down = await repo.loadPaperRiskSnapshot({
+      accountId: userId, tradeDate: D3,
+      livePriceOf: (code) => (code === SYMBOL ? 10000 : null),
+    })
+    expect(snapOf(down)).toMatchObject({ navCents: 49_905_749, dailyLossBp: 18, drawdownBp: 19 })
+    const close = await repo.loadPaperRiskSnapshot({ accountId: userId, tradeDate: D3 })
+    expect(snapOf(close)).toEqual({
+      navCents: 49_996_496, dailyLossBp: 1, drawdownBp: 1,
+      dailyOrders: 1, dailyNewPositions: 1, pendingBuyCents: 0, missingPriceSymbols: [],
+      positions: [[FUND, 2_985_700, 7300, 0], [SYMBOL, 2_091_000, 200, 200]],
+    })
+  }, 20_000)
+
+  it('D4 盘后评估：盘中成交按成交价与成交后 K 线计分，未成交决策不产出样本', async () => {
+    const result = await agentMod.runPaperAgentOutcomes({
+      tradeDate: D4, now: `${D4}T08:00:00.000Z`, allowNetwork: false,
+    })
+    expect(result).toEqual({ skipped: false, tradeDate: D4, detail: { evaluated: 3 } })
+    const rows = await all('SELECT * FROM paper_agent_outcomes ORDER BY decision_id')
+    expect(rows.map((r) => [String(r.decision_id), Number(r.horizon_days)])).toEqual([
+      [`adec-${runIdFor(D1, '10:00')}-1`, 1],
+      [`adec-${runIdFor(D1, '11:00')}-1`, 1],
+      [`adec-${runIdFor(D2, '10:00')}-1`, 1],
+    ])
+    const byId = (id: string) => rows.find((r) => r.decision_id === id)
+    expect(byId(`adec-${runIdFor(D1, '10:00')}-1`)).toMatchObject({
+      entry_date: D2, evaluate_date: D3, entry_price_cents: 10456, end_price_cents: 10455,
+      return_bp: -1, benchmark_return_bp: 3, alpha_bp: -4,
+      max_favorable_bp: 190, max_adverse_bp: -192,
+      direction_hit: 0, alpha_hit: 0, invalidation_hit: 0,
+      data_quality: 'pass', notes: 'entry:fill; action:buy; bars:2/2',
+      evaluated_at: `${D4}T08:00:00.000Z`,
+    })
+    expect(byId(`adec-${runIdFor(D1, '11:00')}-1`)).toMatchObject({
+      entry_date: D2, evaluate_date: D3, entry_price_cents: 999, end_price_cents: 1000,
+      return_bp: 10, benchmark_return_bp: 3, alpha_bp: 7,
+      max_favorable_bp: 210, max_adverse_bp: -190,
+      direction_hit: 0, alpha_hit: 0, invalidation_hit: null,
+      data_quality: 'pass', notes: 'entry:fill; action:exit; bars:2/2',
+    })
+    expect(byId(`adec-${runIdFor(D2, '10:00')}-1`)).toMatchObject({
+      entry_date: D3, evaluate_date: D4, entry_price_cents: 409, end_price_cents: 409,
+      return_bp: 0, benchmark_return_bp: 3, alpha_bp: -3,
+      max_favorable_bp: 49, max_adverse_bp: -49,
+      direction_hit: 0, alpha_hit: 0, invalidation_hit: 0,
+      data_quality: 'pass', notes: 'entry:fill; action:buy; bars:2/2',
+    })
+  }, 20_000)
+
+  it('D4 10:00：模型调用慢于 1 分钟时成交按实际流逝时间取价并记录', async () => {
+    await seedQuote(HELD, '白云机场', 10.0, `${D4}T02:00:00.000Z`)
+    const content = planReply([{
+      symbol: HELD, action: 'buy', conviction: 70, thesis: '回踩买入',
+      evidence: ['证据一', '证据二'], counterEvidence: ['反证一'], invalidation: '跌破止损',
+      plannedPriceCents: 1000, stopPriceCents: 950,
+    }]).content
+    llm.chatCompletion.mockImplementationOnce(async () => {
+      await seedQuote(HELD, '白云机场', 10.0, `${D4}T02:03:00.000Z`)
+      vi.setSystemTime(new Date(Date.parse(now0) + 180_000))
+      return { content, finishReason: 'stop', usage: { prompt_tokens: 100, completion_tokens: 50 }, model: 'deepseek-chat' }
+    })
+    const runId = runIdFor(D3, '10:00')
+    const result = await intraday.runPaperIntraday({ slot: '10:00', now: `${D4}T02:01:00.000Z` })
+    vi.setSystemTime(new Date(now0))
+    expect(result).toEqual({
+      skipped: false, tradeDate: D4, slot: '10:00', runId,
+      decisions: 1, orders: 1, warnings: [],
+      detail: { marketView: '盘中偏强', planned: 1, noted: 0, skippedDecisions: 0, executed: 1, blocked: 0, errors: 0, freshQuotes: 1 },
+    })
+    expect(llm.chatCompletion).toHaveBeenCalledTimes(9)
+
+    const runRow = await one('SELECT * FROM paper_agent_runs WHERE id = ?', [runId])
+    expect(runRow).toMatchObject({
+      status: 'executed', trigger_source: 'scheduled', bars_date: D3, plan_trade_date: D4,
+      run_kind: 'intraday', slot: '10:00', market_view: '盘中偏强', review: '测试复盘',
+      error_code: null, error_message: null,
+      created_at: `${D4}T02:01:00.000Z`, completed_at: `${D4}T02:04:00.000Z`,
+    })
+    expect(JSON.parse(String(runRow?.decisions_json))).toEqual([
+      { symbol: HELD, action: 'buy', conviction: 70, status: 'planned', reason: null, qty: 2900, price: 1000 },
+    ])
+    const dec = await one('SELECT * FROM paper_agent_decisions WHERE id = ?', [`adec-${runId}-1`])
+    expect(dec).toMatchObject({
+      seq: 1, symbol_code: HELD, symbol_name: '白云机场', action: 'buy', conviction: 70,
+      status: 'executed', status_reason: null, planned_qty: 2900, planned_price_cents: 1000,
+      stop_price_cents: 950, position_qty_before: 0, decided_for_date: D4, card_id: null,
+    })
+    const order = await one('SELECT * FROM paper_orders WHERE client_request_id = ?', [`agent:adec-${runId}-1`])
+    expect(order).toMatchObject({
+      side: 'buy', order_type: 'intraday_market', qty: 2900, status: 'filled',
+      target_trade_date: D4, actor: 'user', card_id: null, card_version: null, is_demo: 0,
+      confirmed_at: `${D4}T02:04:00.000Z`, cutoff_at: `${D4}T02:04:00.000Z`,
+      settled_at: `${D4}T02:04:00.000Z`, created_at: `${D4}T02:04:00.000Z`, updated_at: `${D4}T02:04:00.000Z`,
+    })
+    const fill = await one('SELECT * FROM paper_fills WHERE order_id = ?', [String(order?.id)])
+    expect(fill).toMatchObject({
+      id: `fill-${String(order?.id)}`, qty: 2900, price_cents: 1001, gross_cents: 2902900,
+      commission_cents: 726, stamp_tax_cents: 0, transfer_fee_cents: 30, slippage_cents: 2900,
+      total_fees_cents: 756, trade_date: D4, trade_time: '10:04',
+      settled_at: `${D4}T02:04:00.000Z`, created_at: `${D4}T02:04:00.000Z`,
+      price_basis: 'intraday_quote', price_source_id: 'eastmoney-live',
+      bar_fetched_at: null, bar_hash: null, snapshot_id: `asnap-${runId}`,
+      quote_trade_time: `${D4}T02:03:00.000Z`, quote_source_id: 'eastmoney-live', quote_delay_seconds: 15,
+    })
+    const cash = await all('SELECT kind, amount_cents, balance_after_cents, memo FROM paper_cash_entries WHERE fill_id = ? ORDER BY id', [String(fill?.id)])
+    expect(cash.map((r) => [String(r.kind), Number(r.amount_cents), Number(r.balance_after_cents), String(r.memo)]))
+      .toEqual([
+        ['buy', -2902900, 42017149, `买入 ${HELD}`],
+        ['fee', -756, 42016393, '佣金+过户费'],
+      ])
+    const lot = await one('SELECT * FROM paper_tax_lots WHERE open_fill_id = ?', [String(fill?.id)])
+    expect(lot).toMatchObject({ id: `lot-${String(fill?.id)}`, open_date: D4, qty: 2900, cost_total_cents: 2902900 })
+    const positions = await all('SELECT symbol_code, total_qty, available_qty, frozen_qty, avg_cost_cents FROM paper_positions WHERE account_id = ? ORDER BY symbol_code', [userId])
+    expect(positions.map((r) => [String(r.symbol_code), Number(r.total_qty), Number(r.available_qty), Number(r.frozen_qty), Number(r.avg_cost_cents)]))
+      .toEqual([
+        [FUND, 7300, 7300, 0, 409],
+        [SYMBOL, 200, 200, 0, 10456],
+        [HELD, 2900, 0, 2900, 1001],
+      ])
+    expect(Number((await one('SELECT cash_cents FROM paper_accounts WHERE id = ?', [userId]))?.cash_cents)).toBe(42016393)
+    expect(Number((await one("SELECT COUNT(*) AS n FROM paper_audit_log WHERE action = 'order.intraday_filled'"))?.n)).toBe(4)
+    expect(await one('SELECT trade_date, as_of, dataset_version FROM paper_snapshots WHERE id = ?', [`asnap-${runId}`]))
+      .toMatchObject({ trade_date: D4, as_of: `${D4}T02:04:00.000Z`, dataset_version: `agent:${D3}` })
+    expect(await eventsFor(runId)).toEqual([
+      ['planning', '开始生成盘中决策'],
+      ['decision', `${HELD} 买入（置信 70）`],
+      ['planned', '盘中计划完成：1 条决策，1 条待执行'],
+      ['filled', '买入成交 2900 股 @10.01'],
+    ])
+    const attempts = await all('SELECT attempt_no, raw_response, error_message FROM paper_agent_attempts WHERE run_id = ? ORDER BY attempt_no', [runId])
+    expect(attempts.map((r) => [Number(r.attempt_no), String(r.raw_response), r.error_message])).toEqual([[1, content, null]])
+    expect(Number((await one('SELECT COUNT(*) AS n FROM paper_orders'))?.n)).toBe(5)
+  }, 20_000)
+
+  it('D4 11:00：陈旧 planning 运行被接管重规划，持有决策只记备注', async () => {
+    const runId = runIdFor(D3, '11:00')
+    await exec(
+      `INSERT INTO paper_agent_runs (id, experiment_id, account_id, bars_date, plan_trade_date, trigger_source, status, model, prompt_version, input_json, decisions_json, run_kind, slot, created_at)
+       VALUES (?, ?, ?, ?, ?, 'scheduled', 'planning', 'deepseek-chat', 'paper-agent-intraday-v1', '{}', '[]', 'intraday', '11:00', ?)`,
+      [runId, expId, userId, D3, D4, `${D4}T02:40:00.000Z`],
+    )
+    await seedQuote(SYMBOL, '浦发银行', 104.5, `${D4}T03:00:00.000Z`)
+    llm.replies.push(planReply([{ symbol: SYMBOL, action: 'hold', conviction: 60, thesis: '等待信号' }], '盘中观望', ''))
+    const result = await intraday.runPaperIntraday({ slot: '11:00', now: `${D4}T03:01:00.000Z` })
+    expect(result).toEqual({
+      skipped: false, tradeDate: D4, slot: '11:00', runId,
+      decisions: 1, orders: 0, warnings: [],
+      detail: { marketView: '盘中观望', planned: 0, noted: 1, skippedDecisions: 0, executed: 0, blocked: 0, errors: 0, freshQuotes: 1 },
+    })
+    expect(llm.chatCompletion).toHaveBeenCalledTimes(10)
+
+    const runRow = await one('SELECT * FROM paper_agent_runs WHERE id = ?', [runId])
+    expect(runRow).toMatchObject({
+      status: 'skipped', trigger_source: 'retry', error_code: null, error_message: null,
+      created_at: `${D4}T02:40:00.000Z`, completed_at: `${D4}T03:01:00.000Z`,
+      market_view: '盘中观望', review: '',
+    })
+    expect(JSON.parse(String(runRow?.decisions_json))).toEqual([
+      { symbol: SYMBOL, action: 'hold', conviction: 60, status: 'noted', reason: null, qty: null, price: null },
+    ])
+    expect(await eventsFor(runId)).toEqual([
+      ['retry', '失败运行重新规划'],
+      ['decision', `${SYMBOL} 持有（置信 60）`],
+      ['planned', '盘中计划完成：1 条决策，0 条待执行'],
+    ])
+    expect(await one('SELECT * FROM paper_agent_decisions WHERE id = ?', [`adec-${runId}-1`])).toMatchObject({
+      action: 'hold', status: 'noted', status_reason: null,
+      planned_qty: null, planned_price_cents: null, stop_price_cents: null,
+      position_qty_before: 200, decided_for_date: D4,
+    })
+    expect(Number((await one('SELECT COUNT(*) AS n FROM paper_orders'))?.n)).toBe(5)
+  }, 20_000)
+
+  it('D4 13:30：续跑缺当日有效涨跌停价时按缺价跳过并记录风控状态', async () => {
+    await exec('DELETE FROM paper_limit_price_daily WHERE symbol_code = ? AND trade_date = ?', [FUND, D4])
+    const runId = runIdFor(D3, '13:30')
+    await seedRunAndDecision({
+      runId, slot: '13:30', symbol: FUND, symbolName: '沪深300ETF', action: 'buy',
+      plannedQty: 1000, plannedPriceCents: 409, stopPriceCents: 400, positionQtyBefore: 7300,
+      tradeDate: D4, barsDate: D3,
+    })
+    await seedQuote(FUND, '沪深300ETF', 4.09, `${D4}T05:30:00.000Z`)
+    const result = await intraday.runPaperIntraday({ slot: '13:30', now: `${D4}T05:31:00.000Z` })
+    expect(result).toEqual({
+      skipped: false, tradeDate: D4, slot: '13:30', runId,
+      decisions: 0, orders: 0, warnings: [],
+      detail: { resumed: true, executed: 0, blocked: 0, skippedDecisions: 1, errors: 0 },
+    })
+    expect(llm.chatCompletion).toHaveBeenCalledTimes(10)
+    expect(await one('SELECT status, status_reason FROM paper_agent_decisions WHERE id = ?', [`adec-${runId}-1`]))
+      .toMatchObject({ status: 'skipped', status_reason: 'MISSING_PRICE' })
+    expect((await one('SELECT status FROM paper_agent_runs WHERE id = ?', [runId]))?.status).toBe('skipped')
+    expect(await eventsFor(runId)).toEqual([['skipped', '缺少当日有效涨跌停价，未成交']])
+    expect(await one('SELECT kill_switch, kill_reason, missing_price_since, data_quality, updated_at FROM paper_risk_state WHERE account_id = ?', [userId]))
+      .toMatchObject({
+        kill_switch: 0, kill_reason: null, missing_price_since: D4, data_quality: 'fail',
+        updated_at: `${D4}T05:31:00.000Z`,
+      })
+    const riskEvents = await all('SELECT rule, severity, action, data_quality, message, order_id, card_id, detail_json, created_at FROM paper_risk_events ORDER BY id')
+    expect(riskEvents).toHaveLength(1)
+    expect(riskEvents[0]).toMatchObject({
+      rule: 'missing_price', severity: 'block', action: 'block_buys', data_quality: 'fail',
+      message: `盘中缺少 ${FUND} 当日有效涨跌停价，决策按缺价跳过`,
+      order_id: null, card_id: null, detail_json: '{}', created_at: `${D4}T05:31:00.000Z`,
+    })
+    expect(Number((await one('SELECT COUNT(*) AS n FROM paper_orders'))?.n)).toBe(5)
+  }, 20_000)
+
+  it('D4 14:30：模型调用期间账户被暂停，计划作废不落决策', async () => {
+    await seedQuote(SYMBOL, '浦发银行', 104.5, `${D4}T06:30:00.000Z`)
+    const content = planReply([{
+      symbol: SYMBOL, action: 'buy', conviction: 70, thesis: '回踩买入',
+      evidence: ['证据一', '证据二'], counterEvidence: ['反证一'], invalidation: '跌破止损',
+      plannedPriceCents: 10450, stopPriceCents: 10200,
+    }]).content
+    llm.chatCompletion.mockImplementationOnce(async () => {
+      await experimentMod.pausePaperExperiment({
+        experimentId: expId, reason: '盘中暂停测试', now: `${D4}T06:32:00.000Z`,
+      })
+      return { content, finishReason: 'stop', usage: { prompt_tokens: 100, completion_tokens: 50 }, model: 'deepseek-chat' }
+    })
+    const runId = runIdFor(D3, '14:30')
+    const result = await intraday.runPaperIntraday({ slot: '14:30', now: `${D4}T06:31:00.000Z` })
+    expect(result).toEqual({ skipped: true, reason: 'ACCOUNT_INACTIVE', tradeDate: D4, slot: '14:30', runId, detail: {} })
+    expect(llm.chatCompletion).toHaveBeenCalledTimes(11)
+
+    const runRow = await one('SELECT * FROM paper_agent_runs WHERE id = ?', [runId])
+    expect(runRow).toMatchObject({
+      status: 'failed', error_code: 'ACCOUNT_INACTIVE', error_message: '账户或授权已失效，未执行',
+      created_at: `${D4}T06:31:00.000Z`, completed_at: `${D4}T06:31:00.000Z`,
+      bars_date: D3, plan_trade_date: D4, run_kind: 'intraday', slot: '14:30', trigger_source: 'scheduled',
+    })
+    expect(await eventsFor(runId)).toEqual([
+      ['planning', '开始生成盘中决策'],
+      ['failed', '账户或授权已失效，未执行'],
+    ])
+    expect(Number((await one('SELECT COUNT(*) AS n FROM paper_agent_decisions WHERE run_id = ?', [runId]))?.n)).toBe(0)
+    expect(Number((await one('SELECT COUNT(*) AS n FROM paper_orders'))?.n)).toBe(5)
+    expect((await one('SELECT status FROM paper_accounts WHERE id = ?', [userId]))?.status).toBe('paused')
+    expect((await one('SELECT status FROM paper_experiments WHERE id = ?', [expId]))?.status).toBe('paused')
+    const attempts = await all('SELECT attempt_no, raw_response, error_message FROM paper_agent_attempts WHERE run_id = ? ORDER BY attempt_no', [runId])
+    expect(attempts.map((r) => [Number(r.attempt_no), String(r.raw_response), r.error_message])).toEqual([[1, content, null]])
+  }, 20_000)
+
   afterAll(async () => {
+    vi.useRealTimers()
     const db = await dbModule.getDb()
     await db.close?.()
     fs.rmSync(dir, { recursive: true, force: true })

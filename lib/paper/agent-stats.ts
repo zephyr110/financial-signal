@@ -373,7 +373,7 @@ export async function buildPaperAgentDashboard(input?: {
             LEFT JOIN paper_orders o ON o.id = d.order_id
             LEFT JOIN paper_decision_cards c ON c.id = d.card_id
             WHERE d.experiment_id = ?
-            ORDER BY d.decided_for_date DESC, d.seq ASC`,
+            ORDER BY d.decided_for_date DESC, d.created_at DESC, d.seq ASC`,
       args: [experiment.id],
     }),
   ])

@@ -99,6 +99,7 @@ export const AGENT_FAILURE_REASON: Record<string, string> = {
   PLAN_PERSIST_FAILED: '计划写入失败',
   PARTIAL_PLAN: '已写入部分决策',
   STALE_QUOTE: '盘中快照过期',
+  ALREADY_PLANNING: '计划正在生成中',
 }
 
 /** 计划失败时给用户看的一句话；错误码与底层报错只留在审计数据里。 */

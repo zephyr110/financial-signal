@@ -205,6 +205,51 @@ function plannedCardStatus(card: SettlementCardState | null, next: CardNextStatu
   return card && card.status === 'confirmed' ? next : null
 }
 
+/** 成交对应的现金分录（买入扣款+佣金；卖出收款+佣金+印花税+红利税）；余额为负即账本不一致。 */
+export function buildFillCashEntries(input: {
+  side: PaperSide
+  symbolCode: string
+  fillId: string
+  orderId: string
+  fees: {
+    grossCents: number
+    commissionCents: number
+    transferFeeCents: number
+    stampTaxCents: number
+  }
+  cashLedgerBeforeCents: number
+  dividendTaxCents?: number
+}): PlannedCashEntry[] {
+  let running = input.cashLedgerBeforeCents
+  const entries: PlannedCashEntry[] = []
+  const addEntry = (kind: LedgerCashEntry['kind'], amountCents: number, memo?: string) => {
+    running += amountCents
+    if (running < 0) throw new PaperLedgerError('LEDGER_MISMATCH', `结算后现金为负: ${running}`)
+    entries.push({
+      id: `${input.fillId}:${kind}`,
+      kind,
+      amountCents,
+      balanceAfterCents: running,
+      refType: 'fill',
+      refId: input.fillId,
+      orderId: input.orderId,
+      fillId: input.fillId,
+      memo,
+    })
+  }
+  if (input.side === 'buy') {
+    addEntry('buy', -input.fees.grossCents, `买入 ${input.symbolCode}`)
+    addEntry('fee', -(input.fees.commissionCents + input.fees.transferFeeCents), '佣金+过户费')
+  } else {
+    addEntry('sell', input.fees.grossCents, `卖出 ${input.symbolCode}`)
+    addEntry('fee', -(input.fees.commissionCents + input.fees.transferFeeCents), '佣金+过户费')
+    if (input.fees.stampTaxCents > 0) addEntry('tax', -input.fees.stampTaxCents, '印花税')
+    const dividendTax = input.dividendTaxCents ?? 0
+    if (dividendTax > 0) addEntry('dividend_tax', -dividendTax, '红利税代扣')
+  }
+  return entries
+}
+
 export function planSettlement(input: PlanSettlementInput): SettlementDecision {
   const { order, card, meta, board, market, risk, policy } = input
   const cardConfirmed = card !== null && card.status === 'confirmed'
@@ -389,35 +434,17 @@ export function planSettlement(input: PlanSettlementInput): SettlementDecision {
     barFetchedAt: market.barFetchedAt ?? null,
   }
 
-  let running = input.cashLedgerBeforeCents
-  const cashEntries: PlannedCashEntry[] = []
-  const addEntry = (kind: LedgerCashEntry['kind'], amountCents: number, memo?: string) => {
-    running += amountCents
-    if (running < 0) throw new PaperLedgerError('LEDGER_MISMATCH', `结算后现金为负: ${running}`)
-    cashEntries.push({
-      id: `${fillId}:${kind}`,
-      kind,
-      amountCents,
-      balanceAfterCents: running,
-      refType: 'fill',
-      refId: fillId,
-      orderId: order.id,
-      fillId,
-      memo,
-    })
-  }
-
+  let cashEntries: PlannedCashEntry[]
   try {
-    if (order.side === 'buy') {
-      addEntry('buy', -fees.grossCents, `买入 ${order.symbolCode}`)
-      addEntry('fee', -(fees.commissionCents + fees.transferFeeCents), '佣金+过户费')
-    } else {
-      addEntry('sell', fees.grossCents, `卖出 ${order.symbolCode}`)
-      addEntry('fee', -(fees.commissionCents + fees.transferFeeCents), '佣金+过户费')
-      if (fees.stampTaxCents > 0) addEntry('tax', -fees.stampTaxCents, '印花税')
-      const dividendTax = (lotCloses ?? []).reduce((sum, c) => sum + c.dividendTaxCents, 0)
-      if (dividendTax > 0) addEntry('dividend_tax', -dividendTax, '红利税代扣')
-    }
+    cashEntries = buildFillCashEntries({
+      side: order.side,
+      symbolCode: order.symbolCode,
+      fillId,
+      orderId: order.id,
+      fees,
+      cashLedgerBeforeCents: input.cashLedgerBeforeCents,
+      dividendTaxCents: (lotCloses ?? []).reduce((sum, c) => sum + c.dividendTaxCents, 0),
+    })
   } catch (err) {
     if (err instanceof PaperLedgerError) {
       return reject('DATA_QUALITY', err.message, expiredCard, true)

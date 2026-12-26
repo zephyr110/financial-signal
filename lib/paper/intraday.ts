@@ -1,47 +1,43 @@
 import crypto from 'crypto'
 import { getDb } from '../db'
 import { INTRADAY_SLOTS, intradaySlotAt, shanghaiClock } from '../cockpit/market-hours'
-import { chatCompletion } from '../llm/client'
 import { getEffectiveLlmConfig } from '../llm/config'
 import { paperRequestHash } from './api'
 import {
   accountOf,
   AGENT_ACTION_LABEL,
   buildAgentContext,
-  classifyAgentPlanFailure,
+  buildAgentUserMessage,
   deriveAgentRunStatus,
+  ensureAgentRun,
+  failAgentPlanRun,
+  generateAgentPlan,
   insertAgentEvent,
   markDecisionExecuted,
   markDecisionSkipped,
-  MAX_ATTEMPTS,
   normalizeAgentPlan,
   parseAgentPlanResponse,
-  PLAN_LLM_MAX_TOKENS,
-  PLAN_LLM_TIMEOUT_MS,
-  STALE_PLANNING_MS,
+  persistAgentPlan,
   systemPrompt,
   type AgentAction,
   type AgentConn,
   type AgentContextPayload,
   type AgentNav,
-  type AgentPlanFailureCode,
   type AgentSymbolSnapshot,
   type NormalizedAgentPlan,
 } from './agent'
 import { addPaperTradingDays, ensurePaperCalendar, hasMarketDataForDate, isPaperTradingDay } from './calendar'
-import { AGENT_FAILURE_REASON } from './labels'
 import {
   allocateSellToLots,
   derivePositions,
   PaperLedgerError,
-  type CashEntryKind,
   type LedgerLotClose,
   type LedgerPosition,
 } from './ledger'
-import { calcFees, isFundBoard, lotRuleFor, resolveTradePrice, sizeBuyQuantity, theoreticalLimitPrices } from './market'
+import { calcFees, isFundBoard, lotRuleFor, resolveTradePrice, sizeBuyQuantity } from './market'
 import { ensurePaperMarketData } from './market-data'
 import { floorDiv } from './money'
-import { insertOrderEvent } from './orders'
+import { applyPaperFillTx, flagPaperMissingPrice, insertOrderEvent } from './orders'
 import {
   getActivePaperExperiment,
   getPaperExperimentPolicy,
@@ -54,6 +50,7 @@ import {
   loadPaperRiskSnapshot,
   loadPaperSymbolContext,
   loadPendingDividendGrossByLot,
+  loadSymbolMetaAndStatusBatch,
   PaperRepoError,
   refreshPaperAccountCash,
   refreshPaperPositions,
@@ -64,6 +61,7 @@ import {
   type RealtimeQuoteRow,
 } from './repo'
 import { evaluateRisk } from './risk'
+import { buildFillCashEntries, type PlannedCashEntry } from './settlement'
 import type { PaperPolicy, PaperSide } from './types'
 
 /**
@@ -75,6 +73,8 @@ export const INTRADAY_PROMPT_VERSION = 'paper-agent-intraday-v1'
 /** 快照行情比当前时间早超过 5 分钟即视为过期，不能用来成交。 */
 export const MAX_QUOTE_AGE_MS = 5 * 60_000
 const MAX_CLOCK_SKEW_MS = 60_000
+/** 正常两次 300s 超时会先后收口；超过 15 分钟仍停在 planning 视为进程崩溃遗留，允许接管。 */
+const INTRADAY_STALE_PLANNING_MS = 15 * 60_000
 
 type Row = Record<string, unknown>
 const str = (v: unknown, d = ''): string => (v == null ? d : String(v))
@@ -123,6 +123,10 @@ async function overlayIntradayContext(input: {
 }): Promise<{ freshQuotes: number }> {
   const { context, tradeDate, nowMs } = input
   let freshQuotes = 0
+  // 只用到当日元数据与状态：批量两条查询，别逐标的串行打库。
+  const { metaByCode, statusByCode } = await loadSymbolMetaAndStatusBatch(
+    context.symbols.map((s) => s.symbolCode), tradeDate,
+  )
   for (const symbol of context.symbols) {
     const quote = freshQuote(input.quoteRows[symbol.symbolCode], tradeDate, nowMs)
     symbol.intradayQuote = quote
@@ -134,16 +138,17 @@ async function overlayIntradayContext(input: {
         }
       : null
     if (quote) freshQuotes += 1
-    const today = await loadPaperSymbolContext(symbol.symbolCode, tradeDate)
-    if (today.meta) {
-      symbol.name = today.meta.name
-      symbol.board = today.meta.board
-      symbol.industryName = today.meta.industryName
-      symbol.isSt = Boolean(today.meta.isSt || today.status?.isSt)
-      symbol.delisted = Boolean(today.meta.delistDate)
-      symbol.assetKind = isFundBoard(today.meta.board) ? 'fund' : 'stock'
+    const meta = metaByCode.get(symbol.symbolCode) ?? null
+    const status = statusByCode.get(symbol.symbolCode) ?? null
+    if (meta) {
+      symbol.name = meta.name
+      symbol.board = meta.board
+      symbol.industryName = meta.industryName
+      symbol.isSt = Boolean(meta.isSt || status?.isSt)
+      symbol.delisted = Boolean(meta.delistDate)
+      symbol.assetKind = isFundBoard(meta.board) ? 'fund' : 'stock'
     }
-    if (today.status) symbol.isSuspended = Boolean(today.status.isSuspended)
+    if (status) symbol.isSuspended = Boolean(status.isSuspended)
     if (quote && symbol.avgCostCents && symbol.avgCostCents > 0) {
       symbol.unrealizedPnlBp = Math.round((quote.priceCents - symbol.avgCostCents) * 10_000 / symbol.avgCostCents)
     }
@@ -176,90 +181,31 @@ async function overlayIntradayContext(input: {
   return { freshQuotes }
 }
 
-function buildIntradayUserMessage(context: AgentContextPayload, slot: string, feedback?: string): string {
-  const payload = JSON.stringify(context, null, 2)
-  const lead = `现在是 ${context.planTradeDate} ${slot} 盘中检查点，以下是最新盘中快照与账户数据（intradayQuote 为延迟行情），请决定此刻立即执行的交易。`
-  if (!feedback) return `${lead}\n\n${payload}`
-  return [
-    lead,
-    `上一次输出未通过校验：${feedback}`,
-    '请只输出修正后的 JSON。',
-    payload,
-  ].join('\n\n')
+function intradayLead(context: AgentContextPayload, slot: string): string {
+  return `现在是 ${context.planTradeDate} ${slot} 盘中检查点，以下是最新盘中快照与账户数据（intradayQuote 为延迟行情），请决定此刻立即执行的交易。`
 }
 
-async function ensureIntradayRun(input: {
-  experimentId: string
-  accountId: string
-  runId: string
-  barsDate: string
-  tradeDate: string
-  slot: string
-  triggerSource: 'scheduled' | 'manual' | 'retry'
-  model: string | null
-  inputJson: string
-  now: string
-}): Promise<{ attemptStart: number; skipped?: string }> {
-  const db = await getDb()
-  const existing = await db.execute({
-    sql: 'SELECT status, created_at FROM paper_agent_runs WHERE id = ?',
-    args: [input.runId],
+/** 账户与授权是否仍可执行：LLM 调用可能耗时数分钟，期间用户可能已暂停实验或撤销授权。 */
+async function checkAccountAccess(
+  conn: AgentConn,
+  accountId: string,
+  experimentId: string,
+): Promise<'active' | 'ACCOUNT_INACTIVE' | 'NO_AUTHORIZATION'> {
+  const r = await conn.execute({
+    sql: `SELECT a.status AS account_status, e.status AS experiment_status
+          FROM paper_accounts a JOIN paper_experiments e ON e.id = a.experiment_id
+          WHERE a.id = ? AND e.id = ?`,
+    args: [accountId, experimentId],
   })
-  if (existing.rows.length) {
-    const row = existing.rows[0]
-    const status = str(row.status)
-    let retryable = status === 'failed'
-    if (status === 'planning') {
-      // 事件时间比 created_at 更准：重试开始会写一条 retry 事件。
-      const eventR = await db.execute({
-        sql: 'SELECT created_at FROM paper_agent_events WHERE run_id = ? ORDER BY id DESC LIMIT 1',
-        args: [input.runId],
-      })
-      const lastAt = Date.parse(str(eventR.rows[0]?.created_at) || str(row.created_at))
-      const stale = Number.isFinite(lastAt) && Date.parse(input.now) - lastAt >= STALE_PLANNING_MS
-      if (!stale) return { attemptStart: 1, skipped: 'ALREADY_PLANNING' }
-      retryable = true
-    }
-    if (!retryable) return { attemptStart: 1, skipped: `ALREADY_${status.toUpperCase()}` }
-    const decisionsR = await db.execute({
-      sql: 'SELECT COUNT(*) AS n FROM paper_agent_decisions WHERE run_id = ?',
-      args: [input.runId],
-    })
-    if (num(decisionsR.rows[0]?.n) > 0) {
-      await db.execute({
-        sql: `UPDATE paper_agent_runs SET status = 'failed', error_code = 'PARTIAL_PLAN',
-              error_message = '上次运行已写入部分决策，禁止重试以保留审计一致性', completed_at = ?
-              WHERE id = ?`,
-        args: [input.now, input.runId],
-      })
-      await insertAgentEvent(db, input.runId, null, 'failed', '存在部分决策，拒绝重试', {}, input.now)
-      return { attemptStart: 1, skipped: 'FAILED_WITH_PARTIAL_DATA' }
-    }
-    const attemptsR = await db.execute({
-      sql: 'SELECT COALESCE(MAX(attempt_no), 0) AS n FROM paper_agent_attempts WHERE run_id = ?',
-      args: [input.runId],
-    })
-    await db.execute({
-      sql: `UPDATE paper_agent_runs SET status = 'planning', trigger_source = 'retry',
-            model = ?, input_json = ?, error_code = NULL, error_message = NULL, completed_at = NULL
-            WHERE id = ?`,
-      args: [input.model, input.inputJson, input.runId],
-    })
-    await insertAgentEvent(db, input.runId, null, 'retry', '失败运行重新规划', { slot: input.slot }, input.now)
-    return { attemptStart: num(attemptsR.rows[0]?.n) + 1 }
+  const row = r.rows[0]
+  if (!row || str(row.account_status) !== 'active' || str(row.experiment_status) !== 'active') {
+    return 'ACCOUNT_INACTIVE'
   }
-  await db.execute({
-    sql: `INSERT INTO paper_agent_runs
-      (id, experiment_id, account_id, bars_date, plan_trade_date, trigger_source, status,
-       model, prompt_version, input_json, decisions_json, run_kind, slot, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'planning', ?, ?, ?, '[]', 'intraday', ?, ?)`,
-    args: [
-      input.runId, input.experimentId, input.accountId, input.barsDate, input.tradeDate,
-      input.triggerSource, input.model, INTRADAY_PROMPT_VERSION, input.inputJson, input.slot, input.now,
-    ],
+  const auth = await conn.execute({
+    sql: 'SELECT 1 AS ok FROM paper_authorizations WHERE experiment_id = ? AND revoked_at IS NULL LIMIT 1',
+    args: [experimentId],
   })
-  await insertAgentEvent(db, input.runId, null, 'planning', '开始生成盘中决策', { slot: input.slot }, input.now)
-  return { attemptStart: 1 }
+  return auth.rows.length ? 'active' : 'NO_AUTHORIZATION'
 }
 
 /** 盘中计划整体落库：快照、决策、运行状态同一事务，失败则什么都不留，重试可干净重跑。 */
@@ -273,86 +219,49 @@ async function persistIntradayPlan(input: {
   plan: NormalizedAgentPlan
   symbols: AgentSymbolSnapshot[]
   context: AgentContextPayload
+  policy: PaperPolicy
   runsWarnings: string[]
   rawResponse: string
   usageJson: string | null
   now: string
 }): Promise<{ inserted: number; plannedTrades: number; status: 'planned' | 'skipped' }> {
   const db = await getDb()
-  const snapshotId = `asnap-${input.runId}`
-  const facts = {
-    barsDate: input.barsDate,
-    planTradeDate: input.tradeDate,
-    slot: input.slot,
-    promptVersion: INTRADAY_PROMPT_VERSION,
-    gate: input.context.market,
-    limits: input.context.limits,
-    warnings: input.runsWarnings,
-  }
-  let inserted = 0
   const tx = await db.transaction('write')
   try {
-    await tx.execute({
-      sql: `INSERT OR IGNORE INTO paper_snapshots
-        (id, experiment_id, as_of, trade_date, universe_json, dataset_version, source_manifest_json,
-         quality_json, facts_json, content_hash, is_demo, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-      args: [
-        snapshotId, input.experimentId, input.now, input.tradeDate,
-        JSON.stringify(input.symbols.map((s) => s.symbolCode)), `agent:${input.barsDate}`,
-        JSON.stringify({ barsDate: input.barsDate, promptVersion: INTRADAY_PROMPT_VERSION, slot: input.slot }),
-        JSON.stringify({ quality: input.context.market.quality, warnings: input.runsWarnings }),
-        JSON.stringify(facts),
-        crypto.createHash('sha256').update(JSON.stringify(facts)).digest('hex'), input.now,
-      ],
+    const result = await persistAgentPlan(tx, {
+      runId: input.runId,
+      experimentId: input.experimentId,
+      accountId: input.accountId,
+      planTradeDate: input.tradeDate,
+      plan: input.plan,
+      symbols: input.symbols,
+      policy: input.policy,
+      snapshotId: `asnap-${input.runId}`,
+      snapshot: {
+        asOf: input.now,
+        barsDate: input.barsDate,
+        sourceManifest: { barsDate: input.barsDate, promptVersion: INTRADAY_PROMPT_VERSION, slot: input.slot },
+        quality: { quality: input.context.market.quality, warnings: input.runsWarnings },
+        facts: {
+          barsDate: input.barsDate,
+          planTradeDate: input.tradeDate,
+          slot: input.slot,
+          promptVersion: INTRADAY_PROMPT_VERSION,
+          gate: input.context.market,
+          limits: input.context.limits,
+          warnings: input.runsWarnings,
+        },
+      },
+      rawResponse: input.rawResponse,
+      usageJson: input.usageJson,
+      now: input.now,
+      withCards: false,
+      eventLabel: '盘中计划完成',
+      eventExtra: { slot: input.slot },
+      decisionEventExtra: { slot: input.slot },
     })
-    for (const decision of input.plan.decisions) {
-      const decisionId = `adec-${input.runId}-${decision.seq}`
-      const r = await tx.execute({
-        sql: `INSERT OR IGNORE INTO paper_agent_decisions
-          (id, run_id, experiment_id, account_id, seq, symbol_code, symbol_name, action, conviction,
-           thesis, evidence_json, counter_evidence_json, invalidation, planned_qty, planned_price_cents,
-           stop_price_cents, position_qty_before, card_id, status, status_reason, decided_for_date,
-           created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
-        args: [
-          decisionId, input.runId, input.experimentId, input.accountId, decision.seq,
-          decision.symbolCode, decision.symbolName, decision.action, decision.conviction, decision.thesis,
-          JSON.stringify(decision.evidence), JSON.stringify(decision.counterEvidence), decision.invalidation,
-          decision.plannedQty, decision.plannedPriceCents, decision.stopPriceCents, decision.positionQtyBefore,
-          decision.status, decision.statusReason, input.tradeDate, input.now, input.now,
-        ],
-      })
-      if ((r.rowsAffected ?? 0) > 0) {
-        inserted += 1
-        await insertAgentEvent(
-          tx, input.runId, decisionId, 'decision',
-          `${decision.symbolCode} ${AGENT_ACTION_LABEL[decision.action]}（置信 ${decision.conviction}）`,
-          { status: decision.status, reason: decision.statusReason, slot: input.slot }, input.now,
-        )
-      }
-    }
-    const plannedTrades = input.plan.decisions.filter((d) => d.status === 'planned').length
-    const status: 'planned' | 'skipped' = plannedTrades === 0 ? 'skipped' : 'planned'
-    await tx.execute({
-      sql: `UPDATE paper_agent_runs SET status = ?, raw_response = ?, market_view = ?, review = ?,
-            decisions_json = ?, usage_json = ?, completed_at = ? WHERE id = ?`,
-      args: [
-        status, input.rawResponse, input.plan.marketView, input.plan.review,
-        JSON.stringify(input.plan.decisions.map((d) => ({
-          symbol: d.symbolCode, action: d.action, conviction: d.conviction,
-          status: d.status, reason: d.statusReason, qty: d.plannedQty, price: d.plannedPriceCents,
-        }))),
-        input.usageJson, input.now, input.runId,
-      ],
-    })
-    await insertAgentEvent(
-      tx, input.runId, null, 'planned',
-      `盘中计划完成：${inserted} 条决策，${plannedTrades} 条待执行`,
-      { warnings: input.plan.warnings, slot: input.slot }, input.now,
-    )
     await tx.commit()
-    return { inserted, plannedTrades, status }
+    return result
   } catch (err) {
     await tx.rollback().catch(() => {})
     throw err
@@ -487,6 +396,14 @@ async function executeIntradayDecisions(input: {
       continue
     }
 
+    const access = await checkAccountAccess(db, input.account.id, input.account.experimentId)
+    if (access !== 'active') {
+      await markDecisionSkipped(db, decision.id, access, input.now)
+      await insertAgentEvent(db, decision.runId, decision.id, 'skipped', '账户或授权已失效，未执行', {}, input.now)
+      result.skippedDecisions += 1
+      continue
+    }
+
     const symbolContext = await loadPaperSymbolContext(decision.symbolCode, input.tradeDate)
     if (!symbolContext.meta || symbolContext.meta.delistDate || symbolContext.meta.isSt || symbolContext.status?.isSt) {
       await markDecisionSkipped(db, decision.id, 'DATA_BLOCKED', input.now)
@@ -514,31 +431,26 @@ async function executeIntradayDecisions(input: {
       continue
     }
 
-    // 当日涨跌停价：当日行优先；无涨跌幅限制的品种（如货币 ETF 部分时段）用无界；再退回昨收推算。
+    // 与收盘计划同一缺价闸门：当日有效涨跌停价缺失时不成交，并写入缺价状态拦住后续买入。
     const { market } = await loadPaperMarketInputs(decision.symbolCode, input.tradeDate)
-    let limitUpCents: number
-    let limitDownCents: number
     const limit = market.limit
-    if (limit && limit.tradeDate === input.tradeDate
-      && limit.limitUpCents > 0 && limit.limitDownCents > 0 && limit.limitUpCents >= limit.limitDownCents) {
-      limitUpCents = limit.limitUpCents
-      limitDownCents = limit.limitDownCents
-    } else if (meta.noPriceLimit) {
-      limitUpCents = Number.MAX_SAFE_INTEGER
-      limitDownCents = 1
-    } else if (symbolContext.lastCloseCents && symbolContext.lastCloseCents > 0) {
-      const theo = theoreticalLimitPrices(
-        symbolContext.lastCloseCents, board,
-        Boolean(meta.isSt || symbolContext.status?.isSt), meta.limitPctBp,
-      )
-      limitUpCents = theo.limitUpCents
-      limitDownCents = theo.limitDownCents
-    } else {
+    if (!limit || limit.tradeDate !== input.tradeDate
+      || !(limit.limitUpCents > 0) || !(limit.limitDownCents > 0)
+      || limit.limitUpCents < limit.limitDownCents) {
+      await flagPaperMissingPrice({
+        accountId: input.account.id,
+        symbolCode: decision.symbolCode,
+        tradeDate: input.tradeDate,
+        now: input.now,
+        message: `盘中缺少 ${decision.symbolCode} 当日有效涨跌停价，决策按缺价跳过`,
+      })
       await markDecisionSkipped(db, decision.id, 'MISSING_PRICE', input.now)
-      await insertAgentEvent(db, decision.runId, decision.id, 'skipped', '缺少涨跌停价基准，未成交', {}, input.now)
+      await insertAgentEvent(db, decision.runId, decision.id, 'skipped', '缺少当日有效涨跌停价，未成交', {}, input.now)
       result.skippedDecisions += 1
       continue
     }
+    const limitUpCents = limit.limitUpCents
+    const limitDownCents = limit.limitDownCents
 
     const priced = resolveTradePrice({
       side,
@@ -559,6 +471,25 @@ async function executeIntradayDecisions(input: {
     const fillPriceCents = (priced as { ok: true; priceCents: number }).priceCents
 
     const ledger = await loadPaperLedger(input.account.id)
+    // 持仓派生一次供卖出可卖量、持仓估值与风控快照共用。
+    let positions: LedgerPosition[]
+    try {
+      positions = derivePositions({
+        lots: ledger.lots,
+        closes: ledger.closes,
+        reservations: ledger.reservations,
+        tradeDate: input.tradeDate,
+      })
+    } catch (err) {
+      if (err instanceof PaperLedgerError) {
+        await tripLedgerKillSwitch(input.account.id, `持仓派生失败: ${err.message}`, input.now)
+        await markDecisionSkipped(db, decision.id, 'LEDGER_MISMATCH', input.now)
+        await insertAgentEvent(db, decision.runId, decision.id, 'rejected', '账本不一致，账户已停牌核查', {}, input.now)
+        result.blocked += 1
+        continue
+      }
+      throw err
+    }
     let qty = decision.plannedQty
     let stopPriceCents = decision.stopPriceCents ?? 0
     if (isBuy) {
@@ -584,24 +515,6 @@ async function executeIntradayDecisions(input: {
         continue
       }
     } else {
-      let positions: LedgerPosition[]
-      try {
-        positions = derivePositions({
-          lots: ledger.lots,
-          closes: ledger.closes,
-          reservations: ledger.reservations,
-          tradeDate: input.tradeDate,
-        })
-      } catch (err) {
-        if (err instanceof PaperLedgerError) {
-          await tripLedgerKillSwitch(input.account.id, `持仓派生失败: ${err.message}`, input.now)
-          await markDecisionSkipped(db, decision.id, 'LEDGER_MISMATCH', input.now)
-          await insertAgentEvent(db, decision.runId, decision.id, 'rejected', '账本不一致，账户已停牌核查', {}, input.now)
-          result.blocked += 1
-          continue
-        }
-        throw err
-      }
       const position = positions.find((p) => p.symbolCode === decision.symbolCode)
       const totalQty = position?.totalQty ?? 0
       const availableQty = position?.availableQty ?? 0
@@ -635,9 +548,21 @@ async function executeIntradayDecisions(input: {
 
     // 硬风控与 08:30 执行走同一个 evaluateRisk；任何一条不通过就跳过本条并留痕。
     const riskState = await getPaperRiskState(input.account.id)
+    // 持仓按当下新鲜快照估值；日损/回撤对前一交易日收盘净值计算（当日 paper_nav 要到 16:30 才写）。
+    const heldCodes = positions
+      .filter((p) => p.totalQty > 0 && p.symbolCode !== decision.symbolCode)
+      .map((p) => p.symbolCode)
+    const heldQuotes = heldCodes.length ? await loadLatestRealtimeQuoteRows(heldCodes) : {}
+    const livePriceOf = (code: string): number | null => (code === decision.symbolCode
+      ? quote.priceCents
+      : (freshQuote(heldQuotes[code], input.tradeDate, nowMs)?.priceCents ?? null))
     let snapshot
     try {
-      snapshot = await loadPaperRiskSnapshot({ accountId: input.account.id, tradeDate: input.tradeDate })
+      snapshot = await loadPaperRiskSnapshot({
+        accountId: input.account.id,
+        tradeDate: input.tradeDate,
+        livePriceOf,
+      })
     } catch (err) {
       if (err instanceof PaperLedgerError || (err instanceof PaperRepoError && err.code === 'DATA_QUALITY')) {
         const message = err instanceof Error ? err.message : String(err)
@@ -739,24 +664,17 @@ async function executeIntradayDecisions(input: {
       }
     }
 
-    const cashEntries: Array<{ id: string; kind: CashEntryKind; amountCents: number; balanceAfterCents: number; memo: string }> = []
-    let runningCents = ledger.cashTotalCents
-    const addEntry = (kind: CashEntryKind, amountCents: number, memo: string): void => {
-      runningCents += amountCents
-      if (runningCents < 0) throw new PaperLedgerError('LEDGER_MISMATCH', `结算后现金为负: ${runningCents}`)
-      cashEntries.push({ id: `${fillId}:${kind}`, kind, amountCents, balanceAfterCents: runningCents, memo })
-    }
+    let cashEntries: PlannedCashEntry[]
     try {
-      if (isBuy) {
-        addEntry('buy', -fees.grossCents, `买入 ${decision.symbolCode}`)
-        addEntry('fee', -(fees.commissionCents + fees.transferFeeCents), '佣金+过户费')
-      } else {
-        addEntry('sell', fees.grossCents, `卖出 ${decision.symbolCode}`)
-        addEntry('fee', -(fees.commissionCents + fees.transferFeeCents), '佣金+过户费')
-        if (fees.stampTaxCents > 0) addEntry('tax', -fees.stampTaxCents, '印花税')
-        const dividendTaxCents = lotCloses.reduce((sum, c) => sum + c.dividendTaxCents, 0)
-        if (dividendTaxCents > 0) addEntry('dividend_tax', -dividendTaxCents, '红利税代扣')
-      }
+      cashEntries = buildFillCashEntries({
+        side,
+        symbolCode: decision.symbolCode,
+        fillId,
+        orderId,
+        fees,
+        cashLedgerBeforeCents: ledger.cashTotalCents,
+        dividendTaxCents: lotCloses.reduce((sum, c) => sum + c.dividendTaxCents, 0),
+      })
     } catch (err) {
       if (err instanceof PaperLedgerError) {
         await tripLedgerKillSwitch(input.account.id, err.message, input.now, orderId)
@@ -770,6 +688,15 @@ async function executeIntradayDecisions(input: {
 
     const tx = await db.transaction('write')
     try {
+      // LLM 规划与事务之间可能被暂停/撤权：事务内再确认一次，避免写进已停用的账户。
+      const txAccess = await checkAccountAccess(tx, input.account.id, input.account.experimentId)
+      if (txAccess !== 'active') {
+        await tx.rollback()
+        await markDecisionSkipped(db, decision.id, txAccess, input.now)
+        await insertAgentEvent(db, decision.runId, decision.id, 'skipped', '账户或授权已失效，未执行', {}, input.now)
+        result.skippedDecisions += 1
+        continue
+      }
       // 先建委托再回写决策：decision.order_id 外键非延迟，先 UPDATE 会触发 FK 失败。
       await tx.execute({
         sql: `INSERT INTO paper_orders
@@ -812,58 +739,49 @@ async function executeIntradayDecisions(input: {
         totalFeesCents: fees.totalFeesCents,
         quoteTradeTime: quote.tradeTime,
       }, input.now)
-      await tx.execute({
-        sql: `INSERT INTO paper_fills
-          (id, order_id, experiment_id, account_id, symbol_code, side, qty, price_cents, gross_cents,
-           commission_cents, stamp_tax_cents, transfer_fee_cents, slippage_cents, total_fees_cents,
-           trade_date, trade_time, settled_at, price_basis, price_source_id, bar_fetched_at, bar_hash,
-           snapshot_id, quote_trade_time, quote_source_id, quote_delay_seconds, is_demo, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'intraday_quote', ?, NULL, NULL,
-           ?, ?, ?, ?, ?, ?)`,
-        args: [
-          fillId, orderId, input.account.experimentId, input.account.id, decision.symbolCode, side,
-          qty, fillPriceCents, fees.grossCents, fees.commissionCents, fees.stampTaxCents,
-          fees.transferFeeCents, fees.slippageCents, fees.totalFeesCents, input.tradeDate, tradeTime,
-          input.now, quote.sourceId, snapshotId, quote.tradeTime, quote.sourceId, quote.delaySeconds,
-          input.account.isDemo ? 1 : 0, input.now,
-        ],
+      await applyPaperFillTx(tx, {
+        fill: {
+          id: fillId,
+          orderId,
+          experimentId: input.account.experimentId,
+          accountId: input.account.id,
+          symbolCode: decision.symbolCode,
+          side,
+          qty,
+          priceCents: fillPriceCents,
+          grossCents: fees.grossCents,
+          commissionCents: fees.commissionCents,
+          stampTaxCents: fees.stampTaxCents,
+          transferFeeCents: fees.transferFeeCents,
+          slippageCents: fees.slippageCents,
+          totalFeesCents: fees.totalFeesCents,
+          tradeDate: input.tradeDate,
+          tradeTime,
+          settledAt: input.now,
+          priceBasis: 'intraday_quote',
+          priceSourceId: quote.sourceId,
+          barFetchedAt: null,
+          barHash: null,
+          snapshotId,
+          quoteTradeTime: quote.tradeTime,
+          quoteSourceId: quote.sourceId,
+          quoteDelaySeconds: quote.delaySeconds,
+          isDemo: input.account.isDemo,
+          createdAt: input.now,
+        },
+        cashEntries,
+        lot: isBuy
+          ? {
+              id: `lot-${fillId}`,
+              symbolCode: decision.symbolCode,
+              openFillId: fillId,
+              openDate: input.tradeDate,
+              qtyOpened: qty,
+              costTotalCents: fees.grossCents,
+            }
+          : null,
+        lotCloses,
       })
-      for (const entry of cashEntries) {
-        await tx.execute({
-          sql: `INSERT INTO paper_cash_entries
-            (id, account_id, kind, amount_cents, balance_after_cents, ref_type, ref_id, order_id,
-             fill_id, trade_date, memo, created_at)
-            VALUES (?, ?, ?, ?, ?, 'fill', ?, ?, ?, ?, ?, ?)`,
-          args: [
-            entry.id, input.account.id, entry.kind, entry.amountCents, entry.balanceAfterCents,
-            fillId, orderId, fillId, input.tradeDate, entry.memo, input.now,
-          ],
-        })
-      }
-      if (isBuy) {
-        await tx.execute({
-          sql: `INSERT INTO paper_tax_lots
-            (id, account_id, symbol_code, open_fill_id, open_date, qty, cost_total_cents, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            `lot-${fillId}`, input.account.id, decision.symbolCode, fillId, input.tradeDate,
-            qty, fees.grossCents, input.now,
-          ],
-        })
-      }
-      for (const close of lotCloses) {
-        await tx.execute({
-          sql: `INSERT INTO paper_lot_closes
-            (id, sell_fill_id, lot_id, qty, cost_cents, proceeds_cents, realized_pnl_cents,
-             holding_days, dividend_tax_cents, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            close.id, close.sellFillId, close.lotId, close.qty, close.costCents,
-            close.proceedsCents, close.realizedPnlCents, close.holdingDays,
-            close.dividendTaxCents, input.now,
-          ],
-        })
-      }
       await refreshPaperAccountCash(tx, input.account.id)
       await refreshPaperPositions(tx, input.account.id, input.tradeDate)
       await writePaperAudit(tx, {
@@ -932,10 +850,13 @@ export async function runPaperIntraday(input: {
   now?: string
   allowNetwork?: boolean
 }): Promise<PaperIntradayJobResult> {
+  const startedRealMs = Date.now()
   let at = input.now ? new Date(input.now) : new Date()
   if (Number.isNaN(at.getTime())) at = new Date()
   const nowMs = at.getTime()
   const now = at.toISOString()
+  // 模型调用可能耗时数分钟：以「输入时间 + 实际流逝」为后续时间戳，避免新到的行情被判成未来。
+  const currentIso = (): string => new Date(nowMs + Math.max(0, Date.now() - startedRealMs)).toISOString()
   const clock = shanghaiClock(at)
   const tradeDate = input.tradeDate || clock.date
   const slot = input.slot || ''
@@ -1010,17 +931,23 @@ export async function runPaperIntraday(input: {
   if (!(context.account.navCents > 0)) return skip('NO_NAV')
 
   const inputJson = JSON.stringify(context)
-  const run = await ensureIntradayRun({
+  const run = await ensureAgentRun({
+    runId,
     experimentId: experiment.id,
     accountId: user.id,
-    runId,
     barsDate,
-    tradeDate,
-    slot,
+    planTradeDate: tradeDate,
     triggerSource: input.triggerSource ?? 'scheduled',
     model: config.model,
     inputJson,
     now,
+    promptVersion: INTRADAY_PROMPT_VERSION,
+    runKind: 'intraday',
+    slot,
+    planningMessage: '开始生成盘中决策',
+    planningPayload: { slot },
+    eventExtra: { slot },
+    planningStaleMs: INTRADAY_STALE_PLANNING_MS,
   })
   if (run.skipped) return skip(run.skipped, { runId })
   if (!config.apiKey) {
@@ -1034,79 +961,44 @@ export async function runPaperIntraday(input: {
   }
 
   const symbols = context.symbols
-  let plan: NormalizedAgentPlan | null = null
-  let lastError = ''
-  let lastRaw = ''
-  let usageJson: string | null = null
-  let feedback = ''
-  let failureCode: AgentPlanFailureCode = 'LLM_INVALID_OUTPUT'
-  for (let i = 0; i < MAX_ATTEMPTS; i += 1) {
-    const attemptNo = run.attemptStart + i
-    let attemptRaw = ''
-    let attemptUsage: string | null = null
-    try {
-      const result = await chatCompletion({
-        systemPrompt: systemPrompt(context, { mode: 'intraday', slot }),
-        userMessage: buildIntradayUserMessage(context, slot, feedback || undefined),
-        temperature: 0.2,
-        maxTokens: PLAN_LLM_MAX_TOKENS,
-        extra: { response_format: { type: 'json_object' } },
-        timeoutMs: PLAN_LLM_TIMEOUT_MS,
-      })
-      attemptRaw = result.content
-      attemptUsage = result.usage ? JSON.stringify(result.usage) : null
-      lastRaw = result.content
-      usageJson = attemptUsage
-      plan = normalizeAgentPlan(parseAgentPlanResponse(result), {
-        symbols,
-        policy,
-        navCents: context.account.navCents,
-        marketRiskOff: context.market.gateRiskOff,
-        applySleeve: true,
-        referencePriceOf: (symbol) => symbol.intradayQuote?.priceCents ?? null,
-        missingPriceReason: 'NO_QUOTE',
-      })
-      await db.execute({
-        sql: `INSERT OR IGNORE INTO paper_agent_attempts
-          (run_id, attempt_no, raw_response, error_message, usage_json, created_at)
-          VALUES (?, ?, ?, NULL, ?, ?)`,
-        args: [runId, attemptNo, result.content, usageJson, now],
-      })
-      break
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err)
-      failureCode = classifyAgentPlanFailure(err)
-      await db.execute({
-        sql: `INSERT OR IGNORE INTO paper_agent_attempts
-          (run_id, attempt_no, raw_response, error_message, usage_json, created_at)
-          VALUES (?, ?, ?, ?, ?, ?)`,
-        args: [runId, attemptNo, attemptRaw || null, truncate(lastError, 500), attemptUsage, now],
-      })
-      await insertAgentEvent(
-        db, runId, null, 'attempt_failed',
-        AGENT_FAILURE_REASON[failureCode] ?? '模型输出未通过校验',
-        { attemptNo, code: failureCode, error: truncate(lastError, 200), slot }, now,
-      )
-      if (failureCode !== 'LLM_INVALID_OUTPUT') break
-      feedback = lastError
+  const generation = await generateAgentPlan({
+    runId,
+    attemptStart: run.attemptStart,
+    now,
+    systemPromptText: systemPrompt(context, { mode: 'intraday', slot }),
+    userMessage: (feedback) => buildAgentUserMessage(context, intradayLead(context, slot), feedback),
+    normalize: (result) => normalizeAgentPlan(parseAgentPlanResponse(result), {
+      symbols,
+      policy,
+      navCents: context.account.navCents,
+      marketRiskOff: context.market.gateRiskOff,
+      applySleeve: true,
+      referencePriceOf: (symbol) => symbol.intradayQuote?.priceCents ?? null,
+      missingPriceReason: 'NO_QUOTE',
+    }),
+    eventExtra: { slot },
+  })
+  const doneNow = currentIso()
+
+  if (!generation.plan) {
+    await failAgentPlanRun(db, { runId, now: doneNow, generation, eventExtra: { slot } })
+    return {
+      skipped: true, reason: generation.failureCode, tradeDate, slot, runId,
+      detail: { error: truncate(generation.lastError, 200) },
     }
   }
+  const plan = generation.plan
 
-  if (!plan) {
+  // 模型调用可能耗时数分钟：落库前复检账户与授权，期间被暂停/撤权就作废本次计划。
+  const access = await checkAccountAccess(db, user.id, experiment.id)
+  if (access !== 'active') {
     await db.execute({
-      sql: `UPDATE paper_agent_runs SET status = 'failed', raw_response = ?, usage_json = ?,
-            error_code = ?, error_message = ?, completed_at = ? WHERE id = ?`,
-      args: [lastRaw || null, usageJson, failureCode, truncate(lastError, 500), now, runId],
+      sql: `UPDATE paper_agent_runs SET status = 'failed', error_code = ?,
+            error_message = '账户或授权已失效，未执行', completed_at = ? WHERE id = ?`,
+      args: [access, doneNow, runId],
     })
-    await insertAgentEvent(
-      db, runId, null, 'failed',
-      AGENT_FAILURE_REASON[failureCode] ?? '模型输出未通过校验',
-      { error: lastError, code: failureCode, slot }, now,
-    )
-    return {
-      skipped: true, reason: failureCode, tradeDate, slot, runId,
-      detail: { error: truncate(lastError, 200) },
-    }
+    await insertAgentEvent(db, runId, null, 'failed', '账户或授权已失效，未执行', { slot }, doneNow)
+    return skip(access, { runId })
   }
 
   let persisted: { inserted: number; plannedTrades: number; status: 'planned' | 'skipped' }
@@ -1121,19 +1013,20 @@ export async function runPaperIntraday(input: {
       plan,
       symbols,
       context,
+      policy,
       runsWarnings: built.runsWarnings,
-      rawResponse: lastRaw,
-      usageJson,
-      now,
+      rawResponse: generation.lastRaw,
+      usageJson: generation.usageJson,
+      now: doneNow,
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     await db.execute({
       sql: `UPDATE paper_agent_runs SET status = 'failed', error_code = 'PLAN_PERSIST_FAILED',
             error_message = ?, completed_at = ? WHERE id = ?`,
-      args: [truncate(message, 500), now, runId],
+      args: [truncate(message, 500), doneNow, runId],
     })
-    await insertAgentEvent(db, runId, null, 'failed', '计划落库失败', { error: truncate(message, 300), slot }, now)
+    await insertAgentEvent(db, runId, null, 'failed', '计划落库失败', { error: truncate(message, 300), slot }, doneNow)
     return {
       skipped: true, reason: 'PLAN_PERSIST_FAILED', tradeDate, slot, runId,
       detail: { error: truncate(message, 200) },
@@ -1163,7 +1056,7 @@ export async function runPaperIntraday(input: {
       },
     }
   }
-  const exec = await executeIntradayDecisions({ account: user, policy, tradeDate, slot, runId, now })
+  const exec = await executeIntradayDecisions({ account: user, policy, tradeDate, slot, runId, now: currentIso() })
   await finalizeIntradayRun(db, runId)
   return {
     skipped: false,

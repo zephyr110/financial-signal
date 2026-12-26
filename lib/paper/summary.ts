@@ -696,7 +696,7 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
                    planned_qty, planned_price_cents, stop_price_cents, status, status_reason,
                    thesis, evidence_json, counter_evidence_json, invalidation, order_id
             FROM paper_agent_decisions WHERE experiment_id = ?
-            ORDER BY decided_for_date DESC, seq ASC, created_at DESC LIMIT 14`,
+            ORDER BY decided_for_date DESC, created_at DESC, seq ASC LIMIT 14`,
       args: [experimentId],
     }),
   ])
