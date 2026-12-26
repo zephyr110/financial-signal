@@ -124,6 +124,8 @@ function dashboard(overrides: Partial<AgentDashboard> = {}): AgentDashboard {
       planTradeDate: '2026-11-25',
       status: 'planned',
       triggerSource: 'scheduled',
+      runKind: 'close_plan',
+      slot: '',
       model: 'deepseek-chat',
       marketView: '震荡偏强，量能温和放大',
       review: '上一期判断基本兑现',
@@ -155,6 +157,8 @@ const detail: AgentRunDetail = {
     barsDate: '2026-11-24',
     planTradeDate: '2026-11-25',
     triggerSource: 'scheduled',
+    runKind: 'close_plan',
+    slot: '',
     status: 'planned',
     model: 'deepseek-chat',
     promptVersion: 'paper-agent-v1',
@@ -387,6 +391,38 @@ describe('AgentDashboardView', () => {
     fireEvent.click(screen.getByRole('button', { name: '立即生成计划' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('队列已满，稍后再试')
     expect(status).toHaveTextContent('')
+  })
+
+  it('盘中交易记录按检查点展示，和收盘计划区分', async () => {
+    const intradayRun = {
+      ...dashboard().runs[0],
+      id: 'arun-exp-1-2026-11-24-intraday-1000',
+      runKind: 'intraday',
+      slot: '10:00',
+      marketView: null,
+      review: null,
+    }
+    const intradayDetail: AgentRunDetail = {
+      ...detail,
+      run: {
+        ...detail.run,
+        id: intradayRun.id,
+        runKind: 'intraday',
+        slot: '10:00',
+        promptVersion: 'paper-agent-intraday-v1',
+      },
+    }
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: intradayDetail }),
+    }) as unknown as Response)
+
+    render(<AgentDashboardView dashboard={dashboard({ runs: [intradayRun] })} />)
+    const row = screen.getByRole('button', { name: /11\/25 10:00 盘中/ })
+    expect(row).toHaveTextContent('即时成交')
+    fireEvent.click(row)
+    expect(await screen.findByRole('heading', { name: '11/25 10:00 盘中交易' })).toBeInTheDocument()
+    expect(screen.queryByText(/paper-agent-intraday-v1/)).not.toBeInTheDocument()
   })
 
   it('没有计划记录时不渲染筛选组', () => {

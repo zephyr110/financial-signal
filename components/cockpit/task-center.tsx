@@ -54,6 +54,7 @@ const TYPE_LABEL: Record<string, string> = {
   paper_evaluate_outcomes: '模拟盘效果评估',
   paper_agent_plan: '模拟盘 Agent 计划',
   paper_agent_outcomes: '模拟盘 Agent 跟踪',
+  paper_intraday: '模拟盘盘中交易',
   db_backup: '数据库备份',
   db_restore_drill: '数据库恢复演练',
 }

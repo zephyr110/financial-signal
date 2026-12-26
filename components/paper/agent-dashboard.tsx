@@ -251,7 +251,9 @@ function RunDetailPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="ck-section-title">
-            {formatShortDate(detail.run.barsDate)} 收盘 → 计划 {formatShortDate(detail.run.planTradeDate)}
+            {detail.run.runKind === 'intraday'
+              ? `${formatShortDate(detail.run.planTradeDate)} ${detail.run.slot} 盘中交易`
+              : `${formatShortDate(detail.run.barsDate)} 收盘 → 计划 ${formatShortDate(detail.run.planTradeDate)}`}
           </h3>
           <p className="ck-section-detail">模型 {detail.run.model ?? '—'}</p>
         </div>
@@ -565,7 +567,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
         <SectionHeader
           id="agent-log-title"
           title="计划与决策"
-          detail="按日看最近 30 次计划；按决策看最近判断的证据、反证与 T+1/5/20 结果（最多 80 条）。"
+          detail="按日看最近 30 次记录（收盘计划与盘中交易）；按决策看最近判断的证据、反证与 T+1/5/20 结果（最多 80 条）。"
           action={(
             <Segmented
               label="查看方式"
@@ -593,7 +595,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
             )}
             {dashboard.runs.length === 0 ? (
               <EmptyState title="还没有计划记录">
-                每天收盘后 17:35 自动生成；第一次运行会留在这里，包括失败原因与原始输出。
+                每天收盘后 17:35 生成次日计划，盘中 10:00 / 11:00 / 13:30 / 14:30 自动交易；每次运行都会留在这里，包括失败原因与原始输出。
               </EmptyState>
             ) : filteredRuns.length === 0 ? (
               <EmptyState
@@ -613,8 +615,17 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
-                          <b className="font-semibold">{formatShortDate(run.barsDate)} 收盘</b>
-                          <span className="text-muted-foreground">→ 计划 {formatShortDate(run.planTradeDate)}</span>
+                          {run.runKind === 'intraday' ? (
+                            <>
+                              <b className="font-semibold">{formatShortDate(run.planTradeDate)} {run.slot} 盘中</b>
+                              <span className="text-muted-foreground">即时成交</span>
+                            </>
+                          ) : (
+                            <>
+                              <b className="font-semibold">{formatShortDate(run.barsDate)} 收盘</b>
+                              <span className="text-muted-foreground">→ 计划 {formatShortDate(run.planTradeDate)}</span>
+                            </>
+                          )}
                           <Tag tone={runStatusTone(run.status)}>{AGENT_RUN_STATUS[run.status] ?? run.status}</Tag>
                           <span className="text-muted-foreground">{run.decisions} 条决策 · {run.executed} 条已委托</span>
                         </div>

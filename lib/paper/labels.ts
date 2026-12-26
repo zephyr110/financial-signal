@@ -98,6 +98,8 @@ export const AGENT_FAILURE_REASON: Record<string, string> = {
   NO_MARKET_DATA: '当日行情尚未入库',
   PLAN_PERSIST_FAILED: '计划写入失败',
   PARTIAL_PLAN: '已写入部分决策',
+  STALE_QUOTE: '盘中快照过期',
+  ALREADY_PLANNING: '计划正在生成中',
 }
 
 /** 计划失败时给用户看的一句话；错误码与底层报错只留在审计数据里。 */
@@ -177,6 +179,13 @@ export function reasonLabel(reason: string): string {
     CARD_NOT_ACTIVE: '决策卡未处于生效状态',
     CARD_INVALID: '决策卡参数无效',
     NOT_AVAILABLE_T1: '可卖数量不足（T+1 或已冻结）',
+    STALE_QUOTE: '盘中快照过期',
+    NO_QUOTE: '缺少盘中快照',
+    STOP_HIT: '价格已跌破止损价',
+    ACCOUNT_INACTIVE: '账户未激活',
+    STALE_TRADE_DATE: '非当日盘中任务',
+    SLOT_CLOSED: '已过盘中检查点时段',
+    INVALID_SLOT: '无效的盘中检查点',
     EXECUTE_ERROR: '执行异常，已跳过',
     LEDGER_MISMATCH: '账本不一致，账户已停牌核查',
     RISK_DRAWDOWN: '组合回撤触发暂停，禁止新买入',

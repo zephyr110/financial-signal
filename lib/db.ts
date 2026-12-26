@@ -12,6 +12,100 @@ const PAPER_NAV_NO_UPDATE_TRIGGER_SQL = `CREATE TRIGGER IF NOT EXISTS paper_nav_
   BEFORE UPDATE ON paper_nav
   BEGIN SELECT RAISE(ABORT, 'paper_nav is append-only'); END;`;
 
+/** 模拟盘核心表 DDL：v19/v20 建表与 v30 重建共用，CHECK 约束扩围（盘中委托/快照成交/盘中运行）只改一处。 */
+function paperOrdersTableSql(name: string): string {
+  return `CREATE TABLE IF NOT EXISTS ${name} (
+        id                  TEXT PRIMARY KEY,
+        experiment_id       TEXT NOT NULL REFERENCES paper_experiments(id),
+        account_id          TEXT NOT NULL REFERENCES paper_accounts(id),
+        card_id             TEXT REFERENCES paper_decision_cards(id),
+        card_version        INTEGER,
+        actor               TEXT NOT NULL DEFAULT 'user' CHECK (actor IN ('user','shadow')),
+        symbol_code         TEXT NOT NULL,
+        side                TEXT NOT NULL CHECK (side IN ('buy','sell')),
+        order_type          TEXT NOT NULL CHECK (order_type IN ('open_market','open_price_condition','intraday_market')),
+        qty                 INTEGER NOT NULL CHECK (qty > 0),
+        condition_op        TEXT CHECK (condition_op IN ('lte','gte')),
+        trigger_price_cents INTEGER CHECK (trigger_price_cents IS NULL OR trigger_price_cents > 0),
+        status              TEXT NOT NULL CHECK (status IN ('confirmed','settlement_pending','filled','rejected','expired','trigger_not_met','canceled')),
+        client_request_id   TEXT NOT NULL,
+        idempotency_key     TEXT NOT NULL,
+        request_hash        TEXT NOT NULL,
+        target_trade_date   TEXT NOT NULL,
+        off_plan_reason     TEXT,
+        reject_code         TEXT,
+        reject_detail       TEXT,
+        is_demo             INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0,1)),
+        confirmed_at        TEXT,
+        cutoff_at           TEXT,
+        settled_at          TEXT,
+        created_at          TEXT NOT NULL,
+        updated_at          TEXT NOT NULL,
+        UNIQUE (account_id, client_request_id),
+        UNIQUE (account_id, idempotency_key),
+        CHECK (side = 'sell' OR card_id IS NOT NULL OR order_type = 'intraday_market')
+      )`;
+}
+
+function paperFillsTableSql(name: string): string {
+  return `CREATE TABLE IF NOT EXISTS ${name} (
+        id                   TEXT PRIMARY KEY,
+        order_id             TEXT NOT NULL UNIQUE REFERENCES paper_orders(id),
+        experiment_id        TEXT NOT NULL REFERENCES paper_experiments(id),
+        account_id           TEXT NOT NULL REFERENCES paper_accounts(id),
+        symbol_code          TEXT NOT NULL,
+        side                 TEXT NOT NULL CHECK (side IN ('buy','sell')),
+        qty                  INTEGER NOT NULL CHECK (qty > 0),
+        price_cents          INTEGER NOT NULL CHECK (price_cents > 0),
+        gross_cents          INTEGER NOT NULL CHECK (gross_cents > 0),
+        commission_cents     INTEGER NOT NULL DEFAULT 0 CHECK (commission_cents >= 0),
+        stamp_tax_cents      INTEGER NOT NULL DEFAULT 0 CHECK (stamp_tax_cents >= 0),
+        transfer_fee_cents   INTEGER NOT NULL DEFAULT 0 CHECK (transfer_fee_cents >= 0),
+        slippage_cents       INTEGER NOT NULL DEFAULT 0 CHECK (slippage_cents >= 0),
+        total_fees_cents     INTEGER NOT NULL DEFAULT 0 CHECK (total_fees_cents >= 0),
+        trade_date           TEXT NOT NULL,
+        trade_time           TEXT NOT NULL,
+        settled_at           TEXT NOT NULL,
+        price_basis          TEXT NOT NULL CHECK (price_basis IN ('official_daily_open','manual','intraday_quote')),
+        price_source_id      TEXT NOT NULL,
+        bar_fetched_at       TEXT,
+        bar_hash             TEXT,
+        snapshot_id          TEXT,
+        quote_trade_time     TEXT,
+        quote_source_id      TEXT,
+        quote_delay_seconds  INTEGER,
+        is_demo              INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0,1)),
+        created_at           TEXT NOT NULL
+      )`;
+}
+
+function paperAgentRunsTableSql(name: string): string {
+  return `CREATE TABLE IF NOT EXISTS ${name} (
+        id                TEXT PRIMARY KEY,
+        experiment_id     TEXT NOT NULL REFERENCES paper_experiments(id),
+        account_id        TEXT NOT NULL REFERENCES paper_accounts(id),
+        bars_date         TEXT NOT NULL,
+        plan_trade_date   TEXT NOT NULL,
+        trigger_source    TEXT NOT NULL CHECK (trigger_source IN ('scheduled','manual','retry')),
+        status            TEXT NOT NULL CHECK (status IN ('planning','planned','partial','executed','failed','skipped')),
+        model             TEXT,
+        prompt_version    TEXT NOT NULL,
+        input_json        TEXT NOT NULL,
+        raw_response      TEXT,
+        market_view       TEXT,
+        review            TEXT,
+        decisions_json    TEXT NOT NULL DEFAULT '[]',
+        usage_json        TEXT,
+        error_code        TEXT,
+        error_message     TEXT,
+        run_kind          TEXT NOT NULL DEFAULT 'close_plan' CHECK (run_kind IN ('close_plan','intraday')),
+        slot              TEXT NOT NULL DEFAULT '',
+        created_at        TEXT NOT NULL,
+        completed_at      TEXT,
+        UNIQUE (experiment_id, bars_date, run_kind, slot)
+      )`;
+}
+
 /**
  * 默认本地文件 SQLite；Turso 仅在设置里显式选择或 DB_BACKEND=turso 时使用。
  * 环境里遗留的 TURSO_* 不再隐式生效——远程配额耗尽不会把整站拖到不可用。
@@ -206,6 +300,7 @@ const MIGRATIONS: Array<{ version: number; name: string; up: (db) => Promise<voi
   { version: 27, name: '模拟盘预授权（本金/风险档位/授权哈希）', up: migrationPaperAuthorizations },
   { version: 28, name: '双 token 认证会话/刷新令牌/签名密钥配置', up: migrationDualTokenAuthSchema },
   { version: 29, name: '模拟盘基准统一为上证指数并回填净值基准快照', up: migrationPaperBenchmarkNormalization },
+  { version: 30, name: '模拟盘盘中交易：盘中委托/快照成交/盘中运行槽位', up: migrationPaperIntradaySchema },
 ];
 
 /** 当前代码期望的最新 schema 版本；恢复演练用它对照备份库的版本。 */
@@ -1297,6 +1392,133 @@ async function migrationPaperBenchmarkNormalization(db) {
   }
 }
 
+/**
+ * v30：盘中全自动交易——paper_orders 允许无卡的盘中市价买单，paper_fills 记录快照成交的报价元数据，
+ * paper_agent_runs 用 run_kind/slot 区分收盘计划与各盘中场次。
+ * 三张表都是外键父表且 CHECK 不能原地扩围，只能重建：PRAGMA 在事务内无效，故事务外关外键，
+ * 提交前 foreign_key_check 校验；外键关着时 RENAME 不会改写子表的 REFERENCES，子表仍指向原名。
+ */
+async function migrationPaperIntradaySchema(db) {
+  const tables = await db.execute({
+    sql: `SELECT name, sql FROM sqlite_master
+          WHERE type = 'table' AND name IN ('paper_orders','paper_fills','paper_agent_runs')`,
+    args: [],
+  })
+  const sqlByName = new Map<string, string>(
+    tables.rows.map((row): [string, string] => [String(row.name), String(row.sql || '')]),
+  )
+  const oldOrders = sqlByName.get('paper_orders')
+  const oldFills = sqlByName.get('paper_fills')
+  const oldRuns = sqlByName.get('paper_agent_runs')
+  const needOrders = oldOrders != null && !oldOrders.includes("'intraday_market'")
+  const needFills = oldFills != null && !oldFills.includes("'intraday_quote'")
+  const needRuns = oldRuns != null && !oldRuns.includes('run_kind')
+  if (!needOrders && !needFills && !needRuns) return
+
+  let fkOff = false
+  try {
+    await db.execute({ sql: 'PRAGMA foreign_keys = OFF', args: [] })
+    fkOff = true
+  } catch { /* 远程库不支持该 PRAGMA；其默认不强制外键 */ }
+
+  try {
+    const tx = await db.transaction('write')
+    try {
+      if (needOrders) {
+        await tx.execute({ sql: 'DROP TABLE IF EXISTS paper_orders_v30', args: [] })
+        await tx.executeMultiple(paperOrdersTableSql('paper_orders_v30'))
+        await tx.execute({
+          sql: `INSERT INTO paper_orders_v30
+              (id, experiment_id, account_id, card_id, card_version, actor, symbol_code, side, order_type,
+               qty, condition_op, trigger_price_cents, status, client_request_id, idempotency_key,
+               request_hash, target_trade_date, off_plan_reason, reject_code, reject_detail, is_demo,
+               confirmed_at, cutoff_at, settled_at, created_at, updated_at)
+            SELECT id, experiment_id, account_id, card_id, card_version, actor, symbol_code, side, order_type,
+               qty, condition_op, trigger_price_cents, status, client_request_id, idempotency_key,
+               request_hash, target_trade_date, off_plan_reason, reject_code, reject_detail, is_demo,
+               confirmed_at, cutoff_at, settled_at, created_at, updated_at
+            FROM paper_orders`,
+          args: [],
+        })
+        await tx.execute({ sql: 'DROP TABLE paper_orders', args: [] })
+        await tx.execute({ sql: 'ALTER TABLE paper_orders_v30 RENAME TO paper_orders', args: [] })
+        await tx.executeMultiple(`
+          CREATE INDEX IF NOT EXISTS idx_paper_orders_account
+            ON paper_orders(account_id, target_trade_date, status);
+          CREATE INDEX IF NOT EXISTS idx_paper_orders_card
+            ON paper_orders(card_id, status);
+        `)
+      }
+      if (needFills) {
+        await tx.execute({ sql: 'DROP TABLE IF EXISTS paper_fills_v30', args: [] })
+        await tx.executeMultiple(paperFillsTableSql('paper_fills_v30'))
+        await tx.execute({
+          sql: `INSERT INTO paper_fills_v30
+              (id, order_id, experiment_id, account_id, symbol_code, side, qty, price_cents, gross_cents,
+               commission_cents, stamp_tax_cents, transfer_fee_cents, slippage_cents, total_fees_cents,
+               trade_date, trade_time, settled_at, price_basis, price_source_id, bar_fetched_at, bar_hash,
+               snapshot_id, quote_trade_time, quote_source_id, quote_delay_seconds, is_demo, created_at)
+            SELECT id, order_id, experiment_id, account_id, symbol_code, side, qty, price_cents, gross_cents,
+               commission_cents, stamp_tax_cents, transfer_fee_cents, slippage_cents, total_fees_cents,
+               trade_date, trade_time, settled_at, price_basis, price_source_id, bar_fetched_at, bar_hash,
+               snapshot_id, NULL, NULL, NULL, is_demo, created_at
+            FROM paper_fills`,
+          args: [],
+        })
+        await tx.execute({ sql: 'DROP TABLE paper_fills', args: [] })
+        await tx.execute({ sql: 'ALTER TABLE paper_fills_v30 RENAME TO paper_fills', args: [] })
+        await tx.executeMultiple(`
+          CREATE INDEX IF NOT EXISTS idx_paper_fills_account
+            ON paper_fills(account_id, trade_date, symbol_code);
+          CREATE TRIGGER IF NOT EXISTS paper_fills_no_update
+            BEFORE UPDATE ON paper_fills
+            BEGIN SELECT RAISE(ABORT, 'paper_fills is append-only'); END;
+          CREATE TRIGGER IF NOT EXISTS paper_fills_no_delete
+            BEFORE DELETE ON paper_fills
+            BEGIN SELECT RAISE(ABORT, 'paper_fills is append-only'); END;
+        `)
+      }
+      if (needRuns) {
+        await tx.execute({ sql: 'DROP TABLE IF EXISTS paper_agent_runs_v30', args: [] })
+        await tx.executeMultiple(paperAgentRunsTableSql('paper_agent_runs_v30'))
+        await tx.execute({
+          sql: `INSERT INTO paper_agent_runs_v30
+              (id, experiment_id, account_id, bars_date, plan_trade_date, trigger_source, status,
+               model, prompt_version, input_json, raw_response, market_view, review, decisions_json,
+               usage_json, error_code, error_message, run_kind, slot, created_at, completed_at)
+            SELECT id, experiment_id, account_id, bars_date, plan_trade_date, trigger_source, status,
+               model, prompt_version, input_json, raw_response, market_view, review, decisions_json,
+               usage_json, error_code, error_message, 'close_plan', '', created_at, completed_at
+            FROM paper_agent_runs`,
+          args: [],
+        })
+        await tx.execute({ sql: 'DROP TABLE paper_agent_runs', args: [] })
+        await tx.execute({ sql: 'ALTER TABLE paper_agent_runs_v30 RENAME TO paper_agent_runs', args: [] })
+        await tx.executeMultiple(`
+          CREATE INDEX IF NOT EXISTS idx_paper_agent_runs_experiment
+            ON paper_agent_runs(experiment_id, bars_date DESC);
+        `)
+      }
+      let fkRows: unknown[] | null = null
+      try {
+        const fk = await tx.execute({ sql: 'PRAGMA foreign_key_check', args: [] })
+        fkRows = fk.rows
+      } catch { /* 远程库不支持该 PRAGMA 时跳过校验 */ }
+      if (fkRows && fkRows.length) {
+        throw new Error(`模拟盘表重建后外键校验失败: ${JSON.stringify(fkRows.slice(0, 3))}`)
+      }
+      await tx.commit()
+    } catch (err) {
+      try { await tx.rollback() } catch { /* tx already closed */ }
+      throw err
+    }
+  } finally {
+    if (fkOff) {
+      try { await db.execute({ sql: 'PRAGMA foreign_keys = ON', args: [] }) } catch { /* 忽略 */ }
+    }
+  }
+}
+
 async function migrationAgentActionResearchPlayTypes(db) {
   const hasMain = await tableExists(db, 'agent_action')
   const hasTmp = await tableExists(db, 'agent_action_v26')
@@ -1594,37 +1816,7 @@ async function migrationPaperSchema(db) {
         PRIMARY KEY (card_id, seq)
       );
 
-      CREATE TABLE IF NOT EXISTS paper_orders (
-        id                  TEXT PRIMARY KEY,
-        experiment_id       TEXT NOT NULL REFERENCES paper_experiments(id),
-        account_id          TEXT NOT NULL REFERENCES paper_accounts(id),
-        card_id             TEXT REFERENCES paper_decision_cards(id),
-        card_version        INTEGER,
-        actor               TEXT NOT NULL DEFAULT 'user' CHECK (actor IN ('user','shadow')),
-        symbol_code         TEXT NOT NULL,
-        side                TEXT NOT NULL CHECK (side IN ('buy','sell')),
-        order_type          TEXT NOT NULL CHECK (order_type IN ('open_market','open_price_condition')),
-        qty                 INTEGER NOT NULL CHECK (qty > 0),
-        condition_op        TEXT CHECK (condition_op IN ('lte','gte')),
-        trigger_price_cents INTEGER CHECK (trigger_price_cents IS NULL OR trigger_price_cents > 0),
-        status              TEXT NOT NULL CHECK (status IN ('confirmed','settlement_pending','filled','rejected','expired','trigger_not_met','canceled')),
-        client_request_id   TEXT NOT NULL,
-        idempotency_key     TEXT NOT NULL,
-        request_hash        TEXT NOT NULL,
-        target_trade_date   TEXT NOT NULL,
-        off_plan_reason     TEXT,
-        reject_code         TEXT,
-        reject_detail       TEXT,
-        is_demo             INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0,1)),
-        confirmed_at        TEXT,
-        cutoff_at           TEXT,
-        settled_at          TEXT,
-        created_at          TEXT NOT NULL,
-        updated_at          TEXT NOT NULL,
-        UNIQUE (account_id, client_request_id),
-        UNIQUE (account_id, idempotency_key),
-        CHECK (side = 'sell' OR card_id IS NOT NULL)
-      );
+      ${paperOrdersTableSql('paper_orders')};
 
       CREATE INDEX IF NOT EXISTS idx_paper_orders_account
         ON paper_orders(account_id, target_trade_date, status);
@@ -1642,32 +1834,7 @@ async function migrationPaperSchema(db) {
         PRIMARY KEY (order_id, seq)
       );
 
-      CREATE TABLE IF NOT EXISTS paper_fills (
-        id                   TEXT PRIMARY KEY,
-        order_id             TEXT NOT NULL UNIQUE REFERENCES paper_orders(id),
-        experiment_id        TEXT NOT NULL REFERENCES paper_experiments(id),
-        account_id           TEXT NOT NULL REFERENCES paper_accounts(id),
-        symbol_code          TEXT NOT NULL,
-        side                 TEXT NOT NULL CHECK (side IN ('buy','sell')),
-        qty                  INTEGER NOT NULL CHECK (qty > 0),
-        price_cents          INTEGER NOT NULL CHECK (price_cents > 0),
-        gross_cents          INTEGER NOT NULL CHECK (gross_cents > 0),
-        commission_cents     INTEGER NOT NULL DEFAULT 0 CHECK (commission_cents >= 0),
-        stamp_tax_cents      INTEGER NOT NULL DEFAULT 0 CHECK (stamp_tax_cents >= 0),
-        transfer_fee_cents   INTEGER NOT NULL DEFAULT 0 CHECK (transfer_fee_cents >= 0),
-        slippage_cents       INTEGER NOT NULL DEFAULT 0 CHECK (slippage_cents >= 0),
-        total_fees_cents     INTEGER NOT NULL DEFAULT 0 CHECK (total_fees_cents >= 0),
-        trade_date           TEXT NOT NULL,
-        trade_time           TEXT NOT NULL,
-        settled_at           TEXT NOT NULL,
-        price_basis          TEXT NOT NULL CHECK (price_basis IN ('official_daily_open','manual')),
-        price_source_id      TEXT NOT NULL,
-        bar_fetched_at       TEXT,
-        bar_hash             TEXT,
-        snapshot_id          TEXT,
-        is_demo              INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0,1)),
-        created_at           TEXT NOT NULL
-      );
+      ${paperFillsTableSql('paper_fills')};
 
       CREATE INDEX IF NOT EXISTS idx_paper_fills_account
         ON paper_fills(account_id, trade_date, symbol_code);
@@ -1940,28 +2107,7 @@ async function migrationPaperAgentSchema(db) {
   const tx = await db.transaction('write');
   try {
     await tx.executeMultiple(`
-      CREATE TABLE IF NOT EXISTS paper_agent_runs (
-        id                TEXT PRIMARY KEY,
-        experiment_id     TEXT NOT NULL REFERENCES paper_experiments(id),
-        account_id        TEXT NOT NULL REFERENCES paper_accounts(id),
-        bars_date         TEXT NOT NULL,
-        plan_trade_date   TEXT NOT NULL,
-        trigger_source    TEXT NOT NULL CHECK (trigger_source IN ('scheduled','manual','retry')),
-        status            TEXT NOT NULL CHECK (status IN ('planning','planned','partial','executed','failed','skipped')),
-        model             TEXT,
-        prompt_version    TEXT NOT NULL,
-        input_json        TEXT NOT NULL,
-        raw_response      TEXT,
-        market_view       TEXT,
-        review            TEXT,
-        decisions_json    TEXT NOT NULL DEFAULT '[]',
-        usage_json        TEXT,
-        error_code        TEXT,
-        error_message     TEXT,
-        created_at        TEXT NOT NULL,
-        completed_at      TEXT,
-        UNIQUE (experiment_id, bars_date)
-      );
+      ${paperAgentRunsTableSql('paper_agent_runs')};
 
       CREATE INDEX IF NOT EXISTS idx_paper_agent_runs_experiment
         ON paper_agent_runs(experiment_id, bars_date DESC);

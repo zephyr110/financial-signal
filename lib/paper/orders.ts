@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import { getDb } from '../db'
 import { isPaperTradingDay } from './calendar'
-import { derivePositions, PaperLedgerError } from './ledger'
+import { derivePositions, PaperLedgerError, type LedgerLotClose } from './ledger'
 import { calcFees, reserveBuyPriceCents } from './market'
 import {
   getPaperAccount,
@@ -24,7 +24,7 @@ import {
   writePaperAudit,
 } from './repo'
 import { evaluateRisk } from './risk'
-import { planSettlement, type SettlementDecision } from './settlement'
+import { planSettlement, type PlannedCashEntry, type SettlementDecision } from './settlement'
 import type {
   DataQuality,
   PaperOrderStatus,
@@ -102,7 +102,9 @@ function mapOrder(row: Row): PaperOrderRow {
     actor: str(row.actor) === 'shadow' ? 'shadow' : 'user',
     symbolCode: str(row.symbol_code),
     side: str(row.side) === 'sell' ? 'sell' : 'buy',
-    orderType: str(row.order_type) === 'open_price_condition' ? 'open_price_condition' : 'open_market',
+    orderType: str(row.order_type) === 'open_price_condition'
+      ? 'open_price_condition'
+      : str(row.order_type) === 'intraday_market' ? 'intraday_market' : 'open_market',
     qty: num(row.qty),
     conditionOp: str(row.condition_op) === 'lte' || str(row.condition_op) === 'gte'
       ? (str(row.condition_op) as 'lte' | 'gte')
@@ -187,7 +189,7 @@ async function nextSeq(conn: Conn, table: 'paper_order_events' | 'paper_card_eve
   return num(r.rows[0]?.next, 1)
 }
 
-async function insertOrderEvent(
+export async function insertOrderEvent(
   conn: Conn,
   orderId: string,
   eventType: string,
@@ -680,6 +682,130 @@ export interface SettlePaperOrderResult {
   decision?: SettlementDecision
 }
 
+export interface PaperFillWrite {
+  id: string
+  orderId: string
+  experimentId: string
+  accountId: string
+  symbolCode: string
+  side: PaperSide
+  qty: number
+  priceCents: number
+  grossCents: number
+  commissionCents: number
+  stampTaxCents: number
+  transferFeeCents: number
+  slippageCents: number
+  totalFeesCents: number
+  tradeDate: string
+  tradeTime: string
+  settledAt: string
+  priceBasis: 'official_daily_open' | 'intraday_quote'
+  priceSourceId: string
+  barFetchedAt: string | null
+  barHash: string | null
+  snapshotId: string | null
+  quoteTradeTime?: string | null
+  quoteSourceId?: string | null
+  quoteDelaySeconds?: number | null
+  isDemo: boolean
+  createdAt: string
+}
+
+/**
+ * 成交落库（成交、现金分录、税批、批次平仓），收盘结算与盘中成交共用。
+ * 调用方负责事务与之后的现金/持仓刷新。
+ */
+export async function applyPaperFillTx(conn: Conn, input: {
+  fill: PaperFillWrite
+  cashEntries: PlannedCashEntry[]
+  lot?: { id: string; symbolCode: string; openFillId: string; openDate: string; qtyOpened: number; costTotalCents: number } | null
+  lotCloses?: LedgerLotClose[]
+}): Promise<void> {
+  const fill = input.fill
+  await conn.execute({
+    sql: `INSERT INTO paper_fills
+      (id, order_id, experiment_id, account_id, symbol_code, side, qty, price_cents, gross_cents,
+       commission_cents, stamp_tax_cents, transfer_fee_cents, slippage_cents, total_fees_cents,
+       trade_date, trade_time, settled_at, price_basis, price_source_id, bar_fetched_at, bar_hash,
+       snapshot_id, quote_trade_time, quote_source_id, quote_delay_seconds, is_demo, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    args: [
+      fill.id, fill.orderId, fill.experimentId, fill.accountId, fill.symbolCode, fill.side,
+      fill.qty, fill.priceCents, fill.grossCents, fill.commissionCents, fill.stampTaxCents,
+      fill.transferFeeCents, fill.slippageCents, fill.totalFeesCents, fill.tradeDate,
+      fill.tradeTime, fill.settledAt, fill.priceBasis, fill.priceSourceId, fill.barFetchedAt ?? null,
+      fill.barHash ?? null, fill.snapshotId ?? null, fill.quoteTradeTime ?? null,
+      fill.quoteSourceId ?? null, fill.quoteDelaySeconds ?? null, fill.isDemo ? 1 : 0, fill.createdAt,
+    ],
+  })
+  for (const entry of input.cashEntries) {
+    await conn.execute({
+      sql: `INSERT INTO paper_cash_entries
+        (id, account_id, kind, amount_cents, balance_after_cents, ref_type, ref_id, order_id,
+         fill_id, trade_date, memo, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        entry.id, fill.accountId, entry.kind, entry.amountCents, entry.balanceAfterCents,
+        entry.refType, entry.refId, entry.orderId, entry.fillId, fill.tradeDate,
+        entry.memo ?? null, fill.createdAt,
+      ],
+    })
+  }
+  if (input.lot) {
+    await conn.execute({
+      sql: `INSERT INTO paper_tax_lots
+        (id, account_id, symbol_code, open_fill_id, open_date, qty, cost_total_cents, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        input.lot.id, fill.accountId, input.lot.symbolCode, input.lot.openFillId,
+        input.lot.openDate, input.lot.qtyOpened, input.lot.costTotalCents, fill.createdAt,
+      ],
+    })
+  }
+  for (const close of input.lotCloses ?? []) {
+    await conn.execute({
+      sql: `INSERT INTO paper_lot_closes
+        (id, sell_fill_id, lot_id, qty, cost_cents, proceeds_cents, realized_pnl_cents,
+         holding_days, dividend_tax_cents, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        close.id, close.sellFillId, close.lotId, close.qty, close.costCents,
+        close.proceedsCents, close.realizedPnlCents, close.holdingDays,
+        close.dividendTaxCents, fill.createdAt,
+      ],
+    })
+  }
+}
+
+/** 缺价闸门：写入缺价状态并记风控事件，后续买入被拦截直到对账清除。 */
+export async function flagPaperMissingPrice(input: {
+  accountId: string
+  symbolCode: string
+  tradeDate: string
+  now: string
+  message: string
+  orderId?: string | null
+  cardId?: string | null
+}): Promise<void> {
+  await setPaperMissingPriceState({
+    accountId: input.accountId,
+    since: input.tradeDate,
+    now: input.now,
+  })
+  await recordPaperRiskEvent(await getDb(), {
+    accountId: input.accountId,
+    rule: 'missing_price',
+    severity: 'block',
+    action: 'block_buys',
+    message: input.message,
+    dataQuality: 'fail',
+    orderId: input.orderId ?? null,
+    cardId: input.cardId ?? null,
+    createdAt: input.now,
+  })
+}
+
 export async function settlePaperOrder(input: {
   orderId: string
   settledAt?: string
@@ -849,58 +975,46 @@ export async function settlePaperOrder(input: {
 
     if (decision.outcome === 'fill' && decision.fill) {
       const fill = decision.fill
-      await tx.execute({
-        sql: `INSERT INTO paper_fills
-          (id, order_id, experiment_id, account_id, symbol_code, side, qty, price_cents, gross_cents,
-           commission_cents, stamp_tax_cents, transfer_fee_cents, slippage_cents, total_fees_cents,
-           trade_date, trade_time, settled_at, price_basis, price_source_id, bar_fetched_at, bar_hash,
-           snapshot_id, is_demo, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [
-          fill.id, order.id, order.experimentId, order.accountId, fill.symbolCode, fill.side,
-          fill.qty, fill.priceCents, fill.grossCents, fill.commissionCents, fill.stampTaxCents,
-          fill.transferFeeCents, fill.slippageCents, fill.totalFeesCents, fill.tradeDate,
-          fill.tradeTime, fill.settledAt, fill.priceBasis, fill.priceSourceId, fill.barFetchedAt ?? null,
-          fill.barHash ?? null, card?.snapshotId ?? null, account.isDemo ? 1 : 0, settledAt,
-        ],
+      await applyPaperFillTx(tx, {
+        fill: {
+          id: fill.id,
+          orderId: order.id,
+          experimentId: order.experimentId,
+          accountId: order.accountId,
+          symbolCode: fill.symbolCode,
+          side: fill.side,
+          qty: fill.qty,
+          priceCents: fill.priceCents,
+          grossCents: fill.grossCents,
+          commissionCents: fill.commissionCents,
+          stampTaxCents: fill.stampTaxCents,
+          transferFeeCents: fill.transferFeeCents,
+          slippageCents: fill.slippageCents,
+          totalFeesCents: fill.totalFeesCents,
+          tradeDate: fill.tradeDate,
+          tradeTime: fill.tradeTime,
+          settledAt: fill.settledAt,
+          priceBasis: fill.priceBasis,
+          priceSourceId: fill.priceSourceId,
+          barFetchedAt: fill.barFetchedAt ?? null,
+          barHash: fill.barHash ?? null,
+          snapshotId: card?.snapshotId ?? null,
+          isDemo: account.isDemo,
+          createdAt: settledAt,
+        },
+        cashEntries: decision.cashEntries ?? [],
+        lot: decision.lot
+          ? {
+              id: decision.lot.id,
+              symbolCode: decision.lot.symbolCode,
+              openFillId: decision.lot.openFillId,
+              openDate: decision.lot.openDate,
+              qtyOpened: decision.lot.qtyOpened,
+              costTotalCents: decision.lot.costTotalCents,
+            }
+          : null,
+        lotCloses: decision.lotCloses ?? [],
       })
-      for (const entry of decision.cashEntries ?? []) {
-        await tx.execute({
-          sql: `INSERT INTO paper_cash_entries
-            (id, account_id, kind, amount_cents, balance_after_cents, ref_type, ref_id, order_id,
-             fill_id, trade_date, memo, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            entry.id, order.accountId, entry.kind, entry.amountCents, entry.balanceAfterCents,
-            entry.refType, entry.refId, entry.orderId, entry.fillId, fill.tradeDate,
-            entry.memo ?? null, settledAt,
-          ],
-        })
-      }
-      if (decision.lot) {
-        await tx.execute({
-          sql: `INSERT INTO paper_tax_lots
-            (id, account_id, symbol_code, open_fill_id, open_date, qty, cost_total_cents, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            decision.lot.id, order.accountId, decision.lot.symbolCode, decision.lot.openFillId,
-            decision.lot.openDate, decision.lot.qtyOpened, decision.lot.costTotalCents, settledAt,
-          ],
-        })
-      }
-      for (const close of decision.lotCloses ?? []) {
-        await tx.execute({
-          sql: `INSERT INTO paper_lot_closes
-            (id, sell_fill_id, lot_id, qty, cost_cents, proceeds_cents, realized_pnl_cents,
-             holding_days, dividend_tax_cents, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [
-            close.id, close.sellFillId, close.lotId, close.qty, close.costCents,
-            close.proceedsCents, close.realizedPnlCents, close.holdingDays,
-            close.dividendTaxCents, settledAt,
-          ],
-        })
-      }
       await tx.execute({
         sql: `UPDATE paper_reservations SET status = 'consumed', released_at = ?
               WHERE order_id = ? AND status = 'held'`,
@@ -962,21 +1076,14 @@ export async function settlePaperOrder(input: {
   }
 
   if (decision.reasonCode === 'MISSING_PRICE') {
-    await setPaperMissingPriceState({
+    await flagPaperMissingPrice({
       accountId: order.accountId,
-      since: order.targetTradeDate,
+      symbolCode: order.symbolCode,
+      tradeDate: order.targetTradeDate,
       now: settledAt,
-    })
-    await recordPaperRiskEvent(await getDb(), {
-      accountId: order.accountId,
-      rule: 'missing_price',
-      severity: 'block',
-      action: 'block_buys',
       message: `结算缺少 ${order.symbolCode} 官方开盘价，委托按缺价过期`,
-      dataQuality: 'fail',
       orderId: order.id,
       cardId: order.cardId,
-      createdAt: settledAt,
     })
   }
 

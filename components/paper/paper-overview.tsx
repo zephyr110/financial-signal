@@ -275,7 +275,7 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
       <SectionHeader
         id="paper-agent-title"
         title="投资顾问的决策与执行"
-        detail="每个交易日收盘后自动生成计划，次日开盘前自动下单，16:20 按官方开盘价结算；置信度是模型自评，不是胜率承诺。"
+        detail="每个交易日收盘后自动生成计划，次日开盘前自动下单，16:20 按官方开盘价结算；盘中 10:00 / 11:00 / 13:30 / 14:30 也会按最新快照价自动交易；置信度是模型自评，不是胜率承诺。"
         action={
           <Link className={buttonVariants({ variant: 'outline', size: 'sm' })} href="/paper/agent">
             完整战绩
@@ -294,7 +294,9 @@ function AgentSection({ agent }: { agent: PaperSummary['agent'] }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={runStatusTone(run.status)}>{AGENT_RUN_STATUS[run.status] ?? run.status}</Tag>
                 <span className="text-caption text-muted-foreground">
-                  {formatShortDate(run.barsDate)} 收盘生成 · 计划 {formatShortDate(run.planTradeDate)} 下单 · {formatTime(run.createdAt)}
+                  {run.runKind === 'intraday'
+                    ? `${formatShortDate(run.planTradeDate)} ${run.slot} 盘中交易 · ${formatTime(run.createdAt)} 生成`
+                    : `${formatShortDate(run.barsDate)} 收盘生成 · 计划 ${formatShortDate(run.planTradeDate)} 下单 · ${formatTime(run.createdAt)}`}
                 </span>
               </div>
               {run.marketView && (
@@ -527,8 +529,10 @@ function FillRow({ fill }: { fill: FillItem }) {
             : `净入 ${formatCny(netCents)} · 净价 ¥${formatPrice(perShare)}/股`}
         </p>
       </div>
-      <Tag tone={fill.priceBasis === 'official_daily_open' ? 'ok' : 'warning'}>
-        {fill.priceBasis === 'official_daily_open' ? '官方开盘' : '人工价'}
+      <Tag tone={fill.priceBasis === 'manual' ? 'warning' : 'ok'}>
+        {fill.priceBasis === 'official_daily_open'
+          ? '官方开盘'
+          : fill.priceBasis === 'intraday_quote' ? '盘中快照' : '人工价'}
       </Tag>
     </li>
   )
@@ -546,7 +550,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
           委托{orders.openCount ? ` · ${orders.openCount} 笔在途` : ''}
         </h3>
         <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
-          计划在目标交易日开盘前自动下单，16:20 按官方开盘价结算，不需要人工确认；列表最多 8 笔，在途优先。
+          计划在目标交易日开盘前自动下单，16:20 按官方开盘价结算；盘中交易按快照价立即成交，不需要人工确认；列表最多 8 笔，在途优先。
         </p>
         {orders.recent.length === 0 ? (
           <EmptyState title="还没有委托">投资顾问生成买入或卖出计划后会出现在这里。</EmptyState>
@@ -566,7 +570,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
       <div>
         <h3 className="type-section-title">成交</h3>
         <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
-          16:20 按官方日线开盘价结算成交；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
+          收盘计划在 16:20 按官方日线开盘价结算，盘中交易按当下快照价立即成交；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
         </p>
         {fills.recent.length === 0 ? (
           <EmptyState title="还没有成交">委托在 16:20 结算成交后才会出现在这里。</EmptyState>

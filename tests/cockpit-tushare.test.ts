@@ -2,6 +2,7 @@ import path from 'path'
 import os from 'os'
 import fs from 'fs'
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
+import { fundUniverseCodes } from '../lib/cockpit/fund-codes'
 
 /**
  * Tushare 适配器用固定响应验证口径：广度只数沪深、成交额换算为亿元、
@@ -170,8 +171,8 @@ describe('Tushare 收盘入库', () => {
     expect(result.limitUpDownAvailable).toBe(true)
     expect(result.turnover).toEqual({ value: 100, changePct: 25 })
     expect(result.indices).toBe(3)
-    // 自选股 1 只 + 默认基金池 12 只（基金不占股票历史回补名额）。
-    expect(result.universe).toBe(13)
+    // 自选股 1 只 + 默认基金池全部（基金不占股票历史回补名额）。
+    expect(result.universe).toBe(1 + fundUniverseCodes().length)
     // 3 个指数 × 2 根 + 自选股 2 根
     expect(result.bars).toBe(8)
     expect(result.warnings).toEqual([])

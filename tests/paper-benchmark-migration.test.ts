@@ -267,13 +267,13 @@ describe('v29 模拟盘基准归一与快照回填', () => {
     expect(payload.benchmarkCodeTo).toBe(TARGET)
   })
 
-  it('再次重跑迁移幂等：版本回到 29，数据不变，触发器仍在', async () => {
+  it('再次重跑迁移幂等：版本回到 30，数据不变，触发器仍在', async () => {
     await db2.execute({ sql: 'DELETE FROM schema_migrations WHERE version >= 29', args: [] })
     await db2.close()
     const dbMod3 = await loadFresh()
     const db3 = await dbMod3.getDb()
     const version = await db3.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
-    expect(Number(version.rows[0].v)).toBe(29)
+    expect(Number(version.rows[0].v)).toBe(30)
     const nav = await db3.execute({
       sql: "SELECT benchmark_json FROM paper_nav WHERE account_id = ? AND trade_date = '2026-12-16'",
       args: [userId],

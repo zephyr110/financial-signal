@@ -4,7 +4,7 @@ export type PaperBoard =
   | 'main_sh' | 'main_sz' | 'star' | 'chinext' | 'bse'
   | 'fund_sh' | 'fund_sz'
 export type PaperSide = 'buy' | 'sell'
-export type PaperOrderType = 'open_market' | 'open_price_condition'
+export type PaperOrderType = 'open_market' | 'open_price_condition' | 'intraday_market'
 export type PaperOrderStatus =
   | 'confirmed' | 'settlement_pending' | 'filled' | 'rejected'
   | 'expired' | 'trigger_not_met' | 'canceled'

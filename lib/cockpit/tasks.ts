@@ -28,6 +28,7 @@ import { ingestOfficialDocuments } from './sources/official'
 import { refreshDesk } from '../desk/engine'
 import { createInvestigation, listInvestigations, queueAutoInvestigations, runInvestigation } from '../desk/investigation'
 import { runPaperAgentOutcomes, runPaperAgentPlan } from '../paper/agent'
+import { runPaperIntraday } from '../paper/intraday'
 import { AGENT_FAILURE_REASON } from '../paper/labels'
 import { runThesisAudits } from '../desk/thesis-audit'
 import { scanResearchWatches } from '../desk/research-watch'
@@ -73,6 +74,7 @@ export const TASK_TYPES: TaskType[] = [
   'paper_evaluate_outcomes',
   'paper_agent_plan',
   'paper_agent_outcomes',
+  'paper_intraday',
   'thesis_audit',
   'research_watch_scan',
   'db_backup',
@@ -500,10 +502,11 @@ export async function claimNextTask(lane?: TaskLane): Promise<TaskRecord | null>
   }
 }
 
-function paperParams(params: Record<string, unknown>): { tradeDate?: string; experimentId?: string } {
+function paperParams(params: Record<string, unknown>): { tradeDate?: string; experimentId?: string; slot?: string } {
   return {
     tradeDate: typeof params.tradeDate === 'string' ? params.tradeDate : undefined,
     experimentId: typeof params.experimentId === 'string' ? params.experimentId : undefined,
+    slot: typeof params.slot === 'string' ? params.slot : undefined,
   }
 }
 
@@ -527,15 +530,22 @@ function assertPaperDataReady(result: PaperJobResult): void {
 /** 模型/数据暂态失败也要走任务重试，不能静默留空。 */
 const AGENT_RETRYABLE = new Set([
   'NO_MARKET_DATA', 'LLM_INVALID_OUTPUT', 'LLM_TIMEOUT', 'LLM_UNAVAILABLE',
-  'LLM_NOT_CONFIGURED', 'PLAN_PERSIST_FAILED',
+  'LLM_NOT_CONFIGURED', 'PLAN_PERSIST_FAILED', 'STALE_QUOTE', 'ALREADY_PLANNING',
 ])
 
-function assertAgentPlanGenerated(result: { skipped: boolean; reason?: string; barsDate: string }): void {
+function assertAgentResult(
+  result: { skipped: boolean; reason?: string; barsDate?: string; tradeDate?: string },
+  failureText: string,
+): void {
   if (result.skipped && result.reason && AGENT_RETRYABLE.has(result.reason)) {
     // 任务中心与通知直接展示这句，不能把内部错误码（LLM_INVALID_OUTPUT 等）原样写出去。
     const reason = AGENT_FAILURE_REASON[result.reason] ?? '未知原因'
-    throw new Error(`${result.barsDate} 投资顾问计划未生成（${reason}），等待重试`)
+    throw new Error(`${result.barsDate || result.tradeDate || ''} ${failureText}（${reason}），等待重试`)
   }
+}
+
+function assertAgentPlanGenerated(result: { skipped: boolean; reason?: string; barsDate: string }): void {
+  assertAgentResult(result, '投资顾问计划未生成')
 }
 
 async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
@@ -906,6 +916,30 @@ async function runTask(task: TaskRecord): Promise<Record<string, unknown>> {
         skipped: result.skipped,
         reason: result.reason ?? null,
         tradeDate: result.tradeDate,
+      }
+    }
+    case 'paper_intraday': {
+      await setProgress(task.id, 20, '汇总盘中快照与账户')
+      const { tradeDate, slot, experimentId } = paperParams(params)
+      await setProgress(task.id, 45, '投资顾问盘中决策并成交')
+      const result = await runPaperIntraday({
+        tradeDate,
+        slot,
+        experimentId,
+        triggerSource: params.manual === true ? 'manual' : 'scheduled',
+      })
+      assertAgentResult(result, '投资顾问盘中交易未完成')
+      await setProgress(task.id, 90, '写入委托与审计记录')
+      return {
+        ...result.detail,
+        skipped: result.skipped,
+        reason: result.reason ?? null,
+        tradeDate: result.tradeDate,
+        slot: result.slot,
+        runId: result.runId ?? null,
+        decisions: result.decisions ?? 0,
+        orders: result.orders ?? 0,
+        warnings: result.warnings ?? [],
       }
     }
     case 'thesis_review': {

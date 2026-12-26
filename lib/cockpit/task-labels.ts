@@ -25,6 +25,7 @@ export const TASK_LABEL: Record<string, string> = {
   paper_evaluate_outcomes: '模拟盘决策评估',
   paper_agent_plan: '投资顾问 agent 制定计划',
   paper_agent_outcomes: '投资顾问 agent 决策评估',
+  paper_intraday: '投资顾问盘中交易',
   thesis_audit: '论点巡检',
   research_watch_scan: '研究值守扫描',
   db_backup: '数据库备份',

@@ -96,7 +96,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(29)
+    expect(Number(r.rows[0].v)).toBe(30)
 
     const tables = await db.execute({
       sql: "SELECT name FROM sqlite_master WHERE type='table'",
@@ -141,7 +141,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const db = await getDb()
 
     const r = await db.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(29)
+    expect(Number(r.rows[0].v)).toBe(30)
 
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
     expect(newsCols.rows.some((c) => c.name === 'docurl')).toBe(true)
@@ -177,7 +177,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])
+    expect(versions.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
 
     // v2/v3 列保持(不重跑);v4 补 user_id 列
     const newsCols = await db.execute({ sql: 'PRAGMA table_info(news_archive)', args: [] })
@@ -201,7 +201,7 @@ describe('schema migration (schema_migrations 表)', () => {
       sql: 'SELECT version FROM schema_migrations ORDER BY version',
       args: [],
     })
-    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])
+    expect(versions2.rows.map((r) => Number(r.version))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
   })
 
   it('迁移幂等:已是最新版本时再次加载不报错、不改动数据', async () => {
@@ -218,7 +218,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await import('../lib/db')
     const db2 = await mod2.getDb()
     const r = await db2.execute({ sql: 'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations', args: [] })
-    expect(Number(r.rows[0].v)).toBe(29)
+    expect(Number(r.rows[0].v)).toBe(30)
 
     const rows = await db2.execute({ sql: 'SELECT COUNT(*) as n FROM event_threads', args: [] })
     expect(Number(rows.rows[0].n)).toBe(1)
@@ -255,7 +255,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await loadDb(file)
     const db2 = await mod2.getDb()
     const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
-    expect(Number(version.rows[0].v)).toBe(29)
+    expect(Number(version.rows[0].v)).toBe(30)
 
     const kept = await db2.execute({ sql: "SELECT user_id FROM agent_action WHERE id = 'old-1'", args: [] })
     expect(kept.rows).toHaveLength(1)
@@ -357,7 +357,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await loadDb(file)
     const db2 = await mod2.getDb()
     const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
-    expect(Number(version.rows[0].v)).toBe(29)
+    expect(Number(version.rows[0].v)).toBe(30)
 
     const kept = await db2.execute({ sql: "SELECT type FROM agent_action WHERE id = 'keep-1'", args: [] })
     expect(kept.rows[0]?.type).toBe('watchlist_add')
@@ -456,7 +456,7 @@ describe('schema migration (schema_migrations 表)', () => {
     const mod2 = await loadDb(file)
     const db2 = await mod2.getDb()
     const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
-    expect(Number(version.rows[0].v)).toBe(29)
+    expect(Number(version.rows[0].v)).toBe(30)
 
     const cols = await db2.execute({ sql: 'PRAGMA table_info(desk_investigations)', args: [] })
     const colNames = cols.rows.map((row) => String(row.name))
@@ -521,7 +521,7 @@ describe('schema migration (schema_migrations 表)', () => {
       'app_refresh_token',
     ])
     const version = await db2.execute({ sql: 'SELECT MAX(version) AS v FROM schema_migrations', args: [] })
-    expect(Number(version.rows[0].v)).toBe(29)
+    expect(Number(version.rows[0].v)).toBe(30)
     await db2.close?.()
   })
 

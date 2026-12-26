@@ -377,14 +377,15 @@ export async function createDefaultPaperExperiment(
   const protocol = {
     version: 'paper-protocol-v2',
     lockedAt: now,
-    objective: '把虚拟资金全权交给投资顾问 agent：收盘后决策、次日开盘在风控内自动成交，检验这套方法是否值得继续投入。',
-    scope: '沪深主板、创业板、科创板；不接券商、不碰真钱、不构成投资建议。',
+    objective: '把虚拟资金全权交给投资顾问 agent：收盘后决策、次日开盘与盘中在风控内自动成交，检验这套方法是否值得继续投入。',
+    scope: '沪深主板、创业板、科创板与场内基金（ETF：宽基、行业、债券、商品、跨境、货币）；不接券商、不碰真钱、不构成投资建议。',
     initialCashCents: cash,
     riskTier,
     benchmark: { code: benchmarkCode, basis: benchmarkBasis, note: '价格指数，不含股息' },
     plannedTradingDays,
     dailyRhythm: {
       preopen: '08:30',
+      intraday: '10:00,11:00,13:30,14:30',
       cutoff: '09:15',
       settle: '16:20',
       nav: '16:30',

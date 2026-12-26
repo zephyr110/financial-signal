@@ -705,7 +705,7 @@ export async function loadPaperLedger(accountId: string, conn?: Conn): Promise<P
   }
 }
 
-function mapSymbolMetaRow(row: Row): SymbolMeta {
+export function mapSymbolMetaRow(row: Row): SymbolMeta {
   return {
     symbolCode: str(row.symbol_code),
     name: str(row.name),
@@ -895,6 +895,60 @@ export async function loadLatestRealtimeQuotes(
     const priceCents = yuanToCents(row.price)
     if (priceCents == null) continue
     out[str(row.code)] = { priceCents, tradeTime: str(row.trade_time) }
+  }
+  return out
+}
+
+export interface RealtimeQuoteRow {
+  symbolCode: string
+  priceCents: number
+  previousCloseCents: number | null
+  changePct: number | null
+  tradeTime: string
+  delaySeconds: number
+  sourceId: string
+  fetchedAt: string
+}
+
+/** 盘中成交用：每个代码最新一条非示例快照的完整字段（含来源与延迟）。 */
+export async function loadLatestRealtimeQuoteRows(
+  symbolCodes: string[],
+  conn?: Conn,
+): Promise<Record<string, RealtimeQuoteRow>> {
+  const codes = [...new Set(symbolCodes.filter(Boolean))]
+  if (!codes.length) return {}
+  const db = conn ?? (await getDb())
+  const r = await db.execute({
+    sql: `SELECT q.code, q.price, q.previous_close, q.change_pct, q.trade_time,
+                 q.delay_seconds, q.source_id, q.fetched_at
+          FROM realtime_quotes q
+          WHERE q.code IN (${codes.map(() => '?').join(',')})
+            AND q.is_demo = 0
+            AND q.trade_time = (
+              SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+              WHERE q2.code = q.code AND q2.is_demo = 0
+            )`,
+    args: codes,
+  })
+  const out: Record<string, RealtimeQuoteRow> = {}
+  for (const row of r.rows) {
+    const priceCents = yuanToCents(row.price)
+    if (priceCents == null) continue
+    // SQL NULL 经 Number() 会变成 0，缺失涨跌幅会被当成平盘。
+    const previousClose = row.previous_close == null ? NaN : Number(row.previous_close)
+    const changePct = row.change_pct == null ? NaN : Number(row.change_pct)
+    out[str(row.code)] = {
+      symbolCode: str(row.code),
+      priceCents,
+      previousCloseCents: Number.isFinite(previousClose) && previousClose > 0
+        ? Math.round(previousClose * 100)
+        : null,
+      changePct: Number.isFinite(changePct) ? changePct : null,
+      tradeTime: str(row.trade_time),
+      delaySeconds: num(row.delay_seconds),
+      sourceId: str(row.source_id),
+      fetchedAt: str(row.fetched_at),
+    }
   }
   return out
 }
@@ -1395,6 +1449,47 @@ export async function loadPaperSymbolContext(
   }
 }
 
+/** 盘中上下文批量版：只取 SCD2 元数据与当日状态，两条查询代替逐标的串行加载。 */
+export async function loadSymbolMetaAndStatusBatch(
+  symbolCodes: string[],
+  tradeDate: string,
+): Promise<{ metaByCode: Map<string, SymbolMeta>; statusByCode: Map<string, MarketStatus> }> {
+  const metaByCode = new Map<string, SymbolMeta>()
+  const statusByCode = new Map<string, MarketStatus>()
+  const codes = [...new Set(symbolCodes)]
+  if (!codes.length) return { metaByCode, statusByCode }
+  const db = await getDb()
+  const marks = codes.map(() => '?').join(',')
+  const [metaR, statusR] = await Promise.all([
+    db.execute({
+      sql: `SELECT * FROM paper_symbol_meta
+            WHERE symbol_code IN (${marks}) AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
+            ORDER BY symbol_code ASC, valid_from DESC`,
+      args: [...codes, tradeDate, tradeDate],
+    }),
+    db.execute({
+      sql: `SELECT * FROM paper_market_status_daily
+            WHERE symbol_code IN (${marks}) AND trade_date = ?`,
+      args: [...codes, tradeDate],
+    }),
+  ])
+  for (const row of metaR.rows) {
+    const code = str(row.symbol_code)
+    if (!metaByCode.has(code)) metaByCode.set(code, mapSymbolMetaRow(row))
+  }
+  for (const row of statusR.rows) {
+    const code = str(row.symbol_code)
+    statusByCode.set(code, {
+      symbolCode: code,
+      tradeDate: str(row.trade_date),
+      isSuspended: num(row.is_suspended) === 1,
+      isSt: num(row.is_st) === 1,
+      source: str(row.status_source),
+    })
+  }
+  return { metaByCode, statusByCode }
+}
+
 export interface PaperRiskSnapshot {
   navCents: number | null
   cashCents: number
@@ -1409,10 +1504,14 @@ export interface PaperRiskSnapshot {
   pendingBuyCents: number
 }
 
-/** 确认前的风控快照：净值、持仓估值、当日委托计数与回撤；缺价不按 0 估值。 */
+/**
+ * 确认前的风控快照：净值、持仓估值、当日委托计数与回撤；缺价不按 0 估值。
+ * 传入 livePriceOf 时切到盘中实时口径：持仓按实时价估值，日损/回撤对前一交易日收官的 nav 计算。
+ */
 export async function loadPaperRiskSnapshot(input: {
   accountId: string
   tradeDate: string
+  livePriceOf?: (symbolCode: string) => number | null
 }): Promise<PaperRiskSnapshot> {
   const db = await getDb()
   const account = await getPaperAccount(input.accountId)
@@ -1438,13 +1537,16 @@ export async function loadPaperRiskSnapshot(input: {
   const missingPriceSymbols: string[] = []
   for (const p of derived) {
     if (p.totalQty === 0) continue
-    const [closeR, metaR] = await Promise.all([
-      db.execute({
-        sql: `SELECT close FROM market_bars
-              WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
-              ORDER BY trade_date DESC LIMIT 1`,
-        args: [p.symbolCode, input.tradeDate],
-      }),
+    const liveMark = input.livePriceOf?.(p.symbolCode) ?? null
+    const [closeCents, metaR] = await Promise.all([
+      liveMark != null && liveMark > 0
+        ? Promise.resolve(liveMark)
+        : db.execute({
+            sql: `SELECT close FROM market_bars
+                  WHERE code = ? AND trade_date <= ? AND adjust_type = 'raw'
+                  ORDER BY trade_date DESC LIMIT 1`,
+            args: [p.symbolCode, input.tradeDate],
+          }).then((r) => (r.rows.length ? yuanToCents(r.rows[0].close) : null)),
       db.execute({
         sql: `SELECT industry_code FROM paper_symbol_meta
               WHERE symbol_code = ? AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
@@ -1452,7 +1554,6 @@ export async function loadPaperRiskSnapshot(input: {
         args: [p.symbolCode, input.tradeDate, input.tradeDate],
       }),
     ])
-    const closeCents = closeR.rows.length ? yuanToCents(closeR.rows[0].close) : null
     if (!closeCents) missingPriceSymbols.push(p.symbolCode)
     positions.push({
       symbolCode: p.symbolCode,
@@ -1463,27 +1564,59 @@ export async function loadPaperRiskSnapshot(input: {
     })
   }
 
-  const navR = await db.execute({
-    sql: `SELECT trade_date, total_equity_cents FROM paper_nav
-          WHERE account_id = ? AND trade_date <= ?
-          ORDER BY trade_date DESC LIMIT 2`,
-    args: [input.accountId, input.tradeDate],
-  })
-  const latestNav = navR.rows.length ? num(navR.rows[0].total_equity_cents) : null
-  const prevNav = navR.rows.length > 1 ? num(navR.rows[1].total_equity_cents) : null
-  const peakR = await db.execute({
-    sql: 'SELECT MAX(total_equity_cents) AS peak FROM paper_nav WHERE account_id = ? AND trade_date <= ?',
-    args: [input.accountId, input.tradeDate],
-  })
-  const peakNav = peakR.rows.length && peakR.rows[0].peak != null ? num(peakR.rows[0].peak) : null
-  const dailyLossBp = latestNav != null && prevNav != null && prevNav > 0
-    ? Math.max(0, Math.round((prevNav - latestNav) * 10_000 / prevNav))
-    : null
-  const drawdownBp = latestNav != null && peakNav != null && peakNav > 0
-    ? Math.max(0, Math.round((peakNav - latestNav) * 10_000 / peakNav))
-    : null
+  // 首日或估值任务尚未跑过时没有 nav 行；用现金 + 持仓市值兜底，否则 08:30 无法确认任何买入。
+  const navFallback = account.cashCents + ledger.frozenCashCents
+    + positions.reduce((sum, p) => sum + p.marketValueCents, 0)
+  let navCents: number | null
+  let dailyLossBp: number | null
+  let drawdownBp: number | null
+  if (input.livePriceOf !== undefined) {
+    // 当日的 paper_nav 要到 16:30 才写，盘中用实时重估的权益对前一交易日净值算日损与回撤。
+    const liveNav = navFallback
+    const baseR = await db.execute({
+      sql: `SELECT total_equity_cents FROM paper_nav
+            WHERE account_id = ? AND trade_date < ?
+            ORDER BY trade_date DESC LIMIT 1`,
+      args: [input.accountId, input.tradeDate],
+    })
+    const peakR = await db.execute({
+      sql: 'SELECT MAX(total_equity_cents) AS peak FROM paper_nav WHERE account_id = ? AND trade_date < ?',
+      args: [input.accountId, input.tradeDate],
+    })
+    const baseNav = baseR.rows.length ? num(baseR.rows[0].total_equity_cents) : null
+    const peakNav = peakR.rows.length && peakR.rows[0].peak != null ? num(peakR.rows[0].peak) : null
+    const effectivePeak = peakNav != null && liveNav > 0 ? Math.max(peakNav, liveNav) : peakNav
+    navCents = liveNav > 0 ? liveNav : null
+    dailyLossBp = baseNav != null && baseNav > 0 && liveNav > 0
+      ? Math.max(0, Math.round((baseNav - liveNav) * 10_000 / baseNav))
+      : null
+    drawdownBp = effectivePeak != null && effectivePeak > 0 && liveNav > 0
+      ? Math.max(0, Math.round((effectivePeak - liveNav) * 10_000 / effectivePeak))
+      : null
+  } else {
+    const navR = await db.execute({
+      sql: `SELECT trade_date, total_equity_cents FROM paper_nav
+            WHERE account_id = ? AND trade_date <= ?
+            ORDER BY trade_date DESC LIMIT 2`,
+      args: [input.accountId, input.tradeDate],
+    })
+    const latestNav = navR.rows.length ? num(navR.rows[0].total_equity_cents) : null
+    const prevNav = navR.rows.length > 1 ? num(navR.rows[1].total_equity_cents) : null
+    const peakR = await db.execute({
+      sql: 'SELECT MAX(total_equity_cents) AS peak FROM paper_nav WHERE account_id = ? AND trade_date <= ?',
+      args: [input.accountId, input.tradeDate],
+    })
+    const peakNav = peakR.rows.length && peakR.rows[0].peak != null ? num(peakR.rows[0].peak) : null
+    navCents = latestNav ?? (navFallback > 0 ? navFallback : null)
+    dailyLossBp = latestNav != null && prevNav != null && prevNav > 0
+      ? Math.max(0, Math.round((prevNav - latestNav) * 10_000 / prevNav))
+      : null
+    drawdownBp = latestNav != null && peakNav != null && peakNav > 0
+      ? Math.max(0, Math.round((peakNav - latestNav) * 10_000 / peakNav))
+      : null
+  }
 
-  const [ordersR, newPosR, pendingBuyR] = await Promise.all([
+  const [ordersR, pendingBuyR, newPosR] = await Promise.all([
     db.execute({
       sql: `SELECT COUNT(*) AS n FROM paper_orders
             WHERE account_id = ? AND target_trade_date = ?
@@ -1520,11 +1653,8 @@ export async function loadPaperRiskSnapshot(input: {
     return sum + num(row.qty) * price
   }, 0)
 
-  // 首日或估值任务尚未跑过时没有 nav 行；用现金 + 持仓市值兜底，否则 08:30 无法确认任何买入。
-  const navFallback = account.cashCents + ledger.frozenCashCents
-    + positions.reduce((sum, p) => sum + p.marketValueCents, 0)
   return {
-    navCents: latestNav ?? (navFallback > 0 ? navFallback : null),
+    navCents,
     cashCents: account.cashCents,
     positions,
     missingPriceSymbols,
