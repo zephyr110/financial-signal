@@ -111,6 +111,8 @@ export interface AgentRunSummaryView {
   planTradeDate: string
   status: string
   triggerSource: string
+  runKind: string
+  slot: string
   model: string | null
   marketView: string | null
   review: string | null
@@ -347,12 +349,12 @@ export async function buildPaperAgentDashboard(input?: {
 
   const [runsR, runCountsR, decisionsR] = await Promise.all([
     db.execute({
-      sql: `SELECT r.id, r.bars_date, r.plan_trade_date, r.status, r.trigger_source, r.model,
-                   r.market_view, r.review, r.error_code, r.error_message, r.created_at, r.completed_at,
+      sql: `SELECT r.id, r.bars_date, r.plan_trade_date, r.status, r.trigger_source, r.run_kind, r.slot,
+                   r.model, r.market_view, r.review, r.error_code, r.error_message, r.created_at, r.completed_at,
                    (SELECT COUNT(*) FROM paper_agent_decisions d WHERE d.run_id = r.id) AS decisions,
                    (SELECT COUNT(*) FROM paper_agent_decisions d WHERE d.run_id = r.id AND d.status = 'executed') AS executed
             FROM paper_agent_runs r WHERE r.experiment_id = ?
-            ORDER BY r.bars_date DESC LIMIT ?`,
+            ORDER BY r.bars_date DESC, r.created_at DESC LIMIT ?`,
       args: [experiment.id, RUNS_SHOWN],
     }),
     db.execute({
@@ -451,6 +453,8 @@ export async function buildPaperAgentDashboard(input?: {
     planTradeDate: str(row.plan_trade_date),
     status: str(row.status),
     triggerSource: str(row.trigger_source),
+    runKind: str(row.run_kind) || 'close_plan',
+    slot: str(row.slot),
     model: str(row.model) || null,
     marketView: localizeAgentCopy(str(row.market_view) || null),
     review: localizeAgentCopy(str(row.review) || null),
@@ -529,6 +533,8 @@ export interface AgentRunDetail {
     barsDate: string
     planTradeDate: string
     triggerSource: string
+    runKind: string
+    slot: string
     status: string
     model: string | null
     promptVersion: string
@@ -699,6 +705,8 @@ export async function getPaperAgentRunDetail(runId: string): Promise<AgentRunDet
       barsDate: str(row.bars_date),
       planTradeDate: str(row.plan_trade_date),
       triggerSource: str(row.trigger_source),
+      runKind: str(row.run_kind) || 'close_plan',
+      slot: str(row.slot),
       status: str(row.status),
       model: str(row.model) || null,
       promptVersion: str(row.prompt_version),

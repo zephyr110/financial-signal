@@ -899,6 +899,59 @@ export async function loadLatestRealtimeQuotes(
   return out
 }
 
+export interface RealtimeQuoteRow {
+  symbolCode: string
+  priceCents: number
+  previousCloseCents: number | null
+  changePct: number | null
+  tradeTime: string
+  delaySeconds: number
+  sourceId: string
+  fetchedAt: string
+}
+
+/** 盘中成交用：每个代码最新一条非示例快照的完整字段（含来源与延迟）。 */
+export async function loadLatestRealtimeQuoteRows(
+  symbolCodes: string[],
+  conn?: Conn,
+): Promise<Record<string, RealtimeQuoteRow>> {
+  const codes = [...new Set(symbolCodes.filter(Boolean))]
+  if (!codes.length) return {}
+  const db = conn ?? (await getDb())
+  const r = await db.execute({
+    sql: `SELECT q.code, q.price, q.previous_close, q.change_pct, q.trade_time,
+                 q.delay_seconds, q.source_id, q.fetched_at
+          FROM realtime_quotes q
+          WHERE q.code IN (${codes.map(() => '?').join(',')})
+            AND q.is_demo = 0
+            AND q.trade_time = (
+              SELECT MAX(q2.trade_time) FROM realtime_quotes q2
+              WHERE q2.code = q.code AND q2.is_demo = 0
+            )`,
+    args: codes,
+  })
+  const out: Record<string, RealtimeQuoteRow> = {}
+  for (const row of r.rows) {
+    const priceCents = yuanToCents(row.price)
+    if (priceCents == null) continue
+    const previousClose = Number(row.previous_close)
+    const changePct = Number(row.change_pct)
+    out[str(row.code)] = {
+      symbolCode: str(row.code),
+      priceCents,
+      previousCloseCents: Number.isFinite(previousClose) && previousClose > 0
+        ? Math.round(previousClose * 100)
+        : null,
+      changePct: Number.isFinite(changePct) ? changePct : null,
+      tradeTime: str(row.trade_time),
+      delaySeconds: num(row.delay_seconds),
+      sourceId: str(row.source_id),
+      fetchedAt: str(row.fetched_at),
+    }
+  }
+  return out
+}
+
 /** 各批次未代扣的红利（税前）；卖出时据此随平仓预扣红利税。 */
 export async function loadPendingDividendGrossByLot(
   accountId: string,

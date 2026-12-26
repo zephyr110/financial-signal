@@ -46,7 +46,7 @@ const TERMS = [
   {
     icon: CalendarCheck,
     title: '按交易日运行',
-    text: '17:35 收盘后生成次日计划，08:30 盘前复核并自动转委托，09:15 截止，16:20 按官方开盘价结算；休市与调休日不处理行情。',
+    text: '17:35 收盘后生成次日计划，08:30 盘前复核并自动转委托，09:15 截止，16:20 按官方开盘价结算；盘中 10:00 / 11:00 / 13:30 / 14:30 按最新快照价自动交易；休市与调休日不处理行情。',
   },
   {
     icon: Scale,
@@ -366,7 +366,7 @@ export function PaperSetup({
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted-foreground">节奏</dt>
-                  <dd className="text-right">17:35 生成次日计划<br /><span className="text-muted-foreground">08:30 盘前复核 · 09:15 截止 · 16:20 结算</span></dd>
+                  <dd className="text-right">17:35 生成次日计划<br /><span className="text-muted-foreground">08:30 盘前复核 · 09:15 截止 · 16:20 结算 · 盘中 10:00 / 11:00 / 13:30 / 14:30 自动交易</span></dd>
                 </div>
               </dl>
 

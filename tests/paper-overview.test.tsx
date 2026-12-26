@@ -239,6 +239,8 @@ function summary(): PaperSummary {
       latestRun: {
         barsDate: '2026-12-03',
         planTradeDate: '2026-12-04',
+        runKind: 'close_plan',
+        slot: '',
         status: 'skipped',
         marketView: 'riskOff 生效：量能不足，明日只做防守，不加仓。',
         createdAt: '2026-12-03T09:10:00.000Z',
@@ -564,6 +566,28 @@ describe('PaperOverview', () => {
     expect(screen.getByText('成交额 ¥89,870.00')).toBeInTheDocument()
     expect(screen.getByText('费用 ¥23.37')).toBeInTheDocument()
     expect(screen.getByText('含费成本 ¥81.72/股')).toBeInTheDocument()
+  })
+
+  it('盘中成交标注「盘中快照」，最近运行按盘中检查点展示', () => {
+    const data = summary()
+    data.fills = { recent: [fill({ priceBasis: 'intraday_quote' })], todayCount: 1 }
+    data.agent = {
+      ...data.agent,
+      latestRun: {
+        barsDate: '2026-12-03',
+        planTradeDate: '2026-12-04',
+        runKind: 'intraday',
+        slot: '10:00',
+        status: 'executed',
+        marketView: null,
+        createdAt: '2026-12-04T02:00:00.000Z',
+      },
+    }
+    render(<PaperOverview summary={data} onChanged={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /实验台账/ }))
+    expect(screen.getByText('盘中快照')).toBeInTheDocument()
+    expect(screen.getByText(/12\/04 10:00 盘中交易/)).toBeInTheDocument()
   })
 
   it('暂停时给出恢复入口与暂停原因', () => {

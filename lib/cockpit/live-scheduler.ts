@@ -110,7 +110,7 @@ async function queuePaperRhythm(steps: PaperDueStep[], at: Date): Promise<void> 
     }
     const task = await enqueueTask({
       type: step.type,
-      params: { tradeDate: step.tradeDate },
+      params: step.slot ? { tradeDate: step.tradeDate, slot: step.slot } : { tradeDate: step.tradeDate },
       idempotencyKey: key,
     })
     if (task.status === 'queued' || task.status === 'running') scheduleTaskDrain()

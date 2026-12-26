@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   aSharePhase,
+  INTRADAY_SLOTS,
+  intradaySlotAt,
   livePlan,
   newYorkClock,
   paperStepKey,
@@ -120,5 +122,32 @@ describe('market hours', () => {
       .toBe('live-paper:paper_review_weekly:2026-11-14')
     expect(paperStepKey({ type: 'paper_settle', tradeDate: '2026-11-16' }))
       .toBe('live-paper:paper_settle:2026-11-16')
+  })
+
+  it('盘中检查点只在各自时间窗内到期，窗关即停', () => {
+    expect(INTRADAY_SLOTS).toEqual(['10:00', '11:00', '13:30', '14:30'])
+    expect(intradaySlotAt(new Date('2026-11-16T01:59:00Z'))).toBeNull()
+    expect(intradaySlotAt(new Date('2026-11-16T02:00:00Z'))).toBe('10:00')
+    expect(intradaySlotAt(new Date('2026-11-16T02:59:00Z'))).toBe('10:00')
+    expect(intradaySlotAt(new Date('2026-11-16T03:00:00Z'))).toBe('11:00')
+    expect(intradaySlotAt(new Date('2026-11-16T03:29:00Z'))).toBe('11:00')
+    // 午休不入队，午后启动不补跑上午槽位
+    expect(intradaySlotAt(new Date('2026-11-16T03:30:00Z'))).toBeNull()
+    expect(intradaySlotAt(new Date('2026-11-16T05:29:00Z'))).toBeNull()
+    expect(intradaySlotAt(new Date('2026-11-16T05:30:00Z'))).toBe('13:30')
+    expect(intradaySlotAt(new Date('2026-11-16T06:29:00Z'))).toBe('13:30')
+    expect(intradaySlotAt(new Date('2026-11-16T06:30:00Z'))).toBe('14:30')
+    expect(intradaySlotAt(new Date('2026-11-16T06:59:00Z'))).toBe('14:30')
+    expect(intradaySlotAt(new Date('2026-11-16T07:00:00Z'))).toBeNull()
+    // 周末即使落在窗口内也不到期
+    expect(intradaySlotAt(new Date('2026-11-14T02:00:00Z'))).toBeNull()
+
+    const due = paperStepsDue(new Date('2026-11-16T02:00:00Z'))
+    expect(due).toContainEqual({ type: 'paper_intraday', tradeDate: '2026-11-16', slot: '10:00' })
+    expect(paperStepsDue(new Date('2026-11-16T04:00:00Z')).some((s) => s.type === 'paper_intraday')).toBe(false)
+    expect(paperStepKey({ type: 'paper_intraday', tradeDate: '2026-11-16', slot: '10:00' }))
+      .toBe('live-paper:paper_intraday:2026-11-16:10:00')
+    expect(paperStepKey({ type: 'paper_intraday', tradeDate: '2026-11-16', slot: '13:30' }))
+      .not.toBe(paperStepKey({ type: 'paper_intraday', tradeDate: '2026-11-16', slot: '10:00' }))
   })
 })

@@ -227,6 +227,8 @@ export interface PaperSummaryAgent {
   latestRun: {
     barsDate: string
     planTradeDate: string
+    runKind: string
+    slot: string
     status: string
     marketView: string | null
     createdAt: string
@@ -684,7 +686,7 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
   const db = await getDb()
   const [runR, decisionsR] = await Promise.all([
     db.execute({
-      sql: `SELECT bars_date, plan_trade_date, status, market_view, created_at
+      sql: `SELECT bars_date, plan_trade_date, run_kind, slot, status, market_view, created_at
             FROM paper_agent_runs WHERE experiment_id = ?
             ORDER BY created_at DESC, id DESC LIMIT 1`,
       args: [experimentId],
@@ -723,6 +725,8 @@ async function loadAgent(experimentId: string): Promise<PaperSummaryAgent> {
       ? {
           barsDate: str(run.bars_date),
           planTradeDate: str(run.plan_trade_date),
+          runKind: str(run.run_kind) || 'close_plan',
+          slot: str(run.slot),
           status: str(run.status),
           marketView: localizeAgentCopy(nullableStr(run.market_view)),
           createdAt: str(run.created_at),

@@ -102,7 +102,9 @@ function mapOrder(row: Row): PaperOrderRow {
     actor: str(row.actor) === 'shadow' ? 'shadow' : 'user',
     symbolCode: str(row.symbol_code),
     side: str(row.side) === 'sell' ? 'sell' : 'buy',
-    orderType: str(row.order_type) === 'open_price_condition' ? 'open_price_condition' : 'open_market',
+    orderType: str(row.order_type) === 'open_price_condition'
+      ? 'open_price_condition'
+      : str(row.order_type) === 'intraday_market' ? 'intraday_market' : 'open_market',
     qty: num(row.qty),
     conditionOp: str(row.condition_op) === 'lte' || str(row.condition_op) === 'gte'
       ? (str(row.condition_op) as 'lte' | 'gte')
@@ -187,7 +189,7 @@ async function nextSeq(conn: Conn, table: 'paper_order_events' | 'paper_card_eve
   return num(r.rows[0]?.next, 1)
 }
 
-async function insertOrderEvent(
+export async function insertOrderEvent(
   conn: Conn,
   orderId: string,
   eventType: string,

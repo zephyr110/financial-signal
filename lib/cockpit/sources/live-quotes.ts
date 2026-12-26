@@ -1,4 +1,5 @@
 import { getDb } from '../../db'
+import { fundUniverseCodes, isFundCode } from '../fund-codes'
 import { LIVE_INDEX_CODES } from '../live-indices'
 import { fetchWithTimeout, type FetchLike } from './http'
 import {
@@ -9,7 +10,7 @@ import {
 } from './registry'
 
 /**
- * 盘中快照（T2）：东财 → 新浪 → 腾讯依次回退，一次批量取自选、持仓与三大指数。
+ * 盘中快照（T2）：东财 → 新浪 → 腾讯依次回退，一次批量取自选、持仓、模拟盘标的与三大指数。
  * 延迟秒数按行情时间与收到时间的实际差值计算，不用 0 冒充实时。
  */
 
@@ -101,26 +102,47 @@ async function decodeGbk(res: Response): Promise<string> {
 
 async function liveCodes(): Promise<string[]> {
   const db = await getDb()
+  // 模拟盘持仓与股票池也要有快照，投资顾问盘中交易才能按现价估值与成交；
+  // 名额有限时真实持仓优先，其次自选，最后才是股票池。
+  // 基金不占 MAX_RESEARCH_CODES 名额：代码排序靠后，按 60 只截断会被股票挤掉，
+  // 投资顾问就没有快照价可用来买卖债券/宽基 ETF。
   const res = await db.execute({
-    sql: `SELECT DISTINCT code FROM (
-            SELECT code FROM watchlist_items
-            UNION
-            SELECT code FROM positions WHERE account_id <> 'demo-account' AND shares > 0
-          ) ORDER BY code LIMIT ?`,
-    args: [MAX_RESEARCH_CODES],
+    sql: `SELECT code FROM (
+            SELECT code, MIN(pri) AS pri FROM (
+              SELECT code, 0 AS pri FROM positions WHERE account_id <> 'demo-account' AND shares > 0
+              UNION ALL
+              SELECT p.symbol_code AS code, 0 AS pri
+              FROM paper_positions p
+              JOIN paper_accounts a ON a.id = p.account_id AND a.kind = 'user' AND a.status = 'active'
+              JOIN paper_experiments e ON e.id = a.experiment_id AND e.status = 'active'
+              WHERE p.total_qty > 0
+              UNION ALL
+              SELECT code, 1 AS pri FROM watchlist_items
+              UNION ALL
+              SELECT u.symbol_code AS code, 2 AS pri
+              FROM paper_universe u
+              JOIN paper_experiments e ON e.id = u.experiment_id AND e.status = 'active'
+              WHERE u.removed_at IS NULL
+            ) GROUP BY code
+          ) ORDER BY pri, code`,
+    args: [],
   })
   const codes: string[] = []
+  const extra: string[] = []
   const seen = new Set<string>()
   for (const row of res.rows) {
     const code = text(row.code).trim().toUpperCase()
     if (!secid(code) || seen.has(code)) continue
     seen.add(code)
-    codes.push(code)
+    if (isFundCode(code)) extra.push(code)
+    else if (codes.length < MAX_RESEARCH_CODES) codes.push(code)
   }
-  for (const code of LIVE_INDEX_CODES) {
-    if (!seen.has(code)) codes.push(code)
+  for (const code of [...fundUniverseCodes(), ...LIVE_INDEX_CODES]) {
+    if (seen.has(code)) continue
+    seen.add(code)
+    extra.push(code)
   }
-  return codes
+  return [...codes, ...extra]
 }
 
 interface ParsedQuote {

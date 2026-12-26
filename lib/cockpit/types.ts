@@ -33,6 +33,7 @@ export type TaskType =
   | 'paper_evaluate_outcomes'
   | 'paper_agent_plan'
   | 'paper_agent_outcomes'
+  | 'paper_intraday'
   | 'thesis_audit'
   | 'research_watch_scan'
   | 'db_backup'

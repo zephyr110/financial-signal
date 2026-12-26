@@ -42,4 +42,19 @@ describe('场内基金代码段', () => {
     expect(new Set(codes).size).toBe(codes.length)
     for (const code of codes) expect(fundBoardForCode(code)).not.toBeNull()
   })
+
+  it('默认基金池覆盖宽基/行业/债券/商品/跨境/货币，债券含短久期品种', () => {
+    const byCategory = new Map<string, string[]>()
+    for (const entry of FUND_UNIVERSE) {
+      byCategory.set(entry.category, [...(byCategory.get(entry.category) ?? []), entry.code])
+    }
+    for (const category of ['宽基指数', '行业主题', '债券', '商品', '跨境', '货币']) {
+      expect(byCategory.get(category)?.length ?? 0).toBeGreaterThan(0)
+    }
+    const codes = fundUniverseCodes()
+    // 0-3 年国债、短融、货币 ETF 是短期国债敞口的场内替代，投资顾问靠它们做防御与现金管理。
+    for (const code of ['511580.SH', '511360.SH', '511990.SH']) {
+      expect(codes).toContain(code)
+    }
+  })
 })

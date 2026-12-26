@@ -180,9 +180,36 @@ const PAPER_STEPS: Array<{ type: TaskType; at: number }> = [
 
 const WEEKLY_REVIEW = 10 * 60
 
+/**
+ * 投资顾问盘中交易检查点：每个槽位只在自己的时间窗内到期，窗一关就不再入队，
+ * 午后才启动的进程不会拿过期快照去补跑上午的槽位。
+ */
+const INTRADAY_WINDOWS: Array<{ slot: string; start: number; end: number }> = [
+  { slot: '10:00', start: 10 * 60, end: 11 * 60 },
+  { slot: '11:00', start: 11 * 60, end: MORNING_END },
+  { slot: '13:30', start: 13 * 60 + 30, end: 14 * 60 + 30 },
+  { slot: '14:30', start: 14 * 60 + 30, end: CLOSE },
+]
+
+export const INTRADAY_SLOTS: readonly string[] = INTRADAY_WINDOWS.map((w) => w.slot)
+
+function intradaySlotAtMinutes(minutes: number): string | null {
+  const hit = INTRADAY_WINDOWS.find((w) => minutes >= w.start && minutes < w.end)
+  return hit ? hit.slot : null
+}
+
+/** 当前时刻所属的盘中槽位；非交易日或不在任何窗口内返回 null。 */
+export function intradaySlotAt(now = new Date()): string | null {
+  const { weekday, minutes } = shanghaiClock(now)
+  if (weekday === 0 || weekday === 6) return null
+  return intradaySlotAtMinutes(minutes)
+}
+
 export interface PaperDueStep {
   type: TaskType
   tradeDate: string
+  /** 仅 paper_intraday：所属盘中检查点（HH:MM）。 */
+  slot?: string
 }
 
 /** 周复盘归属的最近一个周六（含当天）；周日与工作日都回退到本周六。 */
@@ -193,8 +220,9 @@ export function weeklyPeriodEnd(date: string): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** 周复盘按周期末幂等，工作日补跑同一周不会每天重算。 */
+/** 周复盘按周期末幂等，工作日补跑同一周不会每天重算；盘中槽位按槽位幂等。 */
 export function paperStepKey(step: PaperDueStep): string {
+  if (step.type === 'paper_intraday') return `live-paper:paper_intraday:${step.tradeDate}:${step.slot || ''}`
   const date = step.type === 'paper_review_weekly' ? weeklyPeriodEnd(step.tradeDate) : step.tradeDate
   return `live-paper:${step.type}:${date}`
 }
@@ -204,10 +232,13 @@ export function paperStepsDue(now = new Date()): PaperDueStep[] {
   // 周复盘按周期末周六幂等；周末/工作日都入队，才能在错过周六后补上同一周。
   const weekly: PaperDueStep[] = minutes >= WEEKLY_REVIEW ? [{ type: 'paper_review_weekly', tradeDate: date }] : []
   if (weekday === 6 || weekday === 0) return weekly
+  const slot = intradaySlotAtMinutes(minutes)
+  const intraday: PaperDueStep[] = slot ? [{ type: 'paper_intraday', tradeDate: date, slot }] : []
   return [
     ...PAPER_STEPS
       .filter((step) => minutes >= step.at)
       .map((step) => ({ type: step.type, tradeDate: date })),
+    ...intraday,
     ...weekly,
   ]
 }
