@@ -300,7 +300,7 @@ export default function SignalDetail({
         </h3>
         <div className="flex items-center justify-between flex-wrap gap-1.5 mb-2">
           <p className="text-caption text-muted-foreground">
-            来源：{sourceDisplayName(signal.source)} · {formatDate(signal.published_at)}
+            来源：{sourceDisplayName(signal.source)}
           </p>
           {signal.docurl && (
             <a

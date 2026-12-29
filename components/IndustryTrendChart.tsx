@@ -16,7 +16,7 @@ import { CHART_COLORS as COLORS } from '@/lib/chart-colors'
  */
 export default function IndustryTrendChart({ data, watched }) {
   if (!data || data.length < 2) {
-    return <EmptyData message="数据不足，需要至少 2 个时间点才能绘制趋势" className="h-[260px]" />
+    return <EmptyData message="至少需要 2 个时间点才能绘制趋势" className="h-[260px]" />
   }
 
   // 取所有时间桶的并集而非 data[0]：后出现的行业若只取首桶会被整行漏掉。

@@ -177,7 +177,7 @@ export function NotificationBell() {
           <div className="ck-notify-head">
             <div>
               <h2 className="ck-notify-title">通知</h2>
-              <p className="ck-notify-sub">{unread > 0 ? `${unread} 条未读` : '全部已读'}</p>
+              <p className="ck-notify-sub">{unread > 0 ? `${unread} 条未读` : '暂无未读'}</p>
             </div>
             <Button
               variant="outline"

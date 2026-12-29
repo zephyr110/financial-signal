@@ -3859,7 +3859,6 @@ export async function renameAgentSession(sessionId: number, title: string): Prom
   return r.rowsAffected > 0;
 }
 
-/** 更新会话标题与更新时间。 */
 export async function touchAgentSession(sessionId: number, title?: string) {
   const db = await getDb();
   await db.execute({

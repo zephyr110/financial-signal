@@ -204,7 +204,7 @@ export function ThesisAuditPanel() {
                   </div>
                 )}
                 {audit.stale && !audit.appliedAt && (
-                  <p className="ck-audit-hint">论点在巡检后被编辑，这条建议不再适用；需要时重新巡检。</p>
+                  <p className="ck-audit-hint">论点在巡检后被编辑；需要时重新巡检。</p>
                 )}
                 {!audit.appliedAt && (
                   <div className="ck-inline-actions ck-audit-actions">

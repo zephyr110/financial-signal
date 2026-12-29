@@ -180,7 +180,7 @@ export function WatchlistRow({ item }: { item: WatchlistItem }) {
                   emptyText="当前没有与该个股关联的已入库公告。"
                 />
                 {detail.detail.documents.length > 3 && (
-                  <p className="ck-inline-meta">仅显示最近 3 条，完整列表见个股页。</p>
+                  <p className="ck-inline-meta">仅显示最近 3 条。</p>
                 )}
               </section>
             </div>

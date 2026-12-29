@@ -93,13 +93,13 @@ export default function AnalysisOverview({ stats, items, loading, filter, onFilt
     },
     significant: {
       value: stats?.significant_count ?? 0,
-      sub: "含重要变化",
+      sub: "4 分信号",
       trendCurrent: stats?.significant_count ?? 0,
       trendPrevious: prev?.significant_count ?? null,
     },
     max: {
       value: stats?.max_score ?? 0,
-      sub: "近 24 小时峰值",
+      sub: "近 24 小时",
       trendCurrent: stats?.max_score ?? 0,
       trendPrevious: prev?.max_score ?? null,
     },

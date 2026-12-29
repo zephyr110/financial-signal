@@ -773,7 +773,7 @@ export default function Analysis({
                 onLoadMore={loadMore}
                 emptyMessage={
                   items.length === 0
-                    ? "最近 24 小时还没有已分析的信号。本地 Web 不会自动抓取新闻，点下方按钮抓取并分析。"
+                    ? "最近 24 小时还没有已分析的信号。本地 Web 不会自动抓取新闻。"
                     : undefined
                 }
                 emptyAction={

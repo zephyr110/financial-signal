@@ -64,9 +64,9 @@ export default function SignalSearchResults({
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <h3 className="type-section-title">
-          搜索结果 ({total})
-        </h3>
+        <span className="text-caption text-muted-foreground">
+          共 {total} 条
+        </span>
         {query && (
           <span className="text-caption text-muted-foreground">
             「{query}」

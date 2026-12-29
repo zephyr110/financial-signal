@@ -103,7 +103,6 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
         {nav.latest
           ? `截至 ${formatShortDate(nav.latest.tradeDate)} 收盘${nav.latest.quality === 'warn' ? '（含非该交易日价格）' : ''}`
           : '首次结算后生成净值'}
-        {' '}· 投资顾问全权自主操作，你无需确认任何交易
       </p>
 
       <div className="ck-hero-pad-x">
@@ -137,7 +136,7 @@ function Scorecard({ summary, experiment }: { summary: PaperSummary; experiment:
                     }
                   />
                   <TooltipContent side="top" className="max-w-64 text-caption leading-4">
-                    夏普比率 = 年化收益 ÷ 年化波动，无风险利率按 0，衡量每承担 1 单位波动换来多少收益；越高说明盈利过程越平滑。样本不足 252 个交易日时波动很大，只宜参考。
+                    夏普比率 = 年化收益 ÷ 年化波动，衡量每承担 1 单位波动换来多少收益；越高说明盈利过程越平滑。
                   </TooltipContent>
                 </Tooltip>
               </span>
@@ -550,7 +549,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
           委托{orders.openCount ? ` · ${orders.openCount} 笔在途` : ''}
         </h3>
         <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
-          计划在目标交易日开盘前自动下单，16:20 按官方开盘价结算；盘中交易按快照价立即成交，不需要人工确认；列表最多 8 笔，在途优先。
+          列表最多 8 笔，在途优先。
         </p>
         {orders.recent.length === 0 ? (
           <EmptyState title="还没有委托">投资顾问生成买入或卖出计划后会出现在这里。</EmptyState>
@@ -570,10 +569,10 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
       <div>
         <h3 className="type-section-title">成交</h3>
         <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
-          成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
+          成交额 = 价 × 股数，含费成本另计。
         </p>
         {fills.recent.length === 0 ? (
-          <EmptyState title="还没有成交">委托在 16:20 结算成交后才会出现在这里。</EmptyState>
+          <EmptyState title="还没有成交">委托成交后会出现在这里。</EmptyState>
         ) : (
           <>
             <ul className="ck-card mt-2 overflow-hidden">{fillTop.map((fill) => <FillRow fill={fill} key={fill.id} />)}</ul>
@@ -926,7 +925,7 @@ export function PaperOverview({
         <SectionHeader
           id="paper-nav-title"
           title="净值走势"
-          detail="投资顾问、规则基线与上证指数（后两者按区间起点净值折算）同期对比；规则基线是只执行规则引擎候选卡的影子账户。悬停或聚焦图表查看逐日明细。"
+          detail="投资顾问、规则基线与上证指数（后两者按区间起点净值折算）同期对比。悬停或聚焦图表查看逐日明细。"
         />
         <div className="ck-card ck-card-pad">
           <NavChart

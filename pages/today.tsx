@@ -2,7 +2,7 @@ import Head from 'next/head'
 import Link from 'next/link'
 import type { GetServerSideProps } from 'next'
 import type { LeverageView, SourceHealth, TodayPayload } from '@/lib/cockpit/types'
-import { formatDateCn, formatShortDate, formatTime, briefQualityHint, todayShanghai } from '@/lib/cockpit/format'
+import { formatDateCn, formatTime, briefQualityHint, todayShanghai } from '@/lib/cockpit/format'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { isChinaMarketOpen } from '@/lib/china-calendar'
 import { LIVE_INDEX_CODES } from '@/lib/cockpit/live-indices'
@@ -213,7 +213,7 @@ export default function TodayPage({
             <SectionHeader
               id="index-trend-title"
               title="指数走势"
-              detail={`截至 ${formatShortDate(payload.tradeDate)} 收盘的近 20 个交易日，按区间首日归一显示涨跌幅；与上方收盘快照同源，悬停或聚焦查看逐日明细。`}
+              detail="按区间首日归一显示涨跌幅，与收盘快照同源；悬停或聚焦查看逐日明细。"
             />
             <div className="ck-card ck-card-pad">
               <IndexTrendChart indices={indices} />
@@ -276,7 +276,6 @@ export default function TodayPage({
               title="本期简报数据质量"
               hint={briefQualityHint(dataQuality) || `${dataQuality.length} 个来源`}
               headingLevel={3}
-              summaryLabel="本期简报数据质量，生成简报时的来源快照"
             >
               <p className="ck-quality-note">生成简报时的来源快照，不随后续同步变化。</p>
               <BriefQualityList items={dataQuality} />

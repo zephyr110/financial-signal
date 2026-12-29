@@ -216,7 +216,7 @@ export function InvestigationSheet({
                     />
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {investigation.progress}% · 排队或执行中，可关闭面板稍后回看
+                    {investigation.progress}% · 可关闭面板稍后回看
                   </p>
                 </div>
               )}

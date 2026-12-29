@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import type { GetServerSideProps } from 'next'
 import type { SourceHealth, StockDetail } from '@/lib/cockpit/types'
-import { formatDateCn, formatPrice, formatShortDate, formatTimeWithDate } from '@/lib/cockpit/format'
+import { formatDateCn, formatPrice, formatTimeWithDate } from '@/lib/cockpit/format'
 import { watchAnchorId } from '@/lib/cockpit/anchor'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { getSourceHealth, getStockDetail } from '@/lib/cockpit/repo'
@@ -62,7 +62,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
         <CockpitShell
           title="个股证据"
           eyebrow={code || '未识别代码'}
-          subtitle={loadError ? '数据加载失败，未能确认该标的是否入库。' : '没有找到这个标的的行情或档案。'}
+          subtitle={loadError ? '未能确认该标的是否入库。' : '没有找到这个标的的行情或档案。'}
           sourceHealth={sourceHealth}
         >
           {loadError ? (
@@ -89,7 +89,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
                 </>
               )}
             >
-              个股页只展示已有行情与文档的标的。可在任务中心按代码发起深挖，或等待行情入库。
+              可在任务中心按代码发起深挖，或等待行情入库。
             </EmptyState>
           )}
         </CockpitShell>
@@ -156,7 +156,7 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
                 </div>
                 {recent.length > 1 && (
                   <details className="ck-price-table">
-                    <summary>查看价格表（图表的数据视图）</summary>
+                    <summary>查看价格表</summary>
                     <table>
                       <thead>
                         <tr><th>交易日</th><th>收盘价</th></tr>
@@ -229,11 +229,11 @@ export default function StockPage({ code, detail, sourceHealth, loadError }: Sto
           />
         </section>
 
-        <p className="ck-inline-meta" style={{ marginTop: 16 }}>
-          {/* 日线分支的 asOf 是交易日期，套时分格式会产生“00:00”的假时刻 */}
-          {priceSource ? `盘中价更新于 ${formatTimeWithDate(detail.asOf)}` : `行情截至 ${detail.asOf ? formatShortDate(detail.asOf) : '—'}`}
-          {source && <> · <span>{source.name}</span></>}
-        </p>
+        {source && (
+          <p className="ck-inline-meta" style={{ marginTop: 16 }}>
+            数据来源：{source.name}
+          </p>
+        )}
       </CockpitShell>
     </>
   )

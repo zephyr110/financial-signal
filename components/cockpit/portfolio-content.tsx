@@ -106,7 +106,7 @@ export function PortfolioContent({ portfolio, liveQuotes = false, addCode = '', 
             <SectionHeader
               id="risks-title"
               title="风险与约束"
-              detail="只描述组合结构，不构成买卖建议。"
+              detail="只描述组合结构。"
             />
             {portfolio.risks.length > 0 ? (
               <div className="space-y-2">

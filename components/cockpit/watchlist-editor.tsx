@@ -27,7 +27,7 @@ export function WatchlistEditor() {
       )
       setCode('')
       setNote('')
-      setSuccess('已加入自选；行情未入库时会自动排队补齐。')
+      setSuccess('已加入自选。')
       await router.replace(router.asPath)
     } catch (error) {
       setError(httpErrorMessage(error, '网络连接失败，未写入自选。'))
@@ -39,7 +39,7 @@ export function WatchlistEditor() {
   return (
     <form className="ck-card ck-form" onSubmit={(event) => void submit(event)}>
       <h2 className="ck-form-title">加入自选个股</h2>
-      <p className="ck-form-hint">只登记需要持续验证的个股；行情未入库时自动排队补齐，页面明确显示状态，不补造价格。</p>
+      <p className="ck-form-hint">行情未入库时页面会明确显示状态，不补造价格。</p>
       <div className="ck-form-row">
         <div className="ck-field">
           <label className="ck-label" htmlFor="watch-code">股票代码</label>

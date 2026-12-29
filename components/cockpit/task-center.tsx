@@ -384,7 +384,7 @@ export function TaskCenter({ initialTasks, loadError }: { initialTasks: TaskReco
       <section className="ck-card ck-task-composer" aria-labelledby="task-composer-title">
         <div className="ck-task-composer-head">
           <h2 className="ck-task-composer-title" id="task-composer-title">快速派发</h2>
-          <p className="ck-task-composer-hint">任务串行执行，结果写入研究记录；参数相同的任务不会重复执行。</p>
+          <p className="ck-task-composer-hint">参数相同的任务不会重复执行。</p>
         </div>
         <div className="ck-task-grid">
           {QUICK_ACTIONS.map((action) => {

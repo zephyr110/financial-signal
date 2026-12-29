@@ -154,7 +154,7 @@ export function PaperActions({
                 onChange={(event) => setAdoptLatest(event.target.checked)}
               />
               <span>
-                采用最新核心-卫星策略（{latestPolicyVersion}）：新实验的卫星仓与单票上限更严，能放下的仓位更小；不勾选则沿用 {policyVersion}。
+                采用最新核心-卫星策略（{latestPolicyVersion}）：新实验的卫星仓与单票上限更严；不勾选则沿用 {policyVersion}。
               </span>
             </label>
           )}
@@ -178,7 +178,7 @@ export function PaperActions({
                   >
                     {RISK_TIER_LABEL[tier]}
                     <span className="ml-1 font-normal text-muted-foreground">
-                      {tier === riskTier ? '（当前）' : tier === 'conservative' ? '更严' : '标准'}
+                      {tier === riskTier ? '（当前）' : tier === 'conservative' ? '更严' : '较松'}
                     </span>
                   </button>
                 )

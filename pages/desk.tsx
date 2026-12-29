@@ -11,7 +11,7 @@ import { InvestigationSheet, type InvestigationTarget } from '@/components/desk/
 import { JudgmentSheet } from '@/components/desk/judgment-sheet'
 import { SideRail } from '@/components/desk/side-rail'
 import { deskApi } from '@/components/desk/api'
-import { AlertRow, ConfidenceBadge, DeskPanel, EmptyHint, JudgmentRow, StanceBadge, confidenceText, stanceText } from '@/components/desk/ui'
+import { AlertRow, ConfidenceBadge, DeskPanel, EmptyHint, JudgmentRow, StanceBadge } from '@/components/desk/ui'
 import { useDesktopRefresh } from '@/components/cockpit/desktop-refresh'
 import { ensureCockpitDemoSeed } from '@/lib/cockpit/demo'
 import { formatPrice, formatQuoteAge, formatSignedPct, formatTime, formatTimeWithDate } from '@/lib/cockpit/format'
@@ -40,7 +40,7 @@ export const getServerSideProps: GetServerSideProps<DeskPageProps> = async () =>
       props: serializable({
         snapshot: emptyDeskSnapshot(),
         status: emptyStatus(),
-        loadError: '投研台数据暂时读不到。请稍后重试，或到任务中心重新生成收盘简报。',
+        loadError: '请稍后重试，或到任务中心重新生成收盘简报。',
       }),
     }
   }
@@ -70,7 +70,7 @@ const OVERSEAS_NAME: Record<string, string> = {
 function freshness(iso?: string | null) {
   if (!iso) return '尚未更新'
   const diff = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000))
-  if (diff < 60) return '刚刚更新'
+  if (diff < 60) return '刚刚'
   if (diff < 3600) return `${Math.round(diff / 60)} 分钟前`
   if (diff < 86400) return `${Math.round(diff / 3600)} 小时前`
   return `${Math.round(diff / 86400)} 天前`
@@ -105,7 +105,7 @@ function RealtimeRow({ quote }: { quote: RealtimeQuoteView }) {
         <p className="truncate font-medium">{quote.name || quote.code}</p>
         {/* 年龄按行情时间现算：只写抓取时间会把三周前的收盘读成“刚刚更新” */}
         <p className="text-micro text-muted-foreground" suppressHydrationWarning>
-          {quote.code} · 行情时间 {formatTime(quote.tradeTime)} · {ageSeconds == null ? '行情时间 —' : formatQuoteAge(ageSeconds, fresh)}
+          {quote.code} · 行情时间 {formatTime(quote.tradeTime)}{ageSeconds == null ? '' : ` · ${formatQuoteAge(ageSeconds, fresh)}`}
         </p>
       </div>
       <div className="shrink-0 text-right tabular-nums">
@@ -394,7 +394,6 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
               <DeskPanel
                 icon={<Gauge />}
                 title="市场脉搏"
-                meta={snapshot.market ? `${stanceText(snapshot.market.stance)} · ${confidenceText(snapshot.market.confidence)}` : undefined}
                 className="xl:h-full"
                 contentClassName="flex flex-col"
               >
@@ -449,7 +448,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
               <DeskPanel
                 icon={<TrendingUp />}
                 title="行业判断"
-                meta={industryCount}
+                meta={snapshot.industries.length ? industryCount : undefined}
                 className="xl:h-full"
               >
                 {snapshot.industries.length
@@ -462,7 +461,7 @@ export default function DeskPage({ snapshot: initialSnapshot, status: initialSta
               <DeskPanel
                 icon={<ShieldAlert />}
                 title="风险预警"
-                meta={`${status.openAlerts} 条未处理`}
+                meta={status.openAlerts ? `${status.openAlerts} 条未处理` : undefined}
                 className="xl:h-full"
                 action={snapshot.alerts.length > 0 ? (
                   <button

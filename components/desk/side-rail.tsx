@@ -264,7 +264,6 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
       <CardHeader className="relative flex shrink-0 flex-row items-center gap-2 px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/60 after:content-['']">
         <ShieldCheck className="size-4 text-muted-foreground" />
         <h2 className="text-title-sm font-semibold tracking-tight">研究台</h2>
-        <span className="truncate text-caption text-muted-foreground">动作 / 项目 / 记忆</span>
       </CardHeader>
       <CardContent className="min-h-0 p-0 xl:flex-1">
         <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="h-full gap-0">
@@ -288,7 +287,7 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
 
             <TabsContent value="actions" className="p-0">
               {!loading && actions.length === 0 && (
-                <EmptyHint>没有待确认动作。研究助手提议的关注、任务、记忆、自选变更与研究笔记更新会先出现在这里，确认后才执行。</EmptyHint>
+                <EmptyHint>没有待确认动作。研究助手提议的变更会先出现在这里，确认后才执行。</EmptyHint>
               )}
               {actions.map((action) => (
                 <div key={action.id} className="relative px-4 py-3 after:pointer-events-none after:absolute after:inset-x-4 after:bottom-0 after:h-px after:bg-border/50 after:content-[''] last:after:hidden">

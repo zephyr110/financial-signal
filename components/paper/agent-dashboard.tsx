@@ -100,7 +100,7 @@ function AccuracyTable({ stats, horizon }: { stats: AgentHorizonAccuracy; horizo
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="ck-card ck-card-pad">
         <h3 className="ck-section-title">按动作</h3>
-        <p className="ck-section-detail">同一动作在不同方向下的命中率；已评估样本不足 5 条时只显示计数，不显示百分比。空仓的 hold 不计方向样本；avoid 按看空、持仓的 hold 按看多计入。</p>
+        <p className="ck-section-detail">同一动作在不同方向下的命中率；已评估样本不足 5 条时只显示计数，不显示百分比。avoid 按看空、持仓的 hold 按看多计入。</p>
         <div className="mt-2 grid gap-1.5">
           {stats.byAction.length === 0 && <p className="text-caption text-muted-foreground">还没有 T+{horizon} 结果。</p>}
           {stats.byAction.map((bucket) => (
@@ -340,7 +340,7 @@ function RunDetailPanel({
         </div>
       </Disclosure>
 
-      <Disclosure title="原始数据" hint="行情 / 新闻 / 账户快照与模型输出" headingLevel={3}>
+      <Disclosure title="原始数据" headingLevel={3}>
         <div className="grid gap-2">
           <p className="text-micro font-medium text-muted-foreground">原始输入（行情/新闻/账户快照）</p>
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-item border bg-muted/30 p-2 text-micro leading-4">
@@ -515,7 +515,7 @@ export function AgentDashboardView({ dashboard }: { dashboard: AgentDashboard })
             <Button size="sm" variant="outline" disabled={busy} onClick={() => trigger('plan')}>
               <Sparkles /> 立即生成计划
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="刷新数据" title="刷新数据" onClick={refresh}>
+            <Button size="icon-sm" variant="ghost" aria-label="刷新数据" onClick={refresh}>
               <RefreshCw />
             </Button>
           </div>

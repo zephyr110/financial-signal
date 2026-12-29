@@ -69,9 +69,7 @@ export function AgentProcessingBlock({ processing }: AgentProcessingBlockProps) 
       ? doneCount > 0
         ? `${doneCount} 完成 · ${errorCount} 失败`
         : `${errorCount} 失败`
-      : doneCount > 0
-        ? `${doneCount} 完成`
-        : undefined
+      : undefined
     : undefined;
 
   return (

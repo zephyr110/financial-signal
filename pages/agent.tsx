@@ -1224,7 +1224,7 @@ function AgentChatPage() {
                   </InputGroup>
                 </form>
                 <p className="mt-2.5 px-1 text-center text-caption text-muted-foreground">
-                  回答由 AI 基于已入库信号整理，仅供参考，不构成投资建议
+                  回答由 AI 生成，仅供参考，不构成投资建议
                 </p>
               </div>
             </div>

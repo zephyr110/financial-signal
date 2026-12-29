@@ -46,7 +46,7 @@ export function PortfolioEditor({ initialCode = '' }: { initialCode?: string }) 
       setCode('')
       setShares('')
       setCost('')
-      setSuccess('已保存持仓；同一代码按股数加权合并，最新价与盈亏等行情入库后补齐。')
+      setSuccess('已保存持仓；最新价与盈亏等行情入库后补齐。')
       await router.replace(router.asPath)
     } catch (error) {
       setError(httpErrorMessage(error, '网络连接失败，未写入持仓。'))

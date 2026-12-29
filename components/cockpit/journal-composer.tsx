@@ -39,9 +39,11 @@ function dateValue(date: Date): string {
 export function JournalComposer({
   today,
   theses,
+  embedded = false,
 }: {
   today: string
   theses: ThesisView[]
+  embedded?: boolean
 }) {
   const router = useRouter()
   const [entryDate, setEntryDate] = useState(today)
@@ -87,7 +89,7 @@ export function JournalComposer({
 
   return (
     <form className="ck-card ck-form" onSubmit={(event) => void submit(event)}>
-      <h2 className="ck-form-title">记录今天的决定</h2>
+      {!embedded && <h2 className="ck-form-title">记录今天的决定</h2>}
       <p className="ck-form-hint">写清当时的依据与反证。日志是给自己看的事实，不是给市场看的结论。</p>
       <div className="ck-form-row">
         <div className="ck-field">

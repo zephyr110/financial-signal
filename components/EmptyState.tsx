@@ -15,7 +15,7 @@ interface EmptyStateProps {
 
 export default function EmptyState({
   title = "暂无快讯数据",
-  description = "正在从多个财经源采集最新快讯，识别高价值信号后将自动展示",
+  description = "正在采集最新快讯，识别高价值信号后自动展示",
   hint = "每 5 分钟自动更新",
   icon: Icon = Newspaper,
   onRefresh,

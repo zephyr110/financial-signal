@@ -128,7 +128,6 @@ export default function LoginPage() {
             ) : (
               <div className="space-y-1.5">
                 <h2 className="text-title font-semibold">登录</h2>
-                <p className="text-caption text-muted-foreground">请输入账号与密码</p>
               </div>
             )}
 

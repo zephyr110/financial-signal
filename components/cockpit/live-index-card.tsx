@@ -93,7 +93,7 @@ export default function LiveIndexCard({ initialQuotes }: { initialQuotes: Realti
   const refreshText = isDesktop ? '随界面刷新对齐' : '本地每 30 秒对齐'
 
   return (
-    <section className="ck-card ck-live-index" aria-label="指数盘中快照">
+    <section className="ck-card ck-live-index" aria-label="指数快照">
       <div className="ck-live-index-head">
         <span className={`ck-live-dot${fresh ? ' is-live' : ''}`} aria-hidden="true" />
         <h2 className="ck-live-index-title">指数快照</h2>
