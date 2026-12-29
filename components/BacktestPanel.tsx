@@ -113,7 +113,6 @@ export default function BacktestPanel() {
         />
       ) : (
         <>
-          {/* Tab switcher */}
           <div className="px-4 sm:px-5 pt-4 sm:pt-5">
           <div className="flex items-center gap-1 mb-3">
                 <button
@@ -144,7 +143,6 @@ export default function BacktestPanel() {
                 </button>
               </div>
 
-              {/* Header */}
               <div className={cn(HEADER_GRID, "gap-2 mb-1 text-xs text-muted-foreground px-1")}>
                 <span>{tab === "industry" ? "行业" : "分数"}</span>
                 {tab === "industry" ? (
@@ -179,7 +177,6 @@ export default function BacktestPanel() {
 
           {/* 表格 body：固定高度内垂直滚动，表头常驻（行溢出不可见时滚动查看） */}
           <div className="px-4 sm:px-5 pb-4 sm:pb-5 max-h-[320px] overflow-y-auto overscroll-contain">
-              {/* Industry view */}
               {tab === "industry" &&
                 sortedIndustry.map((row) => {
                   // P2.3 可信度分层:以方向样本数(命中率分母)衡量,总事件含中性/混合会虚高精度
@@ -214,7 +211,6 @@ export default function BacktestPanel() {
                   );
                 })}
 
-              {/* Score view */}
               {tab === "score" &&
                 (byScore as BacktestRow[])
                   ?.sort((a, b) => (b.signal_score ?? 0) - (a.signal_score ?? 0))

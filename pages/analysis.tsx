@@ -334,7 +334,6 @@ export default function Analysis({
     };
   }, [doAutoRefresh, autoRefreshMs]);
 
-  // Apply industry filter first, then score/card filters on top。
   // 定位目标在展示层另行动态置顶，不能进入这里：统计与提醒只应看到当前筛选范围。
   const watchedItems = useMemo(() => filterByWatched(items), [items, filterByWatched]);
 
@@ -498,7 +497,6 @@ export default function Analysis({
     return target ? [target, ...filtered] : filtered;
   }, [threads, watchedEff, focusThreadId, focusThread]);
 
-  // Pass watched to IndustryTrendChart so it only shows watched industry lines
   const trendWatched = watchedEff.length > 0 ? watchedEff : null;
 
   // Derive available industries from heatmap for the selector(归一后;计数与回测一致口径)
@@ -682,7 +680,6 @@ export default function Analysis({
                   <div id="sentiment" className="scroll-mt-28 bg-card border rounded-card p-panel">
                     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
                       <h3 className="type-section-title">情感分布</h3>
-                      <span className="text-caption text-muted-foreground">按信号分类</span>
                     </div>
                     <p className="text-xs text-muted-foreground mb-3">
                       按信号分类看多空构成；分类下方为样本量。

@@ -1,10 +1,6 @@
 import { url } from './sina';
 import { FILTER_KEYWORDS } from './constants';
 
-/**
- * 从新浪财经 API 抓取并过滤新闻
- * @returns {Promise<Array>} 过滤后的新闻条目
- */
 export async function fetchNews() {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);

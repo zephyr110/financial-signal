@@ -369,10 +369,6 @@ if (!gotLock) {
       const url = isDev ? devUrl() : await serverManager.start();
       serverUrl = url;
       navigate();
-      // 首次启动尚无 db 时不启动调度器(管线会因缺表失败);欢迎页门控由
-      // /api/health 在 db 缺失时不触发 getDb 保证——服务端抢先建库的根源
-      // 已被切断(见 pages/api/health.ts)。用户做出选择(导入/全新开始)后
-      // restartAfterDbChange 内会无条件 startScheduler()(此时 db 必已存在)。
       maybeStartScheduler();
       // 睡眠期间定时器不累积:唤醒/解锁后按墙钟补跑一轮(是否够时长由调度器判定)。
       // 监听器只注册一次,scheduler 被重建时仍取当前实例。

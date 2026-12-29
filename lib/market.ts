@@ -420,9 +420,6 @@ export async function fetchMarketData() {
   return allRows;
 }
 
-/**
- * Save market data to DB.
- */
 export async function saveMarketData(rows) {
   const db = await getDb();
   // UTC 日期在北京时间 00:00–08:00 会落到前一天，板块快照与简报交易日就对不上。

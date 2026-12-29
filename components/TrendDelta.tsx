@@ -15,10 +15,6 @@ interface TrendDeltaProps {
  * Trend comparison indicator — shows change vs previous period.
  *
  * A股惯例：红涨绿跌（增长=红 ↑，下降=绿 ↓）
- * - positive: red up arrow
- * - negative: green down arrow
- * - zero: gray dash (持平)
- * - missing (null/undefined/NaN): renders nothing
  */
 export default function TrendDelta({
   current,

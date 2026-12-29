@@ -570,7 +570,7 @@ function LedgerBlock({ orders, fills }: { orders: PaperSummary['orders']; fills:
       <div>
         <h3 className="type-section-title">成交</h3>
         <p className="mt-0.5 text-caption leading-5 text-muted-foreground">
-          收盘计划在 16:20 按官方日线开盘价结算，盘中交易按当下快照价立即成交；成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
+          成交额 = 价 × 股数，含费成本另计。列表最多 8 笔。
         </p>
         {fills.recent.length === 0 ? (
           <EmptyState title="还没有成交">委托在 16:20 结算成交后才会出现在这里。</EmptyState>

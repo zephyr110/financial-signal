@@ -21,7 +21,6 @@ export interface AgentMessage {
   timestamp?: string;
 }
 
-/** 工具定义：schema 注入 system prompt，execute 执行。 */
 interface ToolContext {
   sessionId?: number;
   turnId?: string | null;
@@ -29,6 +28,7 @@ interface ToolContext {
   userId?: number | null;
 }
 
+/** 工具定义：schema 注入 system prompt，execute 执行。 */
 export interface ToolDefinition {
   name: string;
   description: string;

@@ -8,9 +8,6 @@ import { getSetting, SETTING_KEYS } from '../settings';
  *   - Provider 切换：全部由环境变量驱动，改 env 即可换模型/服务商，零代码改动
  *   - Consumer：lib/analyze.ts（信号筛选/实体映射/事件串联）、lib/agent/（研究 Agent）
  *
- * All values driven by environment variables with DeepSeek-compatible defaults.
- * To switch providers (OpenAI, Anthropic, etc.), change the env vars — no code changes needed.
- *
  * @env LLM_API_KEY        — API key (falls back to DEEPSEEK_API_KEY)
  * @env LLM_BASE_URL       — Base URL for chat completions endpoint (default: DeepSeek)
  * @env LLM_MODEL          — Model name (default: deepseek-v4-flash)
@@ -30,9 +27,6 @@ export const LLM_CONFIG = {
   timeoutMs: parseInt(process.env.LLM_TIMEOUT_MS, 10) || 60000,
 };
 
-/**
- * Resolve the full chat completions endpoint.
- */
 export function getChatCompletionsUrl() {
   const base = LLM_CONFIG.baseUrl.replace(/\/+$/, '');
   if (base.endsWith('/chat/completions')) return base;

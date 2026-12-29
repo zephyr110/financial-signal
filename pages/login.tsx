@@ -9,7 +9,6 @@ import { http, httpErrorMessage } from "@/lib/http/client";
 
 /**
  * 登录页（shadcn 风格：居中卡片 + 品牌 + 账号密码）。
- * 背景：项目主题——「财经信号」：细网格 + 品牌色光晕 + 抽象趋势线（明暗自适应）。
  * 登录成功后跳回 next 参数指定的页面（默认首页）。
  *
  * 桌面端首启（auth.db 无账号，/api/auth/me 返回 setupRequired）时切换为
@@ -97,9 +96,7 @@ export default function LoginPage() {
       <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-background px-gutter py-10">
         {/* 背景装饰层（极简光晕：柔和、克制，焦点在卡片） */}
         <div aria-hidden className="pointer-events-none absolute inset-0">
-          {/* 顶部品牌色大光晕 */}
           <div className="absolute -top-32 left-1/2 h-[30rem] w-[42rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
-          {/* 底部对角冷色光晕 */}
           <div className="absolute -right-24 -bottom-32 h-[26rem] w-[26rem] rounded-full bg-blue-500/10 blur-3xl" />
         </div>
 
@@ -111,7 +108,7 @@ export default function LoginPage() {
               <span className="text-display-sm font-semibold tracking-tight">财经信号</span>
             </div>
             <p className="text-center text-body text-muted-foreground">
-              个人收盘研究记录 · 数据先于判断，不构成投资建议
+              个人收盘研究记录 · 数据先于判断
             </p>
           </div>
 

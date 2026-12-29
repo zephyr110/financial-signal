@@ -45,7 +45,6 @@ export default function SignalPage({ data: ssgData, error: ssgError }) {
     return () => { cancelled = true; };
   }, [id, router.isReady, hasInitialData]);
 
-  // Loading skeleton (fallback rendering)
   if (loading) {
     return (
       <>
@@ -62,7 +61,6 @@ export default function SignalPage({ data: ssgData, error: ssgError }) {
     );
   }
 
-  // Error state
   if (error && !data) {
     return (
       <>

@@ -45,8 +45,6 @@ const TRUNCATED_REPLY_PREFIX =
 const COMPLIANCE_FEEDBACK =
   '【合规】回答中的交易建议或操作指令缺少明确的、基于数据分析的依据（如具体指标、数值与来源），或包含收益承诺。请补充可核验的数据依据与验证/失效条件、风险提示；没有数据依据时不要给出买入/卖出/加仓/目标价等指令，改为研究层面的趋势阶段、关注方向与验证条件。';
 
-// prompt 正文在 ./prompts 的 registry 中，改措辞需递增版本。
-
 import { tryParseToolCalls } from './tool-call';
 export { tryParseToolCall } from './tool-call';
 

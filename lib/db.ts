@@ -2861,7 +2861,6 @@ function clearNewsListCache(): void {
 
 // --- Analysis CRUD ---
 
-/** Insert an analysis result. */
 export async function insertAnalysis({
   news_id, signal_score, category, impact_level, industries, companies,
   sentiment, summary, deep_analysis, tags,
@@ -4336,7 +4335,6 @@ export async function getRelatedSignals(
 ) {
   const db = await getDb();
 
-  // Build LIKE clauses from industries and companies
   const conditions: string[] = [];
   const args: (string | number)[] = [];
 
@@ -4689,7 +4687,6 @@ export async function getHighScoreSignals({
 
 // ── Event Log (append-only, spec §10.2 原则2"模型可见即记录") ──
 
-/** 领域事件类型。 */
 export const EVENT_TYPES = {
   NEWS_INGESTED: 'news.ingested',
   SIGNAL_SCORED: 'signal.scored',

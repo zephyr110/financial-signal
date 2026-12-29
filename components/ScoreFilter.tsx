@@ -3,7 +3,6 @@ import { SCORE_COLORS, SCORE_LABELS } from "@/lib/constants";
 
 const SCORES = [5, 4, 3, 2, 1];
 
-// Extract bg color from SCORE_COLORS, keeping text color for readability
 function scoreBadgeStyle(score) {
   const val = SCORE_COLORS[score] || "bg-gray-400 text-white";
   const parts = val.split(" ");

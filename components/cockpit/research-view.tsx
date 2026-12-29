@@ -58,7 +58,6 @@ export function ResearchView({
   loadError,
 }: ResearchViewProps) {
   const isDemo = sourceHealth.some((source) => source.status === 'demo')
-  // 空列表时表单已就地展开；这里决定是否再给入口，三处共用同一判定
   const showJournalForm = journal.length > 0
   const showThesisForm = theses.length > 0 && !editing
   return (

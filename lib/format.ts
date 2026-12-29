@@ -23,11 +23,6 @@ export function toDate(value: Date | string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/**
- * Parse a news item's time from either published_at or create_time.
- * @param {Object} item - { published_at?, create_time? }
- * @returns {Date|null}
- */
 export function parseItemTime(item) {
   return toDate(item.published_at) ?? toDate(item.create_time);
 }
@@ -46,9 +41,6 @@ export function formatClock(date: Date | string | null | undefined, fallback = '
   return d ? clockFmt.format(d) : fallback;
 }
 
-/**
- * Format a datetime (Date | ISO | SQLite string) to HH:mm in Asia/Shanghai.
- */
 export function formatTime(date: Date | string | null | undefined) {
   return formatClock(date);
 }
@@ -71,9 +63,6 @@ export function dateKeyFromItem(item) {
   return d.toLocaleDateString('en-CA', { timeZone: TZ });
 }
 
-/**
- * Today's date key.
- */
 export function todayKey() {
   return new Date().toLocaleDateString('en-CA', { timeZone: TZ });
 }

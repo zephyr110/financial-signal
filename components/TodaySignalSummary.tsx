@@ -17,7 +17,6 @@ interface TodaySignalSummaryProps {
 export default function TodaySignalSummary({ items, totalNews: totalNewsProp }: TodaySignalSummaryProps) {
   if (!items || items.length === 0) return null;
 
-  // Count analyzed items with scores >= 3
   const analyzed = items.filter(
     (item: any) => item.analysis && item.analysis.signal_score >= 3
   );

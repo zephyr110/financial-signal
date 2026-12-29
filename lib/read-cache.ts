@@ -29,7 +29,6 @@ export function readCacheKey(parts: Array<string | number | null | undefined>): 
   return parts.map((p) => (p == null ? '' : String(p))).join('|');
 }
 
-/** 命中 TTL 则直接返回；否则执行 loader 并写入缓存 */
 export async function cachedRead<T>(
   key: string,
   ttlMs: number,

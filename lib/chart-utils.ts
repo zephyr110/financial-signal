@@ -1,5 +1,3 @@
-/** 图表的刻度计算。 */
-
 export function niceTicks(lo: number, hi: number, count: number): number[] {
   const span = hi - lo
   if (!(span > 0)) return [lo]

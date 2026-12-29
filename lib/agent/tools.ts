@@ -2,7 +2,7 @@
  * 研究 Agent — 领域工具集（spec §10.3 阶段 B）
  *
  * 把现有 3-step 管道（信号筛选/实体映射/事件串联）与 v2 数据层
- * 包装为模型可调用的工具。新增工具 = 在 TOOLS 数组追加一项。
+ * 包装为模型可调用的工具。
  */
 import type { ToolDefinition } from './types';
 import { searchSignals, getEventThreads, getEventThreadById, getIndustryHeatmap, getBacktestByIndustry } from '../db';

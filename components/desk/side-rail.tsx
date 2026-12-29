@@ -270,7 +270,6 @@ export function SideRail({ onChanged }: { onChanged?: () => void }) {
         <Tabs value={tab} onValueChange={(value) => setTab(String(value))} className="h-full gap-0">
           <div className="px-4 py-2.5">
             <TabsList className="w-full">
-              {/* 列表按 limit=20 拉取，满 20 时显示 20+，避免把「已截断」说成精确总数 */}
               <TabsTrigger value="actions" className="flex-1">动作·{tabCount(actions.length)}</TabsTrigger>
               <TabsTrigger value="projects" className="flex-1">项目·{tabCount(projects.length)}</TabsTrigger>
               <TabsTrigger value="memory" className="flex-1">记忆·{tabCount(memories.length)}</TabsTrigger>

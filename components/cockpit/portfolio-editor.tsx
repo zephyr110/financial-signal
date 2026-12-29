@@ -59,7 +59,7 @@ export function PortfolioEditor({ initialCode = '' }: { initialCode?: string }) 
     <form className="ck-card ck-form" onSubmit={(event) => void submit(event)}>
       <h2 className="ck-form-title">录入或更新持仓</h2>
       <p className="ck-form-hint">
-        同一代码再次提交会按股数加权合并，不会覆盖已有持仓；如需修正请先移除再录入。真实持仓写入独立账户，不会与示例数据混用。
+        再次提交不会覆盖已有持仓；如需修正请先移除再录入。真实持仓写入独立账户，不会与示例数据混用。
       </p>
       <div className="ck-form-row">
         <div className="ck-field">

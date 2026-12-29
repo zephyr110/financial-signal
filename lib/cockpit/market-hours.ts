@@ -229,7 +229,7 @@ export function paperStepKey(step: PaperDueStep): string {
 
 export function paperStepsDue(now = new Date()): PaperDueStep[] {
   const { weekday, minutes, date } = shanghaiClock(now)
-  // 周复盘按周期末周六幂等；周末/工作日都入队，才能在错过周六后补上同一周。
+  // 周末/工作日都入队，才能在错过周六后补上同一周。
   const weekly: PaperDueStep[] = minutes >= WEEKLY_REVIEW ? [{ type: 'paper_review_weekly', tradeDate: date }] : []
   if (weekday === 6 || weekday === 0) return weekly
   const slot = intradaySlotAtMinutes(minutes)

@@ -36,7 +36,7 @@ function normalizeSinaItem(item) {
 
 async function fetchSinaNews() {
   try {
-    const items = await fetchNews(); // reuse existing fetcher
+    const items = await fetchNews();
     return items.flatMap((item) => {
       try {
         return [normalizeSinaItem(item)];
@@ -186,7 +186,6 @@ export async function fetchLiveNews() {
     }
   }
 
-  // Sort by time desc
   all.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
   liveCache = { at: now, items: all };
   return all;
@@ -198,7 +197,6 @@ export async function archiveNews() {
   // 预填充 0：空结果/失败信源也计入统计，避免日志只含 >0 信源造成误导（C19）
   const sourceCounts: Record<string, number> = Object.fromEntries(active.map((p) => [p.id, 0]));
 
-  // Fetch from all active sources in parallel
   const results = await Promise.all(active.map((p) => p.fetch()));
 
   for (let i = 0; i < active.length; i++) {
