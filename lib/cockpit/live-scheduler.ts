@@ -177,7 +177,7 @@ const REPORT_LABEL: Record<ReportKind, string> = {
   tick: '调度器异常',
 }
 
-export interface LiveSchedulerDeps {
+interface LiveSchedulerDeps {
   now?: () => Date
   dbReady?: () => boolean | Promise<boolean>
   isTradingDay?: (date: string) => Promise<boolean>
@@ -196,7 +196,7 @@ export interface LiveSchedulerDeps {
   log?: (message: string) => void
 }
 
-export interface LiveScheduler {
+interface LiveScheduler {
   tick: () => Promise<void>
   start: () => void
   stop: () => void

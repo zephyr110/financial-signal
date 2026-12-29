@@ -12,7 +12,7 @@
  * - 回测分层无负反馈：无反馈渠道数据，恒通过并注明口径（见 METRIC_KEYS）
  */
 
-export type Verdict = 'go' | 'no-go' | 'insufficient-data';
+type Verdict = 'go' | 'no-go' | 'insufficient-data';
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   go: '通过',
@@ -21,16 +21,16 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
 };
 
 /** 5 项展示指标的 key（事件白名单见 /api/events） */
-export const METRIC_KEYS = [
+const METRIC_KEYS = [
   'watchlist_add',
   'search_query',
   'signal_click',
   'thread_expand',
   'industry_drill',
 ] as const;
-export type MetricKey = (typeof METRIC_KEYS)[number];
+type MetricKey = (typeof METRIC_KEYS)[number];
 
-export interface EventAggregate {
+interface EventAggregate {
   event_type: string;
   count: number;
   sessions: number;
@@ -42,7 +42,7 @@ export interface ValueMetrics {
   weeklyReturn: { recentSessions: number; returning: number };
 }
 
-export interface ThresholdCheck {
+interface ThresholdCheck {
   key: string;
   label: string;
   value: number; // 0-1 比率；无阈值指标为 0
@@ -51,7 +51,7 @@ export interface ThresholdCheck {
   note?: string;
 }
 
-export interface ValueReport {
+interface ValueReport {
   verdict: Verdict;
   metrics: ValueMetrics;
   checks: ThresholdCheck[];
@@ -60,7 +60,7 @@ export interface ValueReport {
   generatedAt: string;
 }
 
-export const DEFAULT_THRESHOLDS = {
+const DEFAULT_THRESHOLDS = {
   watchlistAddRate: 0.05,
   weeklyReturnRate: 0.15,
   threadExpandRate: 0.2,

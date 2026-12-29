@@ -308,7 +308,7 @@ export async function deepAnalyzeSignals(batchSize = 5, maxBatches = 2) {
 
   console.log(`[deep-analyze] Done: ${analyzed} analyzed, ${errors} errors`);
 
-  // 游标推进（语义同 analyzeUnanalyzedNews）
+  // 游标推进
   const lastId = pending[pending.length - 1].id;
   const nextCursor = Math.max(cursor, Number(lastId) || 0);
   await setPipelineCursor('deep-analyze', nextCursor);

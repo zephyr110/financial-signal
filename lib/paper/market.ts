@@ -65,7 +65,7 @@ export function sizeBuyQuantity(targetQty: number, board: PaperBoard): number {
   return floorDiv(targetQty, rule.step) * rule.step
 }
 
-export type SellQtyIssue = 'QTY_INVALID' | 'RISK_T1' | 'ODD_LOT'
+type SellQtyIssue = 'QTY_INVALID' | 'RISK_T1' | 'ODD_LOT'
 
 /** 卖出校验：可用数量来自批次（T+1），零股只允许一次清仓。 */
 export function validateSellQuantity(input: {
@@ -110,11 +110,11 @@ export function theoreticalLimitPrices(
   }
 }
 
-export type TradePriceResult =
+type TradePriceResult =
   | { ok: true; priceCents: number; slippageCents: number }
   | { ok: false; reasonCode: 'LIMIT_UP' | 'LIMIT_DOWN' | 'TRIGGER_NOT_MET' }
 
-export interface TradePriceInput {
+interface TradePriceInput {
   side: PaperSide
   openCents: number
   slippagePpm: number
@@ -210,7 +210,7 @@ export function calcDividendTax(
   return bp === 0 ? 0 : ceilDiv(grossDividendCents * bp, 10_000)
 }
 
-export interface CorporateActionShares {
+interface CorporateActionShares {
   whole: number
   remainder: number
   denominator: number
@@ -241,7 +241,7 @@ export function cashInLieuCents(
   return roundHalfUpDiv(remainder * refPriceCents, denominator)
 }
 
-export type BuyExclusion =
+type BuyExclusion =
   | 'MISSING_META' | 'BSE' | 'ST' | 'DELISTED' | 'SUSPENDED'
   | 'NEW_STOCK' | 'MISSING_ADV' | 'LOW_LIQUIDITY'
 

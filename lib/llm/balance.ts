@@ -5,14 +5,14 @@ import { getEffectiveLlmConfig } from './config';
  * 未知服务商（OpenAI、自建代理等）如实返回「不支持」，不猜测接口路径。
  */
 
-export interface BalanceEntry {
+interface BalanceEntry {
   currency: string;
   total: string;
   granted?: string;
   toppedUp?: string;
 }
 
-export interface LlmBalanceResult {
+interface LlmBalanceResult {
   configured: boolean;
   supported: boolean;
   provider: string | null;

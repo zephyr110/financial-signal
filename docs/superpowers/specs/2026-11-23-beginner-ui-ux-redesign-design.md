@@ -4,7 +4,6 @@
 - 状态：待评审（本轮只定规格，不写实现代码）
 - 关联文档：
   - 《模拟盘 MVP 产品/技术规格》：`docs/superpowers/specs/2026-11-23-paper-trading-mvp-design.md`
-  - 《政策-行业影响分析引擎》：`docs/superpowers/specs/2026-07-25-policy-industry-analysis-engine.md`
   - 项目说明：`README_CN.md`
 
 ---

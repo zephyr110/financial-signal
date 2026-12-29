@@ -44,7 +44,7 @@ type Tx = {
 
 const ACTOR = 'user'
 
-export function paperProtocolHash(protocolJson: string): string {
+function paperProtocolHash(protocolJson: string): string {
   return crypto.createHash('sha256').update(protocolJson).digest('hex')
 }
 
@@ -113,7 +113,7 @@ function normalizeConsentVersion(value?: string): string {
   return version
 }
 
-export interface PausePaperExperimentResult extends PaperExperimentRow {
+interface PausePaperExperimentResult extends PaperExperimentRow {
   canceledOrders: string[]
   revokedAuthorizations: number
 }
@@ -313,7 +313,7 @@ export async function grantPaperAuthorization(input: {
   }
 }
 
-export interface CreateDefaultPaperExperimentInput {
+interface CreateDefaultPaperExperimentInput {
   name?: string
   initialCashCents?: number
   /** 基准固定为上证指数；保留字段只为拒绝旧客户端传入其他基准。 */
@@ -449,7 +449,7 @@ function plannedEndAfterReset(old: PaperExperimentRow, now: string): string | nu
   return new Date(Date.parse(now) + span).toISOString()
 }
 
-export interface ResetPaperExperimentResult {
+interface ResetPaperExperimentResult {
   previous: PaperExperimentRow
   created: CreatedPaperExperiment
   openCardsExpired: number

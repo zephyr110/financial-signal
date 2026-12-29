@@ -74,7 +74,7 @@ export const INDUSTRY_ALIASES: Record<string, string> = {
 
 // 事件线索 related_industries 偶尔被模型写成英文 slug（常见于照抄打分 prompt 的
 // category 词表 policy / geopolitics / industry / macro 或自造英文词）。展示与匹配前翻回中文。
-export const INDUSTRY_SLUG_LABELS: Record<string, string> = {
+const INDUSTRY_SLUG_LABELS: Record<string, string> = {
   policy: '政策',
   geopolitics: '地缘政治',
   industry: '行业',
@@ -166,7 +166,7 @@ export const WATCH_TRIGGER_LABELS: Record<string, string> = {
 
 // --- 新闻信源展示名（DB/API 存 id，前端统一映射） ---
 
-export const SOURCE_LABELS: Record<string, string> = {
+const SOURCE_LABELS: Record<string, string> = {
   sina: '新浪',
   '10jqka': '同花顺',
   wallstreetcn: '华尔街见闻',
@@ -190,7 +190,7 @@ export function sourceDisplayName(source: string | null | undefined): string {
 
 // --- 证据类型展示名（落库为英文 kind） ---
 
-export const EVIDENCE_KIND_LABELS: Record<string, string> = {
+const EVIDENCE_KIND_LABELS: Record<string, string> = {
   fact: '事实',
   inference: '推断',
   counter: '反证',

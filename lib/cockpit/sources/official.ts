@@ -28,7 +28,7 @@ const MAX_CODES = 30
 
 type FetchLike = typeof fetch
 
-export interface OfficialIngestResult {
+interface OfficialIngestResult {
   tradeDate: string
   documents: number
   bySource: Record<string, number>

@@ -17,7 +17,7 @@ interface PortfolioContentProps {
   loadError?: string
 }
 
-export function pnlTone(value: number): string {
+function pnlTone(value: number): string {
   return value > 0 ? 'ck-up' : value < 0 ? 'ck-down' : 'ck-flat'
 }
 
@@ -66,7 +66,7 @@ export function PortfolioContent({ portfolio, liveQuotes = false, addCode = '', 
             <SectionHeader
               id="portfolio-summary-title"
               title="组合概览"
-              detail={`${portfolio.positions.length} 只持仓 · 金额按最新价计算（盘中优先实时快照），仅供参考`}
+              detail={`${portfolio.positions.length} 只持仓 · 金额按最新价计算`}
             />
             <div className="ck-summary-grid">
               <Card size="sm" className="ck-metric gap-0">
@@ -106,7 +106,7 @@ export function PortfolioContent({ portfolio, liveQuotes = false, addCode = '', 
             <SectionHeader
               id="risks-title"
               title="风险与约束"
-              detail="只描述组合结构，不构成买卖建议。"
+              detail="只描述组合结构。"
             />
             {portfolio.risks.length > 0 ? (
               <div className="space-y-2">

@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { cn } from "@/lib/utils";
 
-export interface ContentNavItem {
+interface ContentNavItem {
   id: string;
   label: string;
 }

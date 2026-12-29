@@ -2861,7 +2861,6 @@ function clearNewsListCache(): void {
 
 // --- Analysis CRUD ---
 
-/** Insert an analysis result. */
 export async function insertAnalysis({
   news_id, signal_score, category, impact_level, industries, companies,
   sentiment, summary, deep_analysis, tags,
@@ -3076,26 +3075,6 @@ export async function getAnalysisStats(hoursBack = 24) {
   };
     },
   );
-}
-
-/** Aggregate DB counts for the admin/stats endpoint.
- * 4 条全表 COUNT/GROUP BY,行读 ≈ 2N+2A——短缓存挡住反复调用的重复全扫。 */
-export async function getDbCounts() {
-  return cachedRead(readCacheKey(['dbCounts']), READ_CACHE_TTL.eventMetrics, async () => {
-    const db = await getDb();
-    const [totalNews, analyzedNews, bySource, byScore] = await Promise.all([
-      db.execute({ sql: 'SELECT COUNT(*) as c FROM news_archive', args: [] }),
-      db.execute({ sql: 'SELECT COUNT(*) as c FROM analysis_result', args: [] }),
-      db.execute({ sql: 'SELECT source, COUNT(*) as c FROM news_archive GROUP BY source', args: [] }),
-      db.execute({ sql: 'SELECT signal_score, COUNT(*) as c FROM analysis_result GROUP BY signal_score ORDER BY signal_score DESC', args: [] }),
-    ]);
-    return {
-      total_news: totalNews.rows[0]?.c ?? 0,
-      analyzed_news: analyzedNews.rows[0]?.c ?? 0,
-      by_source: bySource.rows,
-      by_score: byScore.rows,
-    };
-  });
 }
 
 function industryCacheKey(name: string, hoursBack: number, industries: string[] | null, extra = ''): string {
@@ -3880,7 +3859,6 @@ export async function renameAgentSession(sessionId: number, title: string): Prom
   return r.rowsAffected > 0;
 }
 
-/** 更新会话标题与更新时间。 */
 export async function touchAgentSession(sessionId: number, title?: string) {
   const db = await getDb();
   await db.execute({
@@ -4356,7 +4334,6 @@ export async function getRelatedSignals(
 ) {
   const db = await getDb();
 
-  // Build LIKE clauses from industries and companies
   const conditions: string[] = [];
   const args: (string | number)[] = [];
 
@@ -4709,7 +4686,6 @@ export async function getHighScoreSignals({
 
 // ── Event Log (append-only, spec §10.2 原则2"模型可见即记录") ──
 
-/** 领域事件类型。 */
 export const EVENT_TYPES = {
   NEWS_INGESTED: 'news.ingested',
   SIGNAL_SCORED: 'signal.scored',

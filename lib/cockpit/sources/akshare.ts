@@ -49,7 +49,7 @@ interface LimitPoolInput {
   industry: string | null
 }
 
-export interface AkshareIngestResult {
+interface AkshareIngestResult {
   configured: boolean
   tradeDate: string
   codes: number

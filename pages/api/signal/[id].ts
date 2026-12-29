@@ -22,7 +22,6 @@ export default async function handler(req, res) {
       return res.status(404).json({ error: 'Signal not found' });
     }
 
-    // Fetch related signals and backtest in parallel
     const [related, backtest] = await Promise.all([
       getRelatedSignals(
         signalId,
@@ -33,7 +32,6 @@ export default async function handler(req, res) {
       getBacktestByIndustry(30),
     ]);
 
-    // Filter backtest to only show industries relevant to this signal
     const signalIndustries: string[] = (signal as any).industries || [];
     const relevantBacktest = backtest.filter((b: any) => {
       if (!b.industry) return false;

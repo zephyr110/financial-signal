@@ -6,7 +6,6 @@ import {
   ensureSameOrigin,
   noStore,
   queryInt,
-  queryString,
   sendData,
   sendError,
 } from '../../../lib/cockpit/api'

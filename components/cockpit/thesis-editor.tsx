@@ -35,7 +35,7 @@ type EvidenceDraft = {
   observedAt: string
 }
 
-export function ThesisComposer({ initial }: { initial?: ThesisView }) {
+export function ThesisComposer({ initial, embedded = false }: { initial?: ThesisView; embedded?: boolean }) {
   const router = useRouter()
   const editing = Boolean(initial)
   const formRef = useRef<HTMLFormElement>(null)
@@ -142,8 +142,8 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
       ref={formRef}
       onSubmit={(event) => void submit(event)}
     >
-      <h2 className="ck-form-title">{editing ? '编辑研究论点' : '新建研究论点'}</h2>
-      <p className="ck-form-hint">论点只能引用已入库的证据；数字、来源与置信度不由表单以外的内容改写。</p>
+      {!embedded && <h2 className="ck-form-title">{editing ? '编辑研究论点' : '新建研究论点'}</h2>}
+      <p className="ck-form-hint">论点只能引用已入库的证据；数字、来源与置信度以表单填写为准。</p>
       <div className="ck-form-row">
         <div className="ck-field">
           <label className="ck-label" htmlFor="thesis-code">股票代码</label>
@@ -241,7 +241,7 @@ export function ThesisComposer({ initial }: { initial?: ThesisView }) {
         <div className="ck-field ck-field-full">
           <span className="ck-label">支撑 / 反方证据（条数会显示在论点卡片上）</span>
           {evidenceRows.length === 0 && (
-            <p className="ck-form-hint">还没有证据条目；支撑与反方事实都记在这里，复盘时对照。</p>
+            <p className="ck-form-hint">还没有证据条目；复盘时对照。</p>
           )}
           {evidenceRows.map((item, index) => (
             <div key={item.key} className="flex flex-col gap-2 md:flex-row md:items-center">

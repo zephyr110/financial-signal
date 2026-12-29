@@ -345,7 +345,7 @@ export function hasPartialToolProtocolToken(text: string): boolean {
 }
 
 /** 剥离原生工具协议标记：完整块整段删除；流式半截从首个残留标记截断（协议总在尾部）。 */
-export function stripToolProtocolTokens(text: string): string {
+function stripToolProtocolTokens(text: string): string {
   if (!text || !PROTOCOL_MARKER_RE.test(text)) return text;
   let s = text.replace(PROTOCOL_CALLS_BLOCK_RE, '').replace(PROTOCOL_INVOKE_BLOCK_RE, '');
   const idx = s.search(PROTOCOL_MARKER_RE);

@@ -47,7 +47,7 @@ import {
 import { createDbBackup, isOpsSkipped, runRestoreDrill } from '../ops/backup'
 import { sanitizeErrorMessage } from '../safe-json'
 import type { TaskEvent, TaskLane, TaskRecord, TaskStatus, TaskType } from './types'
-import { TASK_EVENT_TYPE_LABELS, TASK_LABEL, TASK_LANE_LABELS } from './task-labels'
+import { TASK_LABEL } from './task-labels'
 
 export const TASK_TYPES: TaskType[] = [
   'news_pipeline',
@@ -385,7 +385,7 @@ export async function queueWatchlistBackfills(limit = MAX_BACKFILLS_PER_SWEEP): 
  * 新闻管线跑完后顺带扫值守；按小时幂等，重复扫描由 trigger_key 去重兜底。
  * 附属步骤失败不能把已经完成的新闻管线任务判成失败。
  */
-export async function queueResearchWatchScan(notify = true): Promise<string | null> {
+async function queueResearchWatchScan(notify = true): Promise<string | null> {
   if (process.env.COCKPIT_DEMO === '1') return null
   try {
     const bucket = new Date().toISOString().slice(0, 13)
@@ -403,7 +403,7 @@ export async function queueResearchWatchScan(notify = true): Promise<string | nu
 }
 
 /** 每个交易日最多自动巡检一次，模型调用次数另受每日上限约束。 */
-export async function queueAutoThesisAudit(tradeDate: string, notify = true): Promise<string | null> {
+async function queueAutoThesisAudit(tradeDate: string, notify = true): Promise<string | null> {
   if (process.env.COCKPIT_DEMO === '1') return null
   try {
     const task = await enqueueTask({

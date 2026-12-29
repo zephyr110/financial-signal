@@ -1,7 +1,7 @@
 import { getDb } from '../db'
 
 /** 研究池上限：免费源逐只拉日线的成本上限，同时也是投研台行业聚合的关注范围。 */
-export const MAX_UNIVERSE_CODES = 60
+const MAX_UNIVERSE_CODES = 60
 
 /**
  * 研究池：自选 ∪ 非演示账户的持仓（shares > 0）。

@@ -134,7 +134,6 @@ export default function Home({ todayItems: ssgToday, todayTotal: ssgTodayTotal =
     }
   }, []);
 
-  // Only auto-refresh if SSG returned no data (cold start)
   // 欢迎页展示期间不拉取数据:fetch /api/news 会触发 server 侧 getDb() 建库,
   // 与 getInfo 的 imported 判定竞态(抢先建出的空库使欢迎页永不出现)。
   // welcomeChecked 前置:挂载期 getInfo 判定完成前不发请求(abort 救不回

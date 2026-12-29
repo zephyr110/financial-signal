@@ -27,7 +27,7 @@ import type {
 type Row = Record<string, unknown>
 
 export const MANUAL_BUDGET: InvestigationBudget = { maxSteps: 8, timeoutMs: 90_000 }
-export const AUTO_BUDGET: InvestigationBudget = { maxSteps: 6, timeoutMs: 45_000 }
+const AUTO_BUDGET: InvestigationBudget = { maxSteps: 6, timeoutMs: 45_000 }
 
 const AUTO_MIN_SCORE = 3
 const MAX_CONCLUSION_CHARS = 700
@@ -437,7 +437,7 @@ function withCitations(text: string, refs: EvidenceRef[]): string {
   return `${text.trim().slice(0, MAX_CONCLUSION_CHARS)}\n\n证据引用：\n${citations || '- 无可用证据'}`
 }
 
-export interface RunInvestigationOptions {
+interface RunInvestigationOptions {
   onProgress?: (progress: number, label: string) => void | Promise<void>
 }
 

@@ -10,8 +10,8 @@
  */
 export type BacktestTier = 'sufficient' | 'reference' | 'accumulating';
 
-export const TIER_MIN_SAMPLES = 30;
-export const TIER_REFERENCE_MIN = 10;
+const TIER_MIN_SAMPLES = 30;
+const TIER_REFERENCE_MIN = 10;
 
 export function getBacktestTier(samples: number): BacktestTier {
   if (samples >= TIER_MIN_SAMPLES) return 'sufficient';

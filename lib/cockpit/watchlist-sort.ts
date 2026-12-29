@@ -16,7 +16,7 @@ export function sortWatchlistItems(items: WatchlistItem[], sort: WatchlistSort):
   })
 }
 
-export interface WatchlistGroup {
+interface WatchlistGroup {
   industry: string
   items: WatchlistItem[]
 }

@@ -45,13 +45,13 @@ export default function PaperAgentPage({ dashboard, sourceHealth, loadError }: A
   return (
     <>
       <Head>
-        <title>投资顾问 · 财经信号</title>
+        <title>投资顾问战绩 · 财经信号</title>
         <meta name="description" content="模拟盘投资顾问 agent：每日计划、决策依据、成交与事后正确率回溯" />
       </Head>
       <CockpitShell
         title="投资顾问"
         eyebrow="模拟盘 · 决策审计"
-        subtitle="每一个判断都留下当时的行情、证据、反证与证伪条件；事后按 T+1/5/20 对账，先看正确率，再看收益。"
+        subtitle="每一个判断都留下当时的行情、证据、反证与证伪条件；事后按 T+1/5/20 对账。"
         asOf={dashboard?.generatedAt}
         sourceHealth={sourceHealth}
         headerAction={

@@ -25,9 +25,9 @@ import {
 
 type Row = Record<string, unknown>
 
-export const AUDIT_PROMPT_VERSION = 'thesis-audit-v1'
-export const MAX_AUDITS_PER_RUN = 3
-export const AUTO_AUDIT_LIMIT = 2
+const AUDIT_PROMPT_VERSION = 'thesis-audit-v1'
+const MAX_AUDITS_PER_RUN = 3
+const AUTO_AUDIT_LIMIT = 2
 const MAX_LLM_AUDITS_PER_DAY = 6
 const REUSE_WINDOW_MS = 12 * 3600_000
 const AUDIT_TIMEOUT_MS = 30_000
@@ -63,7 +63,7 @@ interface EvidenceRef extends ThesisAuditEvidenceView {
   direction?: string
 }
 
-export interface ThesisAuditRunResult {
+interface ThesisAuditRunResult {
   /** 本次新生成的巡检（含证据不足的确定性结论）。 */
   audits: ThesisAuditView[]
   /** 12h 内已有巡检，直接复用，未产生模型调用。 */

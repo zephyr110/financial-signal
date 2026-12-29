@@ -6,7 +6,6 @@
 - 关联文档：
   - 项目说明：`README_CN.md`
   - 《新手友好的 UI/UX 全面重构规格》：`docs/superpowers/specs/2026-11-23-beginner-ui-ux-redesign-design.md`
-  - 《政策-行业影响分析引擎》：`docs/superpowers/specs/2026-07-25-policy-industry-analysis-engine.md`
 
 ---
 

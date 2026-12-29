@@ -15,9 +15,9 @@ import { hasTushareToken, ingestTushare } from './tushare'
  * 免费源也不可用时最后试 AKShare 侧车。免费源永远不覆盖同键的 T0/T1 行情。
  */
 
-export type MarketSource = 'tushare' | FreeSourceId | 'akshare' | 'mixed'
+type MarketSource = 'tushare' | FreeSourceId | 'akshare' | 'mixed'
 
-export interface MarketIngestResult {
+interface MarketIngestResult {
   tradeDate: string
   source: MarketSource
   fallbackFromTushare: boolean

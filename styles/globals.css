@@ -59,9 +59,6 @@
     --type-size-hero: clamp(20px, 5vw, 26px);
     --type-size-metric: clamp(20px, 4.8vw, 27px);
     --type-size-metric-sm: clamp(17px, 4.6vw, 21px);
-    --type-size-index: clamp(15px, 4vw, 20px);
-    --type-size-index-wide: 23px;
-    --type-size-index-compact: 21px;
     --type-size-live-index: 24px;
     --type-size-live-index-sm: 22px;
 
@@ -181,7 +178,7 @@
 
   /* 字号工具类：text-micro / text-caption / text-body-sm / text-body / text-title-sm /
      text-title / text-heading / text-display-sm / text-display / text-display-lg / text-price /
-     text-hero / text-metric / text-metric-sm / text-index。自带成对行高，单用也有稳定基线；
+     text-hero / text-metric / text-metric-sm。自带成对行高，单用也有稳定基线；
      需要更紧/更松时用 leading-* 覆盖，字重另跟 font-* 或语义类。 */
   --text-micro: var(--type-size-micro);
   --text-micro--line-height: var(--type-leading-snug);
@@ -211,8 +208,6 @@
   --text-metric--line-height: var(--type-leading-tight);
   --text-metric-sm: var(--type-size-metric-sm);
   --text-metric-sm--line-height: var(--type-leading-tight);
-  --text-index: var(--type-size-index);
-  --text-index--line-height: var(--type-leading-tight);
 }
 
 /* 间距 / 圆角 token（全站唯一来源；JSX 用命名工具类，cockpit.css 直接 var()）。
@@ -280,39 +275,15 @@
     line-height: var(--type-leading-normal);
     color: var(--foreground);
   }
-  .type-subtitle {
-    font-size: var(--type-size-body-sm);
-    font-weight: var(--type-weight-normal);
-    line-height: var(--type-leading-normal);
-    color: var(--muted-foreground);
-  }
   .type-body {
     font-size: var(--type-size-body);
     font-weight: var(--type-weight-normal);
     line-height: var(--type-leading-relaxed);
     color: var(--foreground);
   }
-  .type-body-sm {
-    font-size: var(--type-size-body-sm);
-    font-weight: var(--type-weight-normal);
-    line-height: var(--type-leading-dense);
-    color: var(--foreground);
-  }
   .type-caption {
     font-size: var(--type-size-caption);
     font-weight: var(--type-weight-normal);
-    line-height: var(--type-leading-normal);
-    color: var(--muted-foreground);
-  }
-  .type-micro {
-    font-size: var(--type-size-micro);
-    font-weight: var(--type-weight-medium);
-    line-height: var(--type-leading-snug);
-    color: var(--muted-foreground);
-  }
-  .type-label {
-    font-size: var(--type-size-body-sm);
-    font-weight: var(--type-weight-medium);
     line-height: var(--type-leading-normal);
     color: var(--muted-foreground);
   }
@@ -323,8 +294,7 @@
     color: var(--tooltip-foreground);
   }
   .type-metric,
-  .type-metric-sm,
-  .type-price {
+  .type-metric-sm {
     font-weight: var(--type-weight-semibold);
     line-height: var(--type-leading-tight);
     font-variant-numeric: tabular-nums;
@@ -337,10 +307,6 @@
   .type-metric-sm {
     font-size: var(--type-size-metric-sm);
     letter-spacing: var(--type-tracking-tight);
-  }
-  .type-price {
-    font-size: var(--type-size-display-lg);
-    letter-spacing: var(--type-tracking-tighter);
   }
 }
 

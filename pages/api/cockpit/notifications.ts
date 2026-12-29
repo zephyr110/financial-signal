@@ -4,7 +4,6 @@ import {
   ensureMethod,
   ensureSameOrigin,
   queryInt,
-  queryString,
   sendData,
   sendError,
 } from '../../../lib/cockpit/api'

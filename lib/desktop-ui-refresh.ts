@@ -5,7 +5,7 @@
 
 import { aSharePhase, msUntilNextPhaseBoundary } from './cockpit/market-hours'
 
-export type UiRefreshInterval = 'auto' | '30' | '60' | '300'
+type UiRefreshInterval = 'auto' | '30' | '60' | '300'
 
 export interface UiRefreshConfig {
   enabled: boolean

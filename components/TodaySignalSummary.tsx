@@ -17,7 +17,6 @@ interface TodaySignalSummaryProps {
 export default function TodaySignalSummary({ items, totalNews: totalNewsProp }: TodaySignalSummaryProps) {
   if (!items || items.length === 0) return null;
 
-  // Count analyzed items with scores >= 3
   const analyzed = items.filter(
     (item: any) => item.analysis && item.analysis.signal_score >= 3
   );
@@ -49,7 +48,7 @@ export default function TodaySignalSummary({ items, totalNews: totalNewsProp }: 
         </span>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
           <span className="text-sm text-muted-foreground">
-            {truncated ? `今日共 ${totalNews} 条快讯，最新 ${loadedNews} 条中 AI 识别` : `${totalNews} 条快讯中，AI 识别`}{" "}
+            {truncated ? `今日共 ${totalNews} 条快讯（最新 ${loadedNews} 条）· AI 识别` : `${totalNews} 条快讯 · AI 识别`}{" "}
             <span className="font-semibold text-foreground">
               {analyzed.length} 条值得关注信号
             </span>

@@ -51,7 +51,7 @@ function num(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback
 }
 
-export interface PaperOrderRow {
+interface PaperOrderRow {
   id: string
   experimentId: string
   accountId: string
@@ -80,7 +80,7 @@ export interface PaperOrderRow {
   updatedAt: string
 }
 
-export interface PaperCardRow {
+interface PaperCardRow {
   id: string
   experimentId: string
   version: number
@@ -223,14 +223,14 @@ async function insertCardEvent(
   })
 }
 
-export interface ReservationRequest {
+interface ReservationRequest {
   kind: 'cash' | 'shares'
   amountCents?: number
   qty?: number
   symbolCode?: string
 }
 
-export interface ConfirmPaperOrderInput {
+interface ConfirmPaperOrderInput {
   id?: string
   experimentId?: string
   accountId: string
@@ -255,7 +255,7 @@ export interface ConfirmPaperOrderInput {
   mutateCard?: boolean
 }
 
-export interface ConfirmPaperOrderResult {
+interface ConfirmPaperOrderResult {
   order: PaperOrderRow
   replayed: boolean
 }
@@ -675,14 +675,14 @@ export async function freezePaperOrders(input: {
   return r.rowsAffected ?? 0
 }
 
-export interface SettlePaperOrderResult {
+interface SettlePaperOrderResult {
   applied: boolean
   orderId: string
   reason?: 'NOT_PENDING' | 'ACCOUNT_INACTIVE' | 'STATE_CHANGED' | 'FATAL_LEDGER' | 'ERROR'
   decision?: SettlementDecision
 }
 
-export interface PaperFillWrite {
+interface PaperFillWrite {
   id: string
   orderId: string
   experimentId: string
@@ -1090,7 +1090,7 @@ export async function settlePaperOrder(input: {
   return { applied: true, orderId: order.id, decision }
 }
 
-export interface SettleBatchResult {
+interface SettleBatchResult {
   settled: number
   failed: number
   skipped: number

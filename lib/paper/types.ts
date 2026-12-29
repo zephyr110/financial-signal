@@ -85,7 +85,7 @@ export interface DividendTaxPolicy {
  * 核心-卫星分账：卫星仓是允许持股的部分，其余资金保持现金作为核心仓。
  * 只在主账户（agent 决策）执行；影子账户与规则卡维持原口径。
  */
-export interface SleevePolicy {
+interface SleevePolicy {
   /** 卫星仓占总权益上限（bp）。 */
   satelliteBp: number
   /** 卫星内单票占净值上限（bp）。 */
@@ -112,7 +112,7 @@ export interface RiskPolicy {
   sleeve?: SleevePolicy
 }
 
-export interface CardRulesPolicy {
+interface CardRulesPolicy {
   /** 证据分权重（合计 100）；输入是 0–1 的归一化证据强度。 */
   confidenceWeights: {
     policyEvent: number

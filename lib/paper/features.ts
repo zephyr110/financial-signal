@@ -41,7 +41,7 @@ interface IndustryStats {
   aboveMa20: number
 }
 
-export interface PaperFeatureBundle {
+interface PaperFeatureBundle {
   tradeDate: string
   gate: MarketGateResult
   gateFacts: {
@@ -239,7 +239,7 @@ async function loadBreadth(tradeDate: string): Promise<number | null> {
   return total > 0 ? (breadth.up ?? 0) / total : null
 }
 
-export async function loadPaperMarketGate(input: {
+async function loadPaperMarketGate(input: {
   tradeDate: string
   policy: PaperPolicy
 }): Promise<{ gate: MarketGateResult; facts: PaperFeatureBundle['gateFacts']; quality: DataQuality }> {

@@ -16,7 +16,7 @@ import {
 
 export { addCalendarDays, weekdayOf }
 
-export function nextWeekday(dateExclusive: string): string {
+function nextWeekday(dateExclusive: string): string {
   let cursor = addCalendarDays(dateExclusive, 1)
   while (isWeekendDate(cursor)) cursor = addCalendarDays(cursor, 1)
   return cursor

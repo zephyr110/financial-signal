@@ -5,7 +5,7 @@ import { getDb, pruneEventLog } from '../../lib/db';
  * POST /api/events  { events: [{ name, payload, ts, session }] }
  *
  * 设计：
- * - 事件名白名单（P2.1 五个事件；后续扩展在此登记）
+ * - 事件名白名单（后续扩展在此登记）
  * - payload 内嵌 ts/session 后整体 JSON 化存 payload 列（事件结构自描述，
  *   查询按 payload 字段展开，不新增列）
  * - 单条失败不阻断整批；端点无状态，重复投递由幂等性不敏感（计数事件，可容忍少量重复）

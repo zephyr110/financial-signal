@@ -101,7 +101,7 @@ export interface Turnover {
   source: SourceRef
 }
 
-export interface LeveragePoint {
+interface LeveragePoint {
   date: string
   /** 两融余额（亿元）。 */
   value: number
@@ -136,7 +136,7 @@ export interface LeverageView {
   source: SourceRef
 }
 
-export interface PersonalImpact {
+interface PersonalImpact {
   code: string
   name: string
   headline: string

@@ -6,7 +6,7 @@ import { industryDisplayList } from '../constants'
 export type ProjectStatus = 'active' | 'archived'
 export type ProjectItemKind = 'note' | 'evidence' | 'judgment' | 'document' | 'symbol'
 
-export interface ProjectItemView {
+interface ProjectItemView {
   kind: ProjectItemKind
   refId: string
   title?: string

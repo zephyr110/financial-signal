@@ -7,7 +7,7 @@ type DbLike = {
   execute: (stmt: { sql: string; args?: unknown[] }) => Promise<{ rows: unknown[] }>
 }
 
-export interface DocumentSearchRow {
+interface DocumentSearchRow {
   id: string
   title: string
   source_id: string

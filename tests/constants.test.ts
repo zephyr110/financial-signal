@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   FILTER_KEYWORDS,
-  CATEGORY_LABELS, CATEGORY_COLORS, SCORE_COLORS, SCORE_TO_IMPACT,
+  CATEGORY_LABELS, SCORE_COLORS, SCORE_TO_IMPACT,
   industryDisplayName, localizeIndustrySlug,
   sourceDisplayName,
 } from '../lib/constants'

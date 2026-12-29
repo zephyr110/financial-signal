@@ -21,7 +21,6 @@ import {
  * 口径只认已落库的 paper_agent_outcomes；没有结果就显示“待评估”，不做推断。
  */
 
-type Row = Record<string, unknown>
 const str = (v: unknown): string => (v == null ? '' : String(v))
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const maybeNum = (v: unknown): number | null => (v == null ? null : Number(v))
@@ -31,7 +30,7 @@ const DISPLAY_DECISIONS = 80
 const RUNS_SHOWN = 30
 const OUTCOME_QUERY_CHUNK = 400
 
-export interface AgentOutcomeView {
+interface AgentOutcomeView {
   horizonDays: AgentHorizon
   entryDate: string | null
   evaluateDate: string | null
@@ -105,7 +104,7 @@ export interface AgentHorizonAccuracy {
   byConviction: AgentAccuracyBucket[]
 }
 
-export interface AgentRunSummaryView {
+interface AgentRunSummaryView {
   id: string
   barsDate: string
   planTradeDate: string
@@ -161,7 +160,7 @@ function avg(values: number[]): number | null {
 }
 
 /** 单个指标已评估样本少于该数时只报计数（规格 §10.5）。 */
-export const MIN_METRIC_SAMPLES = 5
+const MIN_METRIC_SAMPLES = 5
 
 function rate(hits: number, total: number): number | null {
   if (!total || total < MIN_METRIC_SAMPLES) return null

@@ -92,7 +92,7 @@ interface LimitPoolItem {
   industry: string | null
 }
 
-export interface FreeIngestResult {
+interface FreeIngestResult {
   tradeDate: string
   source: FreeSourceId | 'mixed'
   bars: number
@@ -112,7 +112,7 @@ export interface FreeIngestResult {
   warnings: string[]
 }
 
-export interface FreePoolResult {
+interface FreePoolResult {
   available: boolean
   limitUp: number
   limitDown: number
@@ -120,7 +120,7 @@ export interface FreePoolResult {
   warnings: string[]
 }
 
-export interface FreeSymbolResult {
+interface FreeSymbolResult {
   code: string
   tradeDate: string
   bars: number
@@ -193,11 +193,6 @@ async function reportLog(log: ProviderLog): Promise<void> {
 
 function str(value: unknown): string {
   return value == null ? '' : String(value)
-}
-
-function num(value: unknown): number {
-  const n = Number(value)
-  return Number.isFinite(n) ? n : 0
 }
 
 function optNum(value: unknown): number | null {

@@ -29,7 +29,7 @@ import { loadAgentContext, estimateContextTokens, loadAgentMemoryPrompt } from '
 import { loadPersonalContextPrompt } from './personal-context';
 import { looksLikeJson, parseJsonLike, formatFinalAnswer, hasToolProtocolTokens, hasPartialToolProtocolToken, parseToolMarkupCalls, stripToolProtocolFromAnswer, validateToolArgs } from './format';
 import { getAgentMaxSteps, MAX_CORRECTION_STEPS } from './limits';
-import { AGENT_SYSTEM_PROMPT, buildAgentSystemPrompt } from './prompts';
+import { buildAgentSystemPrompt } from './prompts';
 import { acquireAgentSessionLock } from './lock';
 import { findActionableTradeInstruction } from '../cockpit/validators';
 import { sanitizeErrorMessage, sanitizeToolSummary } from '../safe-json';
@@ -45,12 +45,10 @@ const TRUNCATED_REPLY_PREFIX =
 const COMPLIANCE_FEEDBACK =
   '【合规】回答中的交易建议或操作指令缺少明确的、基于数据分析的依据（如具体指标、数值与来源），或包含收益承诺。请补充可核验的数据依据与验证/失效条件、风险提示；没有数据依据时不要给出买入/卖出/加仓/目标价等指令，改为研究层面的趋势阶段、关注方向与验证条件。';
 
-// prompt 正文在 ./prompts 的 registry 中，改措辞需递增版本。
-
 import { tryParseToolCalls } from './tool-call';
 export { tryParseToolCall } from './tool-call';
 
-export interface RunTurnOptions {
+interface RunTurnOptions {
   sessionId?: number;
   /** 当前登录账号；null/未提供时沿用 legacy 全局作用域 */
   userId?: number | null;
@@ -65,7 +63,7 @@ export interface RunTurnOptions {
   onEvent?: (event: AgentTurnEvent) => void;
 }
 
-export type AgentTurnEvent =
+type AgentTurnEvent =
   | { type: 'context_compact_start'; messageCount: number }
   | { type: 'context_compact_end'; messageCount: number; summary: string; failed?: boolean }
   | { type: 'tool_start'; tool: string; args: Record<string, unknown> }
@@ -86,7 +84,7 @@ export type AgentTurnEvent =
       stats: AgentTurnStats;
     };
 
-export interface AgentTurnStats {
+interface AgentTurnStats {
   promptTokens: number;
   completionTokens: number;
   cachedTokens: number;

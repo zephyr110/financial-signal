@@ -151,7 +151,7 @@ export default function WatchlistPage({
       <CockpitShell
         title="自选持仓"
         subtitle={isPortfolio
-          ? '先看暴露与集中度，再看浮动盈亏；缺价持仓不计入'
+          ? '先看暴露与集中度，再看浮动盈亏'
           : '只放需要持续验证的个股；价格是事实，论点状态是解释'}
         isDemo={isDemo}
         sourceHealth={sourceHealth}

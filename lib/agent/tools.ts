@@ -2,7 +2,7 @@
  * 研究 Agent — 领域工具集（spec §10.3 阶段 B）
  *
  * 把现有 3-step 管道（信号筛选/实体映射/事件串联）与 v2 数据层
- * 包装为模型可调用的工具。新增工具 = 在 TOOLS 数组追加一项。
+ * 包装为模型可调用的工具。
  */
 import type { ToolDefinition } from './types';
 import { searchSignals, getEventThreads, getEventThreadById, getIndustryHeatmap, getBacktestByIndustry } from '../db';
@@ -468,7 +468,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
  * 联网搜索按轮次开关：只有用户在本轮打开「联网」时才注入，避免默认消耗
  * 外部搜索额度，也避免模型在本地信号足够时滥用。
  */
-export const WEB_SEARCH_TOOL: ToolDefinition = {
+const WEB_SEARCH_TOOL: ToolDefinition = {
   name: 'web_search',
   description:
     '联网搜索最新的财经新闻、股市行情与政策信息（第三方网页）。' +
@@ -493,7 +493,7 @@ export const WEB_SEARCH_TOOL: ToolDefinition = {
   },
 };
 
-export interface ToolScope {
+interface ToolScope {
   /** 本轮是否允许联网搜索 */
   webSearch?: boolean;
 }

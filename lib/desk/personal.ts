@@ -1,6 +1,6 @@
 import { getDb } from '../db'
 
-export interface PersonalIndustrySets {
+interface PersonalIndustrySets {
   holdings: Set<string>
   watchlist: Set<string>
 }

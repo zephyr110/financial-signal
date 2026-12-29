@@ -3,7 +3,7 @@ export const EVIDENCE_DIRECTIONS = ['support', 'oppose', 'neutral'] as const
 
 export type EvidenceDirection = (typeof EVIDENCE_DIRECTIONS)[number]
 
-export const EVIDENCE_DIRECTION_LABELS: Record<EvidenceDirection, string> = {
+const EVIDENCE_DIRECTION_LABELS: Record<EvidenceDirection, string> = {
   support: '支撑',
   oppose: '反方',
   neutral: '中性',

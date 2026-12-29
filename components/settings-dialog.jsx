@@ -346,7 +346,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
       setStorageBackend(storage.backend === "turso" ? "turso" : "local");
       setTursoUrl("");
       setClearTursoToken(false);
-      setOkMsg("已保存");
+      setOkMsg("已保存，约 30 秒内热生效");
       // 模型/接口/Key 可能刚变，按新的生效配置重查余额
       loadBalance();
     } catch (error) {
@@ -584,7 +584,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                         <Wallet className="size-4 text-muted-foreground" />
                         投资顾问引导
                       </p>
-                      <p className="mt-1 text-xs text-muted-foreground">重看本金、授权与风控档位的四步说明；不会改动当前实验。</p>
+                      <p className="mt-1 text-xs text-muted-foreground">本金、授权与风控档位的四步说明；不会改动当前实验。</p>
                     </div>
                     <Button
                       type="button"
@@ -621,7 +621,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                           type="password"
                           value={currentPassword}
                           onChange={(e) => setCurrentPassword(e.target.value)}
-                          placeholder="输入当前密码以确认修改"
+                          placeholder="输入当前密码"
                           autoComplete="current-password"
                           disabled={!loaded}
                           className="bg-background"
@@ -634,7 +634,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                           type="password"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          placeholder="至少 6 位；留空则不修改"
+                          placeholder="至少 6 位"
                           autoComplete="new-password"
                           disabled={!loaded}
                           className="bg-background"
@@ -739,7 +739,6 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                           className="gap-1.5 text-muted-foreground"
                           onClick={loadBalance}
                           disabled={balanceLoading || !loaded}
-                          title="重新查询余额"
                         >
                           {balanceLoading ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
                           刷新
@@ -775,7 +774,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                         <p className="text-xs text-muted-foreground">打开设置后自动查询。</p>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground">模型/接口/Key 保存在应用内（app_settings 表），保存后约 30 秒内热生效，无需重启。</p>
+                    <p className="text-xs text-muted-foreground">模型/接口/Key 保存在应用内（app_settings 表）。</p>
                     {saveButton(saveSettings, settingsUnavailable)}
                   </div>
                 </section>
@@ -825,7 +824,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      自动：按已配置的 BOCHA_API_KEY / TAVILY_API_KEY 推断（优先博查）。这里填搜索服务商的 Key，不是模型 API Key；仅在研究助手打开「联网」开关后调用；保存后约 30 秒内热生效。
+                      自动：按已配置的 BOCHA_API_KEY / TAVILY_API_KEY 推断（优先博查）。这里填搜索服务商的 Key，不是模型 API Key；仅在研究助手打开「联网」开关后调用。
                     </p>
                     {saveButton(saveSettings, settingsUnavailable)}
                   </div>
@@ -925,14 +924,14 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     )}
                     {storageLoadFailed && (
                       <p className="text-xs text-destructive">
-                        读取存储配置失败，保存已锁定以免覆盖现有 Turso 凭据；请关闭设置后重试。
+                        保存已锁定，以免覆盖现有 Turso 凭据；请关闭设置后重试。
                       </p>
                     )}
                     {storage.restartRequired && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">存储选择已保存，重启应用后生效。</p>
+                      <p className="text-xs text-amber-600 dark:text-amber-400">重启应用后生效。</p>
                     )}
                     <p className="text-xs text-muted-foreground">
-                      默认使用本地 SQLite（news_archive.db），不消耗云端额度。切换到 Turso 后需重启；云端是独立空库，不会自动迁移或同步本地数据。
+                      本地库是 SQLite（news_archive.db）。切换到 Turso 后需重启；云端是独立空库，不会自动迁移或同步本地数据。
                     </p>
                     {saveButton(saveStorage, storage.locked || storageLoadFailed)}
                   </div>
@@ -950,7 +949,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                         {tushareTokenSet && clearButton("tushareToken")}
                       </div>
                     </div>
-                    <p className="text-xs text-muted-foreground">Tushare 只提供 T1 行情/交易日历；官方公告与政策直接取交易所、巨潮、证监会页面。Token 保存后约 30 秒热生效。</p>
+                    <p className="text-xs text-muted-foreground">Tushare 只提供 T1 行情/交易日历；官方公告与政策直接取交易所、巨潮、证监会页面。</p>
                     {saveButton(saveSettings, settingsUnavailable)}
                   </div>
 
@@ -967,7 +966,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       onEnabled={(value) => setUiRefresh((s) => ({ ...s, enabled: value }))}
                       toggleCopy={[
                         [true, "开启", "所有面板按同一节拍刷新"],
-                        [false, "暂停", "仅保留手动刷新"],
+                        [false, "暂停", "停止自动重读"],
                       ]}
                       intervalId="ui-refresh-interval"
                       intervalLabel="刷新间隔"
@@ -975,7 +974,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       onInterval={(value) => setUiRefresh((s) => ({ ...s, interval: value }))}
                       intervalOptions={UI_REFRESH_OPTIONS}
                       disabled={!loaded}
-                      description="所有面板在同一时刻重读本地数据库，持仓与自选按盘中实时价估值，避免各面板口径错位。暂停只影响界面读取，内置调度照常入库；Web 端不受此设置影响。"
+                      description="持仓与自选按盘中实时价估值，避免各面板口径错位。暂停只影响界面读取，内置调度照常入库。"
                       save={saveButton(saveUiRefresh, !uiRefresh)}
                     />
                   ) : null}
@@ -1007,7 +1006,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                     <div className="rounded-control bg-muted p-4">
                       <p className="text-sm font-medium">Web 部署无常驻调度</p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        请用外部 Cron 调用 /api/cron/*，或在桌面版使用内置调度。数据库仍默认存本地（Vercel 除外）。
+                        请用外部 Cron 调用 /api/cron/*，或在桌面版使用内置调度。
                       </p>
                     </div>
                   )}
@@ -1027,7 +1026,7 @@ export default function SettingsDialog({ open, onOpenChange, username, onAccount
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      仅在使用 Vercel Cron / QStash / GitHub Actions 触发时需要；桌面端内置调度无需填写。保存在应用内，约 30 秒内热生效。
+                      仅在使用 Vercel Cron / QStash / GitHub Actions 触发时需要；桌面端内置调度无需填写。
                     </p>
                     {saveButton(saveSettings, settingsUnavailable)}
                   </div>

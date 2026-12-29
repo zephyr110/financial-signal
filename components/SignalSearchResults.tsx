@@ -38,7 +38,6 @@ export default function SignalSearchResults({
   onLoadMore,
   loadingMore,
 }: SignalSearchResultsProps) {
-  // Loading state
   if (loading) {
     return (
       <div className="flex min-h-40 items-center justify-center gap-2 text-muted-foreground">
@@ -48,7 +47,6 @@ export default function SignalSearchResults({
     );
   }
 
-  // Empty state
   if (!loading && query && results.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 gap-2 text-muted-foreground">
@@ -65,11 +63,10 @@ export default function SignalSearchResults({
 
   return (
     <div>
-      {/* Result count */}
       <div className="flex items-center gap-2 mb-3">
-        <h3 className="type-section-title">
-          搜索结果 ({total})
-        </h3>
+        <span className="text-caption text-muted-foreground">
+          共 {total} 条
+        </span>
         {query && (
           <span className="text-caption text-muted-foreground">
             「{query}」
@@ -77,7 +74,6 @@ export default function SignalSearchResults({
         )}
       </div>
 
-      {/* Result list */}
       <div className="space-y-3">
         {results.map((item) => {
           const timeStr = formatSearchTime(item.published_at);
@@ -123,7 +119,6 @@ export default function SignalSearchResults({
         })}
       </div>
 
-      {/* Load more */}
       {hasMore && (
         <div className="flex justify-center mt-4">
           <button

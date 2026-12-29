@@ -22,7 +22,7 @@ const BOARD_EXCHANGE: Record<PaperBoard, 'SH' | 'SZ' | 'BJ'> = {
   fund_sz: 'SZ',
 }
 
-export interface PaperMetaSyncResult {
+interface PaperMetaSyncResult {
   symbols: string[]
   inserted: number
   closed: number
@@ -37,7 +37,7 @@ function isStName(name: string): boolean {
 }
 
 /** 当前宇宙 = 实验池 ∪ 各账户持仓；实验池为空时回落到研究池（自选 ∪ 持仓）。 */
-export async function loadPaperUniverse(input: {
+async function loadPaperUniverse(input: {
   experimentId?: string | null
   limit?: number
 } = {}): Promise<{ symbols: string[]; holdings: Set<string>; pooled: string[] }> {

@@ -53,13 +53,11 @@ interface Props {
 }
 
 export default function NewsList({ todayItems, pastDates }: Props) {
-  // Past date states: { [date]: { loading: bool, items: any[], total?: number } }
   const [todayCollapsed, setTodayCollapsed] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
 
   const [pastState, setPastState] = useState<Record<string, { loading: boolean; items: any[]; total?: number }>>({});
 
-  // All past dates collapsed by default
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const d of pastDates) init[d] = true;
@@ -104,7 +102,6 @@ export default function NewsList({ todayItems, pastDates }: Props) {
     const isCollapsed = collapsed[date];
 
     if (isCollapsed && !pastState[date]) {
-      // First expand — fetch data for this date
       setCollapsed(prev => ({ ...prev, [date]: false }));
       setPastState(prev => ({ ...prev, [date]: { loading: true, items: [] } }));
       try {
@@ -120,7 +117,6 @@ export default function NewsList({ todayItems, pastDates }: Props) {
         if (!(error instanceof HttpError)) setCollapsed(prev => ({ ...prev, [date]: true }));
       }
     } else {
-      // Toggle collapse
       setCollapsed(prev => ({ ...prev, [date]: !prev[date] }));
     }
   };
@@ -174,7 +170,6 @@ export default function NewsList({ todayItems, pastDates }: Props) {
         <div className="absolute left-[7px] top-2 bottom-2 w-px bg-border" aria-hidden />
 
         <div className="space-y-6">
-          {/* Today — toggleable, default expanded */}
           {todayGroups.map((group) => (
             <section key={group.date} className="relative pl-6">
               <button
@@ -225,7 +220,6 @@ export default function NewsList({ todayItems, pastDates }: Props) {
             </section>
           ))}
 
-          {/* Past dates — collapsed, lazy load on expand */}
           {pastDates.map((date) => {
             const isCollapsed = collapsed[date];
             const state = pastState[date];

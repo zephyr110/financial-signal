@@ -32,7 +32,7 @@ export function statusTone(status: string): Tone {
   return 'neutral'
 }
 
-export interface RiskLike {
+interface RiskLike {
   killSwitch: boolean
   dataQuality: string
 }

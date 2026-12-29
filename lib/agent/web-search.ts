@@ -7,16 +7,16 @@
 
 import { getSetting, SETTING_KEYS } from '../settings';
 
-export type WebSearchProvider = 'bocha' | 'tavily';
+type WebSearchProvider = 'bocha' | 'tavily';
 
-export interface WebSearchItem {
+interface WebSearchItem {
   title: string;
   url: string;
   snippet: string;
   publishedAt?: string;
 }
 
-export interface WebSearchOptions {
+interface WebSearchOptions {
   freshness?: 'oneDay' | 'oneWeek' | 'oneMonth' | 'noLimit';
   /** 单次返回条数，默认 8，最大 10 */
   count?: number;

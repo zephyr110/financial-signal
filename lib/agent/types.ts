@@ -7,7 +7,7 @@
  *    纯文本视为最终回答（对 DeepSeek 等 OpenAI 兼容 API 无需 native tool calling）
  */
 
-export type Role = 'user' | 'assistant' | 'system';
+type Role = 'user' | 'assistant' | 'system';
 
 export interface AgentMessage {
   /** 数据库行 id（加载自 agent_message；内存构造的摘要消息由压缩落库后回填） */
@@ -21,14 +21,14 @@ export interface AgentMessage {
   timestamp?: string;
 }
 
-/** 工具定义：schema 注入 system prompt，execute 执行。 */
-export interface ToolContext {
+interface ToolContext {
   sessionId?: number;
   turnId?: string | null;
   /** 当前登录账号，用于动作/记忆归属 */
   userId?: number | null;
 }
 
+/** 工具定义：schema 注入 system prompt，execute 执行。 */
 export interface ToolDefinition {
   name: string;
   description: string;

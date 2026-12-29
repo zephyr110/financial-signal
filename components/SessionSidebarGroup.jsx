@@ -383,7 +383,6 @@ export default function SessionSidebarGroup({
         <DialogContent showCloseButton={!renaming} className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>重命名会话</DialogTitle>
-            <DialogDescription>为会话设置一个便于识别的标题。</DialogDescription>
           </DialogHeader>
           <Input
             ref={renameInputRef}

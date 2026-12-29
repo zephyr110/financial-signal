@@ -66,7 +66,6 @@ describe('fts5 search', () => {
   })
 
   it('会话消息可全文检索，短查询仍能命中正文', async () => {
-    const db = await dbModule.getDb()
     const first = await dbModule.createAgentSession('存储研究')
     await dbModule.appendAgentMessage(first, 'user', '存储周期见底反弹，等待价格确认')
     const second = await dbModule.createAgentSession('短查询')

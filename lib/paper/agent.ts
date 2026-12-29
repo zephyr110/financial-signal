@@ -45,14 +45,14 @@ import type { PaperBoard, PaperPolicy } from './types'
 export const PROMPT_VERSION = 'paper-agent-v7'
 export const MAX_ATTEMPTS = 2
 // 推理模型的 reasoning_tokens 也计入 max_tokens：4000 时思考常把额度吃光，content 为空或半截 JSON。
-export const PLAN_LLM_MAX_TOKENS = 12_000
+const PLAN_LLM_MAX_TOKENS = 12_000
 // 预算放宽后单次生成更久；任务心跳会续租，不会被当成租约过期。
-export const PLAN_LLM_TIMEOUT_MS = 300_000
+const PLAN_LLM_TIMEOUT_MS = 300_000
 const MAX_DECISIONS = 8
 const MAX_NEWS = 40
 const MAX_TRUTHY_HISTORY = 30
 // 进程在生成计划时被杀会留下 planning；超过该时长视为僵尸运行，允许重试。
-export const STALE_PLANNING_MS = 30 * 60 * 1000
+const STALE_PLANNING_MS = 30 * 60 * 1000
 
 type Row = Record<string, unknown>
 type Db = Awaited<ReturnType<typeof getDb>>
@@ -124,7 +124,7 @@ export interface AgentNav {
 }
 
 /** 与 jobs.computePaperNav 同口径；独立实现避免 agent 与 jobs 互相引用。 */
-export async function loadAccountNav(accountId: string, tradeDate: string): Promise<AgentNav> {
+async function loadAccountNav(accountId: string, tradeDate: string): Promise<AgentNav> {
   const ledger = await loadPaperLedger(accountId)
   const positions = derivePositions({
     lots: ledger.lots,
@@ -150,7 +150,7 @@ export async function loadAccountNav(accountId: string, tradeDate: string): Prom
 }
 
 /** 盘中快照（仅 intraday 运行附带）：延迟行情，按收到时间与行情时间之差记录延迟。 */
-export interface AgentIntradayQuote {
+interface AgentIntradayQuote {
   priceCents: number
   tradeTime: string
   delaySeconds: number
@@ -184,7 +184,7 @@ export interface AgentSymbolSnapshot {
   delisted: boolean
 }
 
-export interface AgentNewsSnapshot {
+interface AgentNewsSnapshot {
   id: number
   publishedAt: string
   score: number
@@ -197,7 +197,7 @@ export interface AgentNewsSnapshot {
   deepAnalysis: string | null
 }
 
-export interface AgentOutcomeSnapshot {
+interface AgentOutcomeSnapshot {
   horizonDays: AgentHorizon
   evaluateDate: string | null
   returnBp: number | null
@@ -210,7 +210,7 @@ export interface AgentOutcomeSnapshot {
   dataQuality: string
 }
 
-export interface AgentPriorDecision {
+interface AgentPriorDecision {
   decidedForDate: string
   symbolCode: string
   action: AgentAction
@@ -285,7 +285,7 @@ export interface AgentContextPayload {
   intraday?: { slot: string; asOf: string } | null
 }
 
-export interface AgentDecisionPlan {
+interface AgentDecisionPlan {
   seq: number
   symbolCode: string
   symbolName: string
@@ -728,13 +728,6 @@ function buildUserMessage(context: AgentContextPayload, feedback?: string): stri
   )
 }
 
-interface AgentRunRow {
-  id: string
-  status: string
-  barsDate: string
-  planTradeDate: string
-}
-
 /**
  * 运行状态机：同一 runId 的失败/超时遗留运行可重试，已有部分决策则拒绝重试。
  * 收盘计划与盘中检查点共用；盘中另有自己的遗留阈值与 run_kind/slot。
@@ -841,7 +834,7 @@ export async function insertAgentEvent(
   })
 }
 
-export async function loadPriorDecisions(experimentId: string): Promise<AgentPriorDecision[]> {
+async function loadPriorDecisions(experimentId: string): Promise<AgentPriorDecision[]> {
   const db = await getDb()
   const decisionsR = await db.execute({
     sql: `SELECT id, decided_for_date, symbol_code, action, conviction, thesis, status
@@ -888,7 +881,7 @@ export async function loadPriorDecisions(experimentId: string): Promise<AgentPri
   }))
 }
 
-export async function loadStopsForHoldings(experimentId: string, tradeDate: string): Promise<Map<string, number>> {
+async function loadStopsForHoldings(experimentId: string, tradeDate: string): Promise<Map<string, number>> {
   const db = await getDb()
   const r = await db.execute({
     sql: `SELECT c.symbol_code, c.stop_price_cents
@@ -906,7 +899,7 @@ export async function loadStopsForHoldings(experimentId: string, tradeDate: stri
   return stops
 }
 
-export async function loadNews(asOf: string): Promise<AgentNewsSnapshot[]> {
+async function loadNews(asOf: string): Promise<AgentNewsSnapshot[]> {
   try {
     // 决策只用 as_of 当时已发布的新闻，补跑/回放时不能看到之后的消息。
     const rows = await getHighSignalNews(48, MAX_NEWS, asOf)
@@ -1110,7 +1103,7 @@ function fallbackEvidence(symbol: AgentSymbolSnapshot): CardEvidence[] {
 }
 
 /** 快照落库（收盘计划与盘中检查点共用）。 */
-export async function insertAgentSnapshot(conn: AgentConn, input: {
+async function insertAgentSnapshot(conn: AgentConn, input: {
   snapshotId: string
   experimentId: string
   asOf: string
@@ -1273,7 +1266,7 @@ export async function persistAgentPlan(conn: AgentConn, input: {
   return { inserted, plannedTrades, status }
 }
 
-export interface AgentPlanJobResult {
+interface AgentPlanJobResult {
   skipped: boolean
   reason?: string
   barsDate: string
@@ -1284,7 +1277,7 @@ export interface AgentPlanJobResult {
   detail: Record<string, unknown>
 }
 
-export type AgentPlanFailureCode = 'LLM_TIMEOUT' | 'LLM_UNAVAILABLE' | 'LLM_INVALID_OUTPUT'
+type AgentPlanFailureCode = 'LLM_TIMEOUT' | 'LLM_UNAVAILABLE' | 'LLM_INVALID_OUTPUT'
 
 /** 只有传输层失败带 code；JSON 收口与归一化抛错都算模型输出问题。 */
 export function classifyAgentPlanFailure(err: unknown): AgentPlanFailureCode {
@@ -1292,7 +1285,7 @@ export function classifyAgentPlanFailure(err: unknown): AgentPlanFailureCode {
   return code === 'LLM_TIMEOUT' || code === 'LLM_UNAVAILABLE' ? code : 'LLM_INVALID_OUTPUT'
 }
 
-export interface AgentPlanGeneration {
+interface AgentPlanGeneration {
   plan: NormalizedAgentPlan | null
   lastError: string
   lastRaw: string
@@ -1832,7 +1825,7 @@ async function updateRunStatuses(
   }
 }
 
-export interface AgentOutcomeJobResult {
+interface AgentOutcomeJobResult {
   skipped: boolean
   reason?: string
   tradeDate: string
@@ -1977,7 +1970,7 @@ export async function runPaperAgentOutcomes(input: {
   return { skipped: false, tradeDate, detail: { evaluated } }
 }
 
-export interface AgentOutcomeMetrics {
+interface AgentOutcomeMetrics {
   returnBp: number
   benchmarkReturnBp: number
   alphaBp: number

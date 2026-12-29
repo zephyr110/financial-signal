@@ -292,7 +292,7 @@ function mapRealtimeQuote(row: Row): RealtimeQuoteView {
   }
 }
 
-export async function getRealtimeQuotes(limit = 12): Promise<RealtimeQuoteView[]> {
+async function getRealtimeQuotes(limit = 12): Promise<RealtimeQuoteView[]> {
   const db = await getDb()
   const res = await db.execute({
     sql: `SELECT * FROM (

@@ -159,7 +159,7 @@ export function findActionableTradeInstruction(text: string): boolean {
 }
 
 /** 发现研究姿态词（建议/推荐/持有/观望）；单独出现不等于交易指令。 */
-export function findStanceLanguage(text: string): boolean {
+function findStanceLanguage(text: string): boolean {
   return Boolean(text) && STANCE_LANGUAGE.test(text)
 }
 

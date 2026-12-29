@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Settings2, X, Check } from "lucide-react";
+import { Settings2, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import EmptyData from "@/components/EmptyData";
 

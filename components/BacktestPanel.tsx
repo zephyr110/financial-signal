@@ -19,9 +19,8 @@ interface BacktestRow {
 
 type TabKey = "score" | "industry";
 
-// 口径说明(胜率 1.6fr 列表头与单元格悬浮提示共用):分母仅计带方向事件,中性/混合不计
-const WIN_RATE_HINT =
-  "方向命中率 = 看多信号次日板块上涨 / 看空信号次日下跌的比例;中性/混合事件不计入分母;可信度分层以方向样本数为准";
+// 命中率公式在页面可见说明里给出，这里只补分层口径
+const WIN_RATE_HINT = "可信度分层以方向样本数为准";
 
 // 表格网格列模板（fr 权重自适应：行业列相对收窄，数值列相对加宽，表头与两种行共用，改列宽需同步）：
 // 行业 1.4fr | 档位 0.9fr | 方向样本 1.4fr | 3×涨跌幅 1fr | 命中率 1.6fr
@@ -113,7 +112,6 @@ export default function BacktestPanel() {
         />
       ) : (
         <>
-          {/* Tab switcher */}
           <div className="px-4 sm:px-5 pt-4 sm:pt-5">
           <div className="flex items-center gap-1 mb-3">
                 <button
@@ -144,7 +142,6 @@ export default function BacktestPanel() {
                 </button>
               </div>
 
-              {/* Header */}
               <div className={cn(HEADER_GRID, "gap-2 mb-1 text-xs text-muted-foreground px-1")}>
                 <span>{tab === "industry" ? "行业" : "分数"}</span>
                 {tab === "industry" ? (
@@ -179,7 +176,6 @@ export default function BacktestPanel() {
 
           {/* 表格 body：固定高度内垂直滚动，表头常驻（行溢出不可见时滚动查看） */}
           <div className="px-4 sm:px-5 pb-4 sm:pb-5 max-h-[320px] overflow-y-auto overscroll-contain">
-              {/* Industry view */}
               {tab === "industry" &&
                 sortedIndustry.map((row) => {
                   // P2.3 可信度分层:以方向样本数(命中率分母)衡量,总事件含中性/混合会虚高精度
@@ -214,7 +210,6 @@ export default function BacktestPanel() {
                   );
                 })}
 
-              {/* Score view */}
               {tab === "score" &&
                 (byScore as BacktestRow[])
                   ?.sort((a, b) => (b.signal_score ?? 0) - (a.signal_score ?? 0))

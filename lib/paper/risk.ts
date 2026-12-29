@@ -15,9 +15,9 @@ import type {
  * 不通过返回可解释的规则与数值，调用方负责降级为观察卡或拒绝委托。
  */
 
-export type RiskCheckpoint = 'card' | 'confirm'
+type RiskCheckpoint = 'card' | 'confirm'
 
-export type RiskRule =
+type RiskRule =
   | 'data_quality'
   | 'kill_switch'
   | 'excluded'
@@ -38,7 +38,7 @@ export type RiskRule =
   | 'max_loss_per_trade'
   | 'available_shares'
 
-export interface RiskGate {
+interface RiskGate {
   killSwitch: boolean
   killReason: string | null
   /** 账本不一致时连减仓也需人工复核。 */
@@ -54,7 +54,7 @@ export interface RiskPosition {
   availableQty: number
 }
 
-export interface RiskLedgerInput {
+interface RiskLedgerInput {
   /** 最新净值；缺失时禁止买入（无法核对仓位上限）。 */
   navCents: number | null
   cashCents: number
@@ -71,7 +71,7 @@ export interface RiskLedgerInput {
   pendingBuyCents?: number
 }
 
-export interface RiskProposal {
+interface RiskProposal {
   symbolCode: string
   industryCode: string | null
   side: PaperSide
@@ -88,14 +88,14 @@ export interface RiskProposal {
   confidenceScore?: number | null
 }
 
-export interface RiskMarketInput {
+interface RiskMarketInput {
   meta: SymbolMeta | null
   status: MarketStatus | null
   adv20Cents: number | null
   listedTradingDays: number | null
 }
 
-export interface RiskViolation {
+interface RiskViolation {
   rule: RiskRule
   reasonCode: PaperReasonCode
   message: string
@@ -103,7 +103,7 @@ export interface RiskViolation {
   actualCents?: number
 }
 
-export interface RiskBudget {
+interface RiskBudget {
   singleStockCents: number | null
   industryCents: number | null
   maxLossCents: number | null

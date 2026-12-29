@@ -9,7 +9,7 @@ const TIMEOUT_MS = 10_000
 
 type Row = Record<string, unknown>
 
-export interface RealtimeRefreshResult {
+interface RealtimeRefreshResult {
   configured: boolean
   quotes: number
   news: number

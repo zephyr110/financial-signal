@@ -85,7 +85,7 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
-export interface PaperSummaryTodo {
+interface PaperSummaryTodo {
   kind: 'action' | 'warning' | 'info'
   label: string
   detail?: string
@@ -99,7 +99,7 @@ export type PaperSummaryAction =
   | 'hold'
   | 'blocked'
 
-export interface PaperSummaryPosition {
+interface PaperSummaryPosition {
   symbolCode: string
   symbolName: string | null
   totalQty: number
@@ -154,7 +154,7 @@ export interface PaperSummaryAccount {
   }
 }
 
-export interface PaperSummaryCard {
+interface PaperSummaryCard {
   id: string
   tradeDate: string
   symbolCode: string
@@ -169,7 +169,7 @@ export interface PaperSummaryCard {
   expiresAt: string | null
 }
 
-export interface PaperSummaryOrder {
+interface PaperSummaryOrder {
   id: string
   cardId: string | null
   symbolCode: string
@@ -196,7 +196,7 @@ export interface PaperSummaryFill {
   priceBasis: string
 }
 
-export interface PaperSummaryAgentFill {
+interface PaperSummaryAgentFill {
   priceCents: number
   qty: number
   grossCents: number
@@ -223,7 +223,7 @@ export interface PaperSummaryAgentDecision {
   fill: PaperSummaryAgentFill | null
 }
 
-export interface PaperSummaryAgent {
+interface PaperSummaryAgent {
   latestRun: {
     barsDate: string
     planTradeDate: string
@@ -236,7 +236,7 @@ export interface PaperSummaryAgent {
   decisions: PaperSummaryAgentDecision[]
 }
 
-export interface PaperSummaryReconciliation {
+interface PaperSummaryReconciliation {
   accountId: string
   kind: 'user' | 'shadow'
   tradeDate: string
@@ -246,7 +246,7 @@ export interface PaperSummaryReconciliation {
   createdAt: string
 }
 
-export interface PaperSummaryReview {
+interface PaperSummaryReview {
   id: string
   kind: 'daily' | 'weekly'
   periodStart: string
@@ -259,7 +259,7 @@ export interface PaperSummaryReview {
   createdAt: string
 }
 
-export interface PaperSummaryExperiment {
+interface PaperSummaryExperiment {
   id: string
   name: string
   policyVersion: string
@@ -277,7 +277,7 @@ export interface PaperSummaryExperiment {
 }
 
 /** 核心-卫星分账读数：卫星 = 全部持股；核心 = 未投资的现金。 */
-export interface PaperSummarySleeve {
+interface PaperSummarySleeve {
   satelliteCapBp: number
   /** 卫星内单票/单行业上限（已取政策与分账中更严的那个）。 */
   singleStockCapBp: number

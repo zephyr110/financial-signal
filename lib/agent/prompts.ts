@@ -3,7 +3,7 @@
  * 改措辞必须同时递增版本，eval 与遥测才能按版本比较效果。
  */
 
-export const AGENT_PROMPT_ID = 'research-agent';
+const AGENT_PROMPT_ID = 'research-agent';
 
 export const AGENT_SYSTEM_PROMPT = `你是一个A股政策-行业研究助手（信息准备层，不做投资顾问）。
 
@@ -33,14 +33,14 @@ export const AGENT_SYSTEM_PROMPT = `你是一个A股政策-行业研究助手（
 - 描述模拟盘、投资顾问决策卡、资金流向或研报评级时，可以如实引用其中的买入/卖出/持有等记录，但不要把这些描述当作给用户的指令
 - 若工具没有数据，明确说明数据缺口，不要编造`;
 
-export interface PromptSpec {
+interface PromptSpec {
   id: string;
   version: string;
   text: string;
   notes: string;
 }
 
-export const PROMPT_REGISTRY: Record<string, PromptSpec> = {
+const PROMPT_REGISTRY: Record<string, PromptSpec> = {
   [AGENT_PROMPT_ID]: {
     id: AGENT_PROMPT_ID,
     version: 'v10',

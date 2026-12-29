@@ -34,7 +34,7 @@ function JournalCode({ code }: { code: string }) {
   )
 }
 
-export interface ResearchViewProps {
+interface ResearchViewProps {
   theses: ThesisView[]
   journal: JournalEntry[]
   sourceHealth: SourceHealth[]
@@ -58,7 +58,6 @@ export function ResearchView({
   loadError,
 }: ResearchViewProps) {
   const isDemo = sourceHealth.some((source) => source.status === 'demo')
-  // 空列表时表单已就地展开；这里决定是否再给入口，三处共用同一判定
   const showJournalForm = journal.length > 0
   const showThesisForm = theses.length > 0 && !editing
   return (
@@ -84,7 +83,7 @@ export function ResearchView({
               headingLevel={2}
               defaultOpen
             >
-              <ThesisComposer initial={editing} key={editing.id} />
+              <ThesisComposer initial={editing} key={editing.id} embedded />
             </Disclosure>
           </section>
         )}
@@ -129,7 +128,7 @@ export function ResearchView({
           {loadError ? null : journal.length === 0 ? (
             <div className="space-y-3">
               <EmptyState title="还没有研究日志">
-                研究日志只记录你写下的决定，系统不会代写。写下第一条决定，并保留当时的反证。
+                研究日志只记录你写下的决定，系统不会代写。写下第一条，并保留当时的反证。
               </EmptyState>
               <JournalComposer today={today} theses={theses} />
             </div>
@@ -161,8 +160,8 @@ export function ResearchView({
         {(showJournalForm || showThesisForm) && (
           <section className="ck-section" aria-label="记录与登记">
             {showJournalForm && (
-              <Disclosure title="记录今天的决定" hint="保留当时的事实与反证" headingLevel={2}>
-                <JournalComposer today={today} theses={theses} />
+              <Disclosure title="记录今天的决定" headingLevel={2}>
+                <JournalComposer today={today} theses={theses} embedded />
               </Disclosure>
             )}
             {showThesisForm && (
@@ -171,7 +170,7 @@ export function ResearchView({
                 hint="主张、时限与失效条件缺一不可"
                 headingLevel={2}
               >
-                <ThesisComposer />
+                <ThesisComposer embedded />
               </Disclosure>
             )}
           </section>

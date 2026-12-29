@@ -7,7 +7,7 @@ import type { DividendTaxPolicy } from './types'
  * 金额单位分；股数单位股。
  */
 
-export type CashEntryKind =
+type CashEntryKind =
   | 'initial' | 'buy' | 'sell' | 'fee' | 'tax'
   | 'dividend' | 'dividend_tax' | 'adjustment'
 
@@ -67,7 +67,7 @@ export interface LedgerPosition {
   avgCostCents: number
 }
 
-export interface LedgerCheck {
+interface LedgerCheck {
   name: string
   pass: boolean
   /** 缺价导致该项无法核对；不是通过，也不触发 kill switch。 */
@@ -124,13 +124,13 @@ function parseDate(date: string): number {
 }
 
 /** 自然日差（含节假日）；用于红利税持有期分档。 */
-export function holdingDaysBetween(openDate: string, closeDate: string): number {
+function holdingDaysBetween(openDate: string, closeDate: string): number {
   const days = Math.round((parseDate(closeDate) - parseDate(openDate)) / 86_400_000)
   if (days < 0) throw new PaperLedgerError('INVALID_INPUT', `平仓日期早于开仓: ${openDate} > ${closeDate}`)
   return days
 }
 
-export interface CashAggregate {
+interface CashAggregate {
   balanceCents: number
   initialCents: number
   /** 费用（佣金+过户费）取正数。 */
@@ -178,19 +178,19 @@ function closeTotalsByLot(closes: LedgerLotClose[]): Map<string, CloseTotals> {
   return map
 }
 
-export function remainingLotQty(lot: LedgerLot, closedQty: number): number {
+function remainingLotQty(lot: LedgerLot, closedQty: number): number {
   const remaining = lot.qtyOpened - closedQty
   if (remaining < 0) throw new PaperLedgerError('LEDGER_MISMATCH', `批次 ${lot.id} 超卖: ${closedQty}/${lot.qtyOpened}`)
   return remaining
 }
 
-export function remainingLotCost(lot: LedgerLot, closedCostCents: number): number {
+function remainingLotCost(lot: LedgerLot, closedCostCents: number): number {
   const remaining = lot.costTotalCents - closedCostCents
   if (remaining < 0) throw new PaperLedgerError('LEDGER_MISMATCH', `批次 ${lot.id} 成本超扣`)
   return remaining
 }
 
-export interface SellAllocationInput {
+interface SellAllocationInput {
   accountId: string
   symbolCode: string
   sellQty: number
@@ -269,7 +269,7 @@ export function allocateSellToLots(input: SellAllocationInput): LedgerLotClose[]
   return result
 }
 
-export interface DerivePositionsInput {
+interface DerivePositionsInput {
   lots: LedgerLot[]
   closes: LedgerLotClose[]
   reservations: LedgerReservation[]
@@ -324,7 +324,7 @@ export function derivePositions(input: DerivePositionsInput): LedgerPosition[] {
   return positions.sort((a, b) => a.symbolCode.localeCompare(b.symbolCode))
 }
 
-export interface MarketValue {
+interface MarketValue {
   marketValueCents: number
   missingSymbols: string[]
 }
@@ -348,17 +348,17 @@ export function portfolioMarketValue(
   return { marketValueCents, missingSymbols: missing.sort() }
 }
 
-export function realizedPnl(closes: LedgerLotClose[]): number {
+function realizedPnl(closes: LedgerLotClose[]): number {
   return closes.reduce((sum, c) => sum + c.realizedPnlCents, 0)
 }
 
-export interface UnrealizedPnl {
+interface UnrealizedPnl {
   unrealizedCents: number
   missingSymbols: string[]
 }
 
 /** 浮动盈亏 = Σ(总股数 × 最新价 − 批次剩余成本)。 */
-export function unrealizedPnl(
+function unrealizedPnl(
   positions: LedgerPosition[],
   pricesBySymbol: Record<string, number | null | undefined>,
 ): UnrealizedPnl {
@@ -376,14 +376,14 @@ export function unrealizedPnl(
   return { unrealizedCents, missingSymbols: missing.sort() }
 }
 
-export interface MaterializedPosition {
+interface MaterializedPosition {
   symbolCode: string
   totalQty: number
   availableQty: number
   frozenQty: number
 }
 
-export interface ReconcileLedgerInput extends DerivePositionsInput {
+interface ReconcileLedgerInput extends DerivePositionsInput {
   entries: LedgerCashEntry[]
   initialCashCents: number
   pricesBySymbol: Record<string, number | null | undefined>

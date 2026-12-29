@@ -174,7 +174,6 @@ export default function SearchBar({
 
   return (
     <div ref={rootRef} className={cn("flex items-center gap-2", className)} onBlur={handleBlur}>
-      {/* 搜索框：收起时是一枚圆形图标 */}
       <div
         className={cn(
           "relative flex h-8 shrink-0 items-center rounded-full border bg-card transition-[width,border-color] duration-200 ease-out",
@@ -233,7 +232,6 @@ export default function SearchBar({
         )}
       </div>
 
-      {/* Score filter dropdown */}
       <div className="relative" data-dropdown>
         <button
           type="button"
@@ -277,7 +275,6 @@ export default function SearchBar({
         )}
       </div>
 
-      {/* Time filter dropdown */}
       <div className="relative" data-dropdown>
         <button
           type="button"

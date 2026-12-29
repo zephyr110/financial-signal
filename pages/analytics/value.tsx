@@ -42,7 +42,7 @@ function CheckStatus({ pass }: { pass: boolean | null }) {
 }
 
 /**
- * P2.5 价值验证报告：5 项指标 vs M2 阈值 → go/no-go 结论。
+ * P2.5 价值验证报告：指标对照 vs M2 阈值 → go/no-go 结论。
  * 数据来自 /api/analytics/value（getEventMetrics + evaluateValue）。
  */
 export default function ValueReportPage() {
@@ -86,6 +86,8 @@ export default function ValueReportPage() {
 
   const verdict = report?.verdict;
   const uniqueSessions = report?.metrics?.uniqueSessions || 0;
+  // 样本不足时各指标共用同一句通用备注（横幅已说明），只保留指标自己的备注
+  const showNote = (c: any) => c.note && !(verdict === "insufficient-data" && c.key !== "backtest_feedback");
 
   return (
     <>
@@ -166,13 +168,13 @@ export default function ValueReportPage() {
                   </p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
                     独立访问 {uniqueSessions} 人次
-                    {verdict === "insufficient-data" && " · 样本量不足（建议每周 100 人次），延长观察期后再判定"}
+                    {verdict === "insufficient-data" && " · 样本量不足（建议每周 100 人次）"}
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-section xl:grid-cols-3">
-                {/* ── 5 项指标 ── */}
+                {/* ── 指标对照 ── */}
                 <div className="rounded-card border bg-card p-panel xl:col-span-2">
                   <h2 className="mb-3 flex items-center gap-1.5 type-section-title">
                     <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -186,7 +188,7 @@ export default function ValueReportPage() {
                           <p className="text-foreground">{c.label}</p>
                           <CheckStatus pass={c.pass} />
                         </div>
-                        {c.note && (
+                        {showNote(c) && (
                           <p className="mt-1 text-xs leading-5 text-muted-foreground">{c.note}</p>
                         )}
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -219,7 +221,7 @@ export default function ValueReportPage() {
                           <tr key={c.key} className="border-b last:border-0">
                             <td className="py-2.5 pr-4 text-foreground">
                               {c.label}
-                              {c.note && (
+                              {showNote(c) && (
                                 <p className="mt-0.5 text-xs text-muted-foreground">{c.note}</p>
                               )}
                             </td>
@@ -249,7 +251,6 @@ export default function ValueReportPage() {
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2">
                     {[
                       { label: "信号点击率", value: report.rates.signal_click },
-                      { label: "线索展开率", value: report.rates.thread_expand },
                       { label: "搜索使用率", value: report.rates.search_query },
                       { label: "行业钻取率", value: report.rates.industry_drill },
                     ].map((r) => (
@@ -262,14 +263,6 @@ export default function ValueReportPage() {
                     ))}
                   </div>
                   <dl className="mt-4 space-y-1.5 border-t pt-3 text-xs text-muted-foreground">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <dt>周回访率</dt>
-                      <dd className="tabular-nums text-foreground">
-                        {report.weeklyReturnRate === null
-                          ? "无数据"
-                          : `${(report.weeklyReturnRate * 100).toFixed(1)}%`}
-                      </dd>
-                    </div>
                     <div className="flex items-baseline justify-between gap-3">
                       <dt>生成于</dt>
                       <dd className="text-right text-foreground">

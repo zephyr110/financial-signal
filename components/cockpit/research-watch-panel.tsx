@@ -321,7 +321,7 @@ export function ResearchWatchPanel() {
         <p className="ck-inline-meta">读取研究值守…</p>
       ) : watches.length === 0 ? (
         <EmptyState title="还没有研究值守规则">
-          把需要持续关注的新闻关键词、价格波动或个股预警登记成规则；新闻入库和手动扫描时会去重匹配，命中后提醒一次。
+          新建规则后，新闻入库和手动扫描时会自动去重匹配，命中后提醒一次。
         </EmptyState>
       ) : (
         <div className="ck-card ck-watch-list">

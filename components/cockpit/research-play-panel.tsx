@@ -172,7 +172,7 @@ export function ResearchPlayPanel() {
       await load()
       if (!done) setNotice('研究任务仍在后台执行，完成后刷新页面即可看到结论。')
       else if (done.status === 'failed') setError(`研究任务失败：${done.errorMessage || '未知原因'}`)
-      else setNotice('研究任务完成；结论在列表里展开查看，反方证据与数据缺口一并保留。')
+      else setNotice('研究任务完成；结论、反方证据与数据缺口一并保留。')
     } catch (err) {
       setError(httpErrorMessage(err, '开始研究任务失败。'))
     } finally {
@@ -346,7 +346,7 @@ export function ResearchPlayPanel() {
         <p className="ck-inline-meta">读取研究任务…</p>
       ) : plays.length === 0 ? (
         <EmptyState title="还没有研究任务">
-          选一个模板生成研究计划，核对问题与数据来源后再开始。执行时最多 8 轮工具调用、90 秒，失败可从断点重试。
+          选一个模板生成研究计划，确认后即可开始。执行时最多 8 轮工具调用、90 秒，失败可从断点重试。
         </EmptyState>
       ) : (
         <div className="ck-card ck-play-list">
@@ -383,7 +383,6 @@ export function ResearchPlayPanel() {
                   {play.steps.length > 0 && (
                     <Disclosure
                       title="执行步骤"
-                      hint={`${play.steps.length} 步`}
                       className="ck-play-steps"
                     >
                       <ol className="ck-play-step-list">

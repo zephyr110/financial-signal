@@ -65,7 +65,7 @@ async function loadSymbolMeta(symbolCode: string, tradeDate: string): Promise<Sy
   }
 }
 
-export interface PaperMarketDataResult {
+interface PaperMarketDataResult {
   symbols: number
   statuses: number
   limits: number

@@ -64,7 +64,6 @@ export default async function handler(req, res) {
     const reqDate = req.query.date as string | undefined;
     const includeSignals = req.query.includeSignals === '1' || req.query.includeSignals === 'true';
 
-    // Specific date requested — return that date's items in full
     if (reqDate && /^\d{4}-\d{2}-\d{2}$/.test(reqDate)) {
       const rows = await getNewsByDate(reqDate);
       const items = rows.map((row: any) => ({
@@ -82,7 +81,6 @@ export default async function handler(req, res) {
       return;
     }
 
-    // No date — return today's data + date list
     const today = todayKey();
 
     // Get today's archived items (full day, no 200-row cap)
@@ -100,7 +98,6 @@ export default async function handler(req, res) {
       console.error('[api/news] Fetch today items error:', e.message);
     }
 
-    // Supplement with live data for real-time completeness
     try {
       const liveItems = await fetchLiveNews();
       if (liveItems.length > 0) {
@@ -115,7 +112,6 @@ export default async function handler(req, res) {
       await attachSignalData(todayItems);
     }
 
-    // Get list of past dates (excluding today)
     const allDates = await getAvailableDates(7);
     const pastDates = allDates.filter(d => d !== today);
 

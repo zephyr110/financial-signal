@@ -1,5 +1,5 @@
 import { fetchNews } from './fetchNews';
-import { insertNews, insertNewsBatch, logEvent, EVENT_TYPES } from './db';
+import { insertNewsBatch, logEvent, EVENT_TYPES } from './db';
 import { FILTER_KEYWORDS } from './constants';
 import { registerNewsSource, getActiveNewsSources, type NewsSourceProvider } from './providers';
 
@@ -32,31 +32,11 @@ function normalizeSinaItem(item) {
   };
 }
 
-function normalizeEastmoneyItem(item) {
-  return {
-    source: 'eastmoney',
-    source_id: String(item.code || `${item.showTime}_${item.title?.slice(0, 40)}`),
-    title: item.title || null,
-    content: item.content || '',
-    published_at: toIsoOrNow(item.showTime),
-  };
-}
-
-function normalizeClsItem(item) {
-  return {
-    source: 'cls',
-    source_id: String(item.id || `${item.ctime}_${item.title?.slice(0, 30)}`),
-    title: item.title || null,
-    content: item.content || item.brief || '',
-    published_at: toIsoOrNow(item.ctime),
-  };
-}
-
 // --- Fetchers ---
 
 async function fetchSinaNews() {
   try {
-    const items = await fetchNews(); // reuse existing fetcher
+    const items = await fetchNews();
     return items.flatMap((item) => {
       try {
         return [normalizeSinaItem(item)];
@@ -206,7 +186,6 @@ export async function fetchLiveNews() {
     }
   }
 
-  // Sort by time desc
   all.sort((a, b) => (b.published_at || '').localeCompare(a.published_at || ''));
   liveCache = { at: now, items: all };
   return all;
@@ -218,7 +197,6 @@ export async function archiveNews() {
   // 预填充 0：空结果/失败信源也计入统计，避免日志只含 >0 信源造成误导（C19）
   const sourceCounts: Record<string, number> = Object.fromEntries(active.map((p) => [p.id, 0]));
 
-  // Fetch from all active sources in parallel
   const results = await Promise.all(active.map((p) => p.fetch()));
 
   for (let i = 0; i < active.length; i++) {

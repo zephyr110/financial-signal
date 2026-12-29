@@ -14,13 +14,13 @@ export { CONTEXT_COMPACT_PREFIX, stripContextCompactPrefix };
 /** 上下文 token 软预算默认值；运行时可用 LLM_CONTEXT_TOKENS 覆盖。 */
 export const CONTEXT_BUDGET_TOKENS = 12000;
 /** 压缩时保留的最近完整消息数 */
-export const KEEP_RECENT_MESSAGES = 8;
+const KEEP_RECENT_MESSAGES = 8;
 
 /**
  * 动态上下文预算：环境变量可声明模型上下文窗口，压缩线取一半留出回答与工具结果空间。
  * 未配置时退回固定软预算，保证本地小模型也不会因上下文过长被截断。
  */
-export function contextBudgetTokens(): number {
+function contextBudgetTokens(): number {
   const window = Number(process.env.LLM_CONTEXT_TOKENS);
   if (Number.isFinite(window) && window >= 4000) {
     return Math.max(4000, Math.floor(window * 0.5));
@@ -30,11 +30,11 @@ export function contextBudgetTokens(): number {
 /** 压缩摘要的 LLM 调用最大输出 */
 const SUMMARY_MAX_TOKENS = 800;
 
-export type ContextCompactEvent =
+type ContextCompactEvent =
   | { type: 'start'; messageCount: number }
   | { type: 'end'; messageCount: number; summary: string; failed?: boolean };
 
-export interface LoadAgentContextOptions {
+interface LoadAgentContextOptions {
   onCompact?: (event: ContextCompactEvent) => void;
   /** 只加载到该消息（含）：编辑/重新生成时避免把后续分支喂给模型 */
   upToMessageId?: number;

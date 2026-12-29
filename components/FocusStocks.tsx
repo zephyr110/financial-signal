@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/hint";
 import { http } from "@/lib/http/client";
 
-export interface FocusStockReason {
+interface FocusStockReason {
   text: string;
   stance: "positive" | "negative" | "neutral" | "mixed" | string;
 }
 
-export interface FocusStock {
+interface FocusStock {
   name: string;
   code: string | null;
   reasons?: FocusStockReason[];
@@ -201,7 +201,7 @@ function FocusStockRow({ tone, stocks }: { tone: Tone; stocks: FocusStock[] }) {
             </span>
           ))
         ) : (
-          <span>暂无分析摘要，依据成员新闻情绪加权判定。</span>
+          <span>暂无分析摘要，由成员新闻情绪加权判定。</span>
         )}
       </p>
     </li>
@@ -238,12 +238,12 @@ export default function FocusStocks({
         ))}
       </div>
       <div className="mt-2 space-y-2">
-        {groups.map(({ tone, stocks: groupStocks, rows }) => (
+        {groups.map(({ tone, rows }) => (
           <section
             key={tone}
             className={cn("rounded-item border px-2.5 py-2", TONE[tone].groupClass)}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <h5
                 className={cn(
                   "inline-flex h-5 items-center gap-1 rounded-full border px-2 text-micro font-semibold",
@@ -253,9 +253,6 @@ export default function FocusStocks({
                 <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
                 {TONE[tone].label}
               </h5>
-              <span className="text-micro tabular-nums text-muted-foreground">
-                {groupStocks.length} 只
-              </span>
             </div>
             <ol className="mt-1.5 list-decimal space-y-2 pl-5 marker:text-muted-foreground">
               {rows.map((row) => (
