@@ -65,12 +65,13 @@
 
 ## 模拟盘每日节奏
 
-进程内调度器（`lib/cockpit/live-scheduler.ts`，30 秒 tick）按上海时间入队（`lib/cockpit/market-hours.ts` 的 `PAPER_STEPS`），幂等键 `live-paper:<type>:<date>`：
+进程内调度器（`lib/cockpit/live-scheduler.ts`，30 秒 tick）按上海时间入队（`lib/cockpit/market-hours.ts` 的 `PAPER_STEPS` 与盘中检查点），幂等键 `live-paper:<type>:<date>`（盘中检查点带时段 `live-paper:paper_intraday:<date>:<slot>`）：
 
 | 时间 | 任务 | 说明 |
 |------|------|------|
 | 08:30 | `paper_preopen_check` | 模拟盘盘前复核：停牌/ST/风险状态，影子账户执行触发卡 |
 | 09:15 | `paper_cutoff` | 模拟盘截止冻结：确认委托转 `settlement_pending`，作废未确认决策卡 |
+| 10:00 / 11:00 / 13:30 / 14:30 | `paper_intraday` | 投资顾问盘中交易检查点：读最新快照即时决策并按快照价成交（每个槽位只在本时段窗内入队） |
 | 16:20 | `paper_settle` | 按官方开盘价结算，写成交与流水 |
 | 16:20 | `paper_position_scan` | 持仓止损扫描，生成持仓卡 |
 | 16:30 | `paper_reconcile` | 估值与账本对账 |

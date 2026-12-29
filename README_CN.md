@@ -14,7 +14,7 @@
 
 - **今日概览（`/today`）** — 收盘简报：市场为什么动、哪些行业转强或转弱，以及驱动它们的新闻线索（内容区顶部可切换 `/` 新闻线索、`/analysis` 信号分析——行业热力、情感分布、事件线索、信号有效性回测与信号时间线，可深挖 `/signal/:id`、`/thread/:id` 与 `/analytics/value` 价值验证报告——以及 `/desk` 投研台视图：市场脉搏、按强度排序的行业判断、可一键深挖的预警与隔夜外盘行情）。
 - **自选持仓（`/watchlist`，`?tab=portfolio` 为持仓）** — 股票代码、行业暴露和自己的备注；行业判断优先排列你实际持有的方向。`/portfolio` 重定向到持仓视图。
-- **投资顾问（`/paper`、`/paper/agent`，模拟盘）** — 只用虚拟资金的模拟账户，由投资顾问 agent 自主打理。授权一次（选择标准或保守风险档位并确认授权说明；本金 ¥1 万–¥1,000 万，默认 ¥20 万）后，每个交易日收盘后生成计划，次日开盘在预设风控内自动模拟成交，每日结算并与上证指数对照。暂停须填写原因，会吊销授权并撤销截止前的委托；恢复会在原政策版本下重新授权（不能换档位）；重置要求没有未结束委托，关闭当前实验（只读保留）并新建实验。影子账户只执行规则引擎给出的候选卡，作为纯规则基线；`/paper/agent` 复盘每日计划、决策依据、成交与事后正确率。不连接券商。
+- **投资顾问（`/paper`、`/paper/agent`，模拟盘）** — 只用虚拟资金的模拟账户，由投资顾问 agent 自主打理。授权一次（选择标准或保守风险档位并确认授权说明；本金 ¥1 万–¥1,000 万，默认 ¥20 万）后，每个交易日收盘后生成计划，次日开盘及盘中检查点在预设风控内自动模拟成交，每日结算并与上证指数对照。暂停须填写原因，会吊销授权并撤销截止前的委托；恢复会在原政策版本下重新授权（不能换档位）；重置要求没有未结束委托，关闭当前实验（只读保留）并新建实验。影子账户只执行规则引擎给出的候选卡，作为纯规则基线；`/paper/agent` 复盘每日计划、决策依据、成交与事后正确率。不连接券商。
 - **研究笔记（`/agent?tab=research`）** — 论点、证据，以及带事后结果的投资日记；`/research` 重定向到此。
 - **研究助手（`/agent`）** — 基于本地档案问答；助手可保存长期记忆、把证据固定到研究项目、登记关注事件并入队调查。会话可生成只读分享链接。会话、记忆、项目与动作提案按登录账号隔离；升级前的历史数据仍作为 legacy 共享数据可见。
 - **运维** — 每日本地 SQLite 备份（剔除密钥设置、完整性校验、保留 30 天）、每月恢复演练（含账本重建比对）、调度器心跳、16:40 结算 dead-man 告警、设置页「数据健康与备份」卡片，以及独立核对账本的 `pnpm paper-rebuild`。
@@ -188,7 +188,7 @@ pnpm paper-rebuild  # 账本重建核对：退出码 0 一致 / 1 有偏差 / 2 
 
 界面沿用 shadcn/ui 约定：Base UI 基础件在 `components/ui/`，所有字号、间距、圆角都来自 `styles/globals.css` 的 token（`styles/cockpit.css` 的驾驶舱布局引用同一组 `--` 变量）。组件里不写死尺寸。
 
-- **排版** — 语义字号阶梯 `micro` 11 · `caption` 12 · `body-sm` 13 · `body` 14 · `title-sm` 15 · `title` 16 · `heading` 18 · `display-sm` 20 · `display` 24 · `display-lg` 28，另有面向头部数字的流式 `hero` / `metric` / `index` 档。Tailwind 的 `--text-*` 工具类（`text-body`、`text-caption` 等）自带成对行高；语义角色类（`type-page-title`、`type-section-title`、`type-body`、`type-caption`、`type-tooltip`、`type-metric` 等）再固定字重与颜色。正文与 `strong`/`b` 最高 600；图表标签不低于 11px。
+- **排版** — 语义字号阶梯 `micro` 11 · `caption` 12 · `body-sm` 13 · `body` 14 · `title-sm` 15 · `title` 16 · `heading` 18 · `display-sm` 20 · `display` 24 · `display-lg` 28，另有面向头部数字的流式 `hero` / `metric` / `metric-sm` 档。Tailwind 的 `--text-*` 工具类（`text-body`、`text-caption` 等）自带成对行高；语义角色类（`type-page-title`、`type-section-title`、`type-body`、`type-caption`、`type-tooltip`、`type-metric` 等）再固定字重与颜色。正文与 `strong`/`b` 最高 600；图表标签不低于 11px。
 - **间距** — 4px 基准档位（0 · 2 · 4 · 6 · 8 · 10 · 12 · 16 · 20 · 24 · 32），再加角色 token：`gutter` 页面左右留白（≥640px 时 16 → 24）、`panel` 卡片内边距（16 → 20）、`hero` 主视觉/输入区内边距（20 → 24）、`page-top` 24、`page-bottom` 32、`section` 24、`head` 12。生成命名工具类（`px-gutter`、`p-panel`、`p-hero`、`pt-page-top`、`pb-page-bottom`、`gap-section`、`mb-section`、`pt-head`），`cockpit.css` 里直接写 `var(--spacing-*)`。任意值只留给几何对齐（安全区、图标预留）。
 - **圆角** — 刻度 `xs` 2 · `sm` 4 · `md` 6 · `lg` 8 · `xl` 12 · `2xl` 16 · `3xl` 24 · `4xl` 32，角色别名 `chip` 4（标签）· `item` 6（菜单/侧栏项）· `control` 8（控件、内嵌小面板）· `card` 12（顶层卡片）· `hero` 16（大卡、弹窗）· `pill` 999px。组件用 `rounded-card`、`rounded-control`、`rounded-item`、`rounded-chip`、`rounded-hero`，不再写裸 `rounded-sm…rounded-2xl`。
 - **主题** — 浅色 / 深色 token 分别定义在 `:root` / `.dark`；`tests/design-spacing-radius.test.ts` 守卫这些 token 定义，并禁止旧圆角档位与重复的响应式内边距写法。
