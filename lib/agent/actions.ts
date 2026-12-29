@@ -33,7 +33,7 @@ import {
 import type { ResearchPlayTemplate } from '../desk/types'
 
 export type { AgentActionType } from './action-types'
-export type AgentActionStatus = 'proposed' | 'confirmed' | 'rejected' | 'expired' | 'failed'
+type AgentActionStatus = 'proposed' | 'confirmed' | 'rejected' | 'expired' | 'failed'
 
 export interface AgentActionView {
   id: string

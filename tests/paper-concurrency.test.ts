@@ -351,7 +351,7 @@ describe('暂停并发与冻结单结算', () => {
   })
 
   it('冻结后暂停：委托保持 settlement_pending，16:20 仍按开盘价结算', async () => {
-    const { db, repo, orders, experiment } = ctx
+    const { db, orders, experiment } = ctx
     const seeded = await setupExperiment('frozenpause')
     await seedCard(seeded, 'card-frozenpause')
     const confirmed = await orders.confirmPaperOrder(buyInput(seeded, 'card-frozenpause'))

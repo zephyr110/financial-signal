@@ -16,7 +16,7 @@ export const PIPELINE_JOBS = [
   'event-threads',
   'fetch-market',
 ] as const;
-export type PipelineJob = (typeof PIPELINE_JOBS)[number];
+type PipelineJob = (typeof PIPELINE_JOBS)[number];
 
 function rowId(value: unknown): number {
   if (value == null) return 0;
@@ -40,10 +40,10 @@ function parseDbTime(value: unknown): number | null {
 }
 
 /** 进程崩溃会留下 running 行；超过 6h 仍未收尾的一律视为失败。 */
-export const STALE_PIPELINE_RUN_MS = 6 * 60 * 60 * 1000;
+const STALE_PIPELINE_RUN_MS = 6 * 60 * 60 * 1000;
 
 /** 读状态时超过这个时长仍为 running 的视为运行被中断；正常单次 job 远短于此。 */
-export const STALE_RUNNING_FAILURE_MS = 15 * 60 * 1000;
+const STALE_RUNNING_FAILURE_MS = 15 * 60 * 1000;
 
 /**
  * 把陈旧的 running 行收尾为 failed，健康统计才不会把它们算成永远在跑。
@@ -171,7 +171,7 @@ export const PIPELINE_FAILURE_BACKOFF_MS = 15 * 60 * 1000;
 /** 事件线索生成成功后 6h 内不重复调 LLM。 */
 export const EVENT_THREADS_FRESH_MS = 6 * 60 * 60 * 1000;
 
-export type PipelineSkipReason = 'fresh' | 'backoff';
+type PipelineSkipReason = 'fresh' | 'backoff';
 
 /** cron 与新闻任务共用的跳过闸门，顺序固定：先新鲜度，再失败退避。 */
 export async function pipelineSkipReason(
@@ -184,7 +184,7 @@ export async function pipelineSkipReason(
   return null;
 }
 
-export interface LatestPipelineRun {
+interface LatestPipelineRun {
   status: string;
   startedAt: string | null;
   finishedAt: string | null;

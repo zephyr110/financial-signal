@@ -17,7 +17,7 @@ interface PortfolioContentProps {
   loadError?: string
 }
 
-export function pnlTone(value: number): string {
+function pnlTone(value: number): string {
   return value > 0 ? 'ck-up' : value < 0 ? 'ck-down' : 'ck-flat'
 }
 

@@ -162,7 +162,7 @@ export function sourceHealthHint(sources: SourceHealth[]): string {
   return inactive > 0 ? `${ok}/${connected} 正常 · ${inactive} 未接入` : `${ok}/${connected} 正常`
 }
 
-export interface SourceHealthAlert {
+interface SourceHealthAlert {
   tone: 'error' | 'stale' | 'demo'
   text: string
 }

@@ -10,13 +10,13 @@ import { getBackupStatus, type BackupStatus } from './backup'
  * 心跳直接写 app_settings，不走 settings 缓存，避免每次 tick 都让设置缓存失效。
  */
 
-export const SCHEDULER_HEARTBEAT_KEY = 'ops.scheduler.heartbeat'
+const SCHEDULER_HEARTBEAT_KEY = 'ops.scheduler.heartbeat'
 /** 调度器 30 秒 tick、60 秒写一次心跳；超过 5 分钟没更新视为停摆。 */
-export const SCHEDULER_STALE_MS = 5 * 60_000
+const SCHEDULER_STALE_MS = 5 * 60_000
 export const SETTLE_DEADLINE_MINUTES = 16 * 60 + 40
-export const SETTLE_DEADLINE_LABEL = '16:40'
+const SETTLE_DEADLINE_LABEL = '16:40'
 
-export interface SchedulerHeartbeat {
+interface SchedulerHeartbeat {
   at: string
   pid: number | null
 }
@@ -44,7 +44,7 @@ export async function readSchedulerHeartbeat(): Promise<SchedulerHeartbeat | nul
   }
 }
 
-export function settleTaskKey(date: string): string {
+function settleTaskKey(date: string): string {
   return `live-paper:paper_settle:${date}`
 }
 
@@ -58,7 +58,7 @@ async function settleTaskStatus(date: string): Promise<string | null> {
   }
 }
 
-export interface SettleDeadmanResult {
+interface SettleDeadmanResult {
   checked: boolean
   date: string
   settled: boolean
@@ -93,7 +93,7 @@ export async function checkPaperSettleDeadman(now: Date = new Date()): Promise<S
   }
 }
 
-export interface SchedulerHealth {
+interface SchedulerHealth {
   enabled: boolean
   status: 'ok' | 'stale' | 'missing' | 'disabled'
   heartbeat: (SchedulerHeartbeat & { ageSeconds: number }) | null

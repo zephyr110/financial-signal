@@ -72,7 +72,7 @@ describe('http client', () => {
     const client = createHttpClient({ fetchImpl: fetchMock as unknown as typeof fetch })
     const order: string[] = []
 
-    const first = client.interceptors.request.use((context: HttpRequestContext) => {
+    client.interceptors.request.use((context: HttpRequestContext) => {
       order.push('first')
       context.url = '/api/rewritten'
       context.headers.set('X-Step', 'first')

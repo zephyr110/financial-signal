@@ -23,7 +23,7 @@ function num(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback
 }
 
-export interface PaperAccountMetrics {
+interface PaperAccountMetrics {
   kind: 'user' | 'shadow'
   startDate: string | null
   endDate: string | null
@@ -48,7 +48,7 @@ export interface PaperAccountMetrics {
 /** 基准固定为上证指数（价格指数）；不再支持全收益/等权/现金等其他口径。 */
 export const PAPER_BENCHMARK_CODE = '000001.SH'
 
-export interface PaperBenchmarkMetrics {
+interface PaperBenchmarkMetrics {
   code: string
   /** 上证指数是价格指数，不能冒充全收益；口径会写进 note。 */
   basis: 'price_index' | 'unavailable'
@@ -59,7 +59,7 @@ export interface PaperBenchmarkMetrics {
   returnBp: number | null
 }
 
-export interface PaperExecutionMetrics {
+interface PaperExecutionMetrics {
   triggeredCards: number
   confirmedCards: number
   filledCards: number
@@ -67,7 +67,7 @@ export interface PaperExecutionMetrics {
   deviations: Array<{ reason: string; count: number }>
 }
 
-export interface PaperOutcomeHorizon {
+interface PaperOutcomeHorizon {
   horizonDays: 5 | 20 | 60
   matured: number
   hitCount: number
@@ -75,7 +75,7 @@ export interface PaperOutcomeHorizon {
   hitRateBp: number | null
 }
 
-export interface PaperOutcomeCohort {
+interface PaperOutcomeCohort {
   cohort: 'all' | 'triggered' | 'executed'
   cards: number
   matured: number

@@ -41,7 +41,7 @@ interface TushareResponse {
   data?: { fields?: string[]; items?: unknown[][] } | null
 }
 
-export interface TushareIngestResult {
+interface TushareIngestResult {
   tradeDate: string
   bars: number
   indices: number

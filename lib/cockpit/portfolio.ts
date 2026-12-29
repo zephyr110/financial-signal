@@ -1,7 +1,7 @@
 import { formatShortDate } from './format'
 import type { PortfolioRisk, PortfolioView, PositionInput, PositionView, SourceRef } from './types'
 
-export interface PortfolioComputeInput {
+interface PortfolioComputeInput {
   positions: PositionInput[]
   prices: Record<string, number>
   names?: Record<string, string>

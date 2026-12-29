@@ -3078,26 +3078,6 @@ export async function getAnalysisStats(hoursBack = 24) {
   );
 }
 
-/** Aggregate DB counts for the admin/stats endpoint.
- * 4 条全表 COUNT/GROUP BY,行读 ≈ 2N+2A——短缓存挡住反复调用的重复全扫。 */
-export async function getDbCounts() {
-  return cachedRead(readCacheKey(['dbCounts']), READ_CACHE_TTL.eventMetrics, async () => {
-    const db = await getDb();
-    const [totalNews, analyzedNews, bySource, byScore] = await Promise.all([
-      db.execute({ sql: 'SELECT COUNT(*) as c FROM news_archive', args: [] }),
-      db.execute({ sql: 'SELECT COUNT(*) as c FROM analysis_result', args: [] }),
-      db.execute({ sql: 'SELECT source, COUNT(*) as c FROM news_archive GROUP BY source', args: [] }),
-      db.execute({ sql: 'SELECT signal_score, COUNT(*) as c FROM analysis_result GROUP BY signal_score ORDER BY signal_score DESC', args: [] }),
-    ]);
-    return {
-      total_news: totalNews.rows[0]?.c ?? 0,
-      analyzed_news: analyzedNews.rows[0]?.c ?? 0,
-      by_source: bySource.rows,
-      by_score: byScore.rows,
-    };
-  });
-}
-
 function industryCacheKey(name: string, hoursBack: number, industries: string[] | null, extra = ''): string {
   return readCacheKey([name, hoursBack, ...(industries || []).slice().sort(), extra]);
 }

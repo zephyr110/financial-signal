@@ -1,6 +1,6 @@
 /** 研究 Agent SSE 解析与错误分类。 */
 
-export type AgentStreamErrorKind = 'network' | 'stream' | 'interrupted' | 'protocol';
+type AgentStreamErrorKind = 'network' | 'stream' | 'interrupted' | 'protocol';
 
 export const AGENT_STREAM_ERROR_COPY: Record<
   AgentStreamErrorKind,
@@ -30,7 +30,7 @@ export function toAgentStreamError(err: unknown): AgentStreamError {
   return err instanceof AgentStreamError ? err : new AgentStreamError('network');
 }
 
-export interface AgentSseEvent {
+interface AgentSseEvent {
   event: string;
   data: string;
 }

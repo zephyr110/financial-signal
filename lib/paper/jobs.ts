@@ -27,7 +27,6 @@ import { stableStringify } from './policy'
 import {
   clearPaperMissingPriceState,
   getActivePaperExperiment,
-  getPaperAccount,
   getPaperExperimentPolicy,
   getPaperNavCents,
   getPaperOperationalExperiment,
@@ -45,7 +44,7 @@ import {
   type PaperAccountRow,
   type PaperExperimentRow,
 } from './repo'
-import type { DataQuality, PaperPolicy } from './types'
+import type { DataQuality } from './types'
 
 /**
  * 模拟盘每日节奏：17:30 生成次日卡、08:30 盘前复核与影子执行、09:15 截止、
@@ -53,7 +52,6 @@ import type { DataQuality, PaperPolicy } from './types'
  * 所有步骤幂等；非交易日直接跳过，不生成空报告。
  */
 
-type Row = Record<string, unknown>
 const str = (v: unknown): string => (v == null ? '' : String(v))
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0)
 
@@ -73,7 +71,7 @@ function accountOf(accounts: PaperAccountRow[], kind: 'user' | 'shadow'): PaperA
   return accounts.find((a) => a.kind === kind) ?? null
 }
 
-export interface AccountNavSnapshot {
+interface AccountNavSnapshot {
   accountId: string
   cashCents: number
   frozenCashCents: number
@@ -271,7 +269,7 @@ async function loadHeldStops(experimentId: string): Promise<Map<string, number>>
   return out
 }
 
-export interface PaperCardsJobResult extends PaperJobResult {
+interface PaperCardsJobResult extends PaperJobResult {
   cardTradeDate: string
   cards: number
   observe: number
@@ -852,7 +850,7 @@ export async function runPaperPositionScan(input: {
   })
 }
 
-export interface PaperReviewResult extends PaperJobResult {
+interface PaperReviewResult extends PaperJobResult {
   reviewId?: string
   executionRateBp?: number | null
 }

@@ -4,7 +4,7 @@
  * 2028 起未发布的新年份不内嵌，运行时按年拉取 china-calendar-<year>.ics。
  */
 
-export interface ChinaCalendarSnapshot {
+interface ChinaCalendarSnapshot {
   holidays: string[]
   /** 调休补班日：单位上班，但 A 股休市。 */
   workdays: string[]

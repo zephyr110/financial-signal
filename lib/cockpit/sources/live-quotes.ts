@@ -35,7 +35,7 @@ const cooldownUntil: Record<LiveProvider, number> = { eastmoney: 0, sina: 0, ten
 
 type Row = Record<string, unknown>
 
-export interface LiveQuoteResult {
+interface LiveQuoteResult {
   /** 实际写入的行情条数。 */
   written: number
   skipped: number

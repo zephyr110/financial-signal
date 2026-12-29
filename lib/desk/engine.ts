@@ -72,7 +72,7 @@ function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-export async function latestDeskTradeDate(): Promise<string | null> {
+async function latestDeskTradeDate(): Promise<string | null> {
   const db = await getDb()
   // 取三张表的公共最大值：派生表 industry_daily 停在首次刷新日，不能作为行情最新日的依据。
   const res = await db.execute({
@@ -110,7 +110,7 @@ interface IndustryBuild {
   personalIndustries: Set<string>
 }
 
-export interface IndustryEventInput {
+interface IndustryEventInput {
   id: string
   tradeDate: string
   industry: string

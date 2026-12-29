@@ -18,19 +18,19 @@ import {
 
 type Conn = Parameters<typeof refreshPaperAccountCash>[0]
 
-export interface RebuildDriftAccount {
+interface RebuildDriftAccount {
   accountId: string
   kind: string
   diffs: string[]
 }
 
-export interface RebuildComparison {
+interface RebuildComparison {
   tradeDate: string
   accounts: number
   driftAccounts: RebuildDriftAccount[]
 }
 
-export async function paperTablesPresent(client: Client): Promise<boolean> {
+async function paperTablesPresent(client: Client): Promise<boolean> {
   try {
     const res = await client.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'paper_accounts'")
     return res.rows.length > 0
@@ -40,7 +40,7 @@ export async function paperTablesPresent(client: Client): Promise<boolean> {
 }
 
 /** 物化持仓是按最近一次结算日刷新的，日期取流水里出现过的最大交易日。 */
-export async function rebuildTradeDate(client: Client, now: Date): Promise<string> {
+async function rebuildTradeDate(client: Client, now: Date): Promise<string> {
   for (const sql of [
     'SELECT MAX(trade_date) AS d FROM paper_reconciliations',
     'SELECT MAX(trade_date) AS d FROM paper_cash_entries',
@@ -132,7 +132,7 @@ export async function compareAccountsRebuild(
   return { tradeDate, accounts: accountsRes.rows.length, driftAccounts }
 }
 
-export interface PaperRebuildResult extends RebuildComparison {
+interface PaperRebuildResult extends RebuildComparison {
   ok: boolean
   checkedAt: string
   killSwitched: string[]

@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-export interface NavItem {
+interface NavItem {
   href: string
   label: string
   icon: LucideIcon
@@ -19,7 +19,7 @@ export interface NavItem {
 }
 
 // 五个一级入口统一四字命名：今日概览吸收收盘简报、新闻线索、信号分析与投研台四个视图。
-export const TODAY_ITEMS: NavItem[] = [
+const TODAY_ITEMS: NavItem[] = [
   {
     href: '/today',
     label: '今日概览',
@@ -47,7 +47,7 @@ export const TODAY_ITEMS: NavItem[] = [
   },
 ]
 
-export const RESEARCH_ITEMS: NavItem[] = [
+const RESEARCH_ITEMS: NavItem[] = [
   {
     href: '/agent',
     label: '研究助手',
@@ -57,7 +57,7 @@ export const RESEARCH_ITEMS: NavItem[] = [
   },
 ]
 
-export const SYSTEM_ITEMS: NavItem[] = [
+const SYSTEM_ITEMS: NavItem[] = [
   { href: '/tasks', label: '任务中心', icon: ListChecks, match: (p) => p === '/tasks' },
 ]
 

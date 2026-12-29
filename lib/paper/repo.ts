@@ -28,7 +28,7 @@ import type {
  * 账本只追加；账户现金与持仓是按流水派生的物化视图，可用重建校验。
  */
 
-export type PaperRepoErrorCode =
+type PaperRepoErrorCode =
   | 'NOT_FOUND'
   | 'INVALID_INPUT'
   | 'INVALID_STATE'
@@ -121,7 +121,7 @@ export interface PaperExperimentRow {
   updatedAt: string
 }
 
-export interface PaperRiskStateRow {
+interface PaperRiskStateRow {
   accountId: string
   killSwitch: boolean
   killReason: string | null
@@ -133,7 +133,7 @@ export interface PaperRiskStateRow {
   updatedAt: string | null
 }
 
-export interface PaperLedgerData {
+interface PaperLedgerData {
   entries: LedgerCashEntry[]
   lots: LedgerLot[]
   closes: LedgerLotClose[]
@@ -210,7 +210,7 @@ async function insertPolicyVersion(
   return { hash, inserted: true }
 }
 
-export interface CreatePaperExperimentInput {
+interface CreatePaperExperimentInput {
   id?: string
   name: string
   protocolVersion: string
@@ -705,7 +705,7 @@ export async function loadPaperLedger(accountId: string, conn?: Conn): Promise<P
   }
 }
 
-export function mapSymbolMetaRow(row: Row): SymbolMeta {
+function mapSymbolMetaRow(row: Row): SymbolMeta {
   return {
     symbolCode: str(row.symbol_code),
     name: str(row.name),
@@ -725,7 +725,7 @@ export function mapSymbolMetaRow(row: Row): SymbolMeta {
   }
 }
 
-export interface PaperMarketInputs {
+interface PaperMarketInputs {
   meta: SymbolMeta | null
   market: {
     bar: DailyBar | null
@@ -1018,7 +1018,7 @@ export async function recordPaperNav(input: {
   })
 }
 
-export async function getPaperNavRow(
+async function getPaperNavRow(
   accountId: string,
   tradeDate: string,
 ): Promise<{ totalEquityCents: number; quality: DataQuality } | null> {
@@ -1237,7 +1237,7 @@ export async function clearPaperMissingPriceState(input: {
   })
 }
 
-export interface PaperReconciliationResult {
+interface PaperReconciliationResult {
   id: string
   status: LedgerReconciliation['status']
   mismatchCents: number
@@ -1370,7 +1370,7 @@ export async function rebuildPaperAccount(input: {
   }
 }
 
-export interface PaperSymbolContext {
+interface PaperSymbolContext {
   meta: SymbolMeta | null
   status: MarketStatus | null
   /** 目标日之前最近一根原始日线收盘价（分）；确认时用它估算成交额。 */
@@ -1490,7 +1490,7 @@ export async function loadSymbolMetaAndStatusBatch(
   return { metaByCode, statusByCode }
 }
 
-export interface PaperRiskSnapshot {
+interface PaperRiskSnapshot {
   navCents: number | null
   cashCents: number
   /** 按目标日派生的持仓（可用数量已扣掉在途卖出冻结）。 */

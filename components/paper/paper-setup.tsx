@@ -87,7 +87,7 @@ const RISK_TIERS: Array<{
   },
 ]
 
-export interface PaperSetupInitial {
+interface PaperSetupInitial {
   name: string
   initialCashCents: number
   riskTier: PaperRiskTier

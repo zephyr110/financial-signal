@@ -1,5 +1,5 @@
 import { fetchNews } from './fetchNews';
-import { insertNews, insertNewsBatch, logEvent, EVENT_TYPES } from './db';
+import { insertNewsBatch, logEvent, EVENT_TYPES } from './db';
 import { FILTER_KEYWORDS } from './constants';
 import { registerNewsSource, getActiveNewsSources, type NewsSourceProvider } from './providers';
 
@@ -29,26 +29,6 @@ function normalizeSinaItem(item) {
     content: item.rich_text,
     published_at: published,
     docurl: item.docurl || null,
-  };
-}
-
-function normalizeEastmoneyItem(item) {
-  return {
-    source: 'eastmoney',
-    source_id: String(item.code || `${item.showTime}_${item.title?.slice(0, 40)}`),
-    title: item.title || null,
-    content: item.content || '',
-    published_at: toIsoOrNow(item.showTime),
-  };
-}
-
-function normalizeClsItem(item) {
-  return {
-    source: 'cls',
-    source_id: String(item.id || `${item.ctime}_${item.title?.slice(0, 30)}`),
-    title: item.title || null,
-    content: item.content || item.brief || '',
-    published_at: toIsoOrNow(item.ctime),
   };
 }
 

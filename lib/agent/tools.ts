@@ -468,7 +468,7 @@ export const RESEARCH_TOOLS: ToolDefinition[] = [
  * 联网搜索按轮次开关：只有用户在本轮打开「联网」时才注入，避免默认消耗
  * 外部搜索额度，也避免模型在本地信号足够时滥用。
  */
-export const WEB_SEARCH_TOOL: ToolDefinition = {
+const WEB_SEARCH_TOOL: ToolDefinition = {
   name: 'web_search',
   description:
     '联网搜索最新的财经新闻、股市行情与政策信息（第三方网页）。' +
@@ -493,7 +493,7 @@ export const WEB_SEARCH_TOOL: ToolDefinition = {
   },
 };
 
-export interface ToolScope {
+interface ToolScope {
   /** 本轮是否允许联网搜索 */
   webSearch?: boolean;
 }

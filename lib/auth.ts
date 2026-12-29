@@ -72,17 +72,17 @@ export async function ensureDefaultAccount(): Promise<void> {
   }
 }
 
-export interface SessionIdentity {
+interface SessionIdentity {
   username: string;
   userId: number;
 }
 
-export interface AuthTokens {
+interface AuthTokens {
   accessToken: string;
   refreshToken: string;
 }
 
-export interface SetupAccountResult {
+interface SetupAccountResult {
   ok: boolean;
   error?: string;
   tokens?: AuthTokens;
@@ -168,7 +168,7 @@ export async function signAccessToken(
   return `${signingInput}.${signInput(signingInput, await getTokenSecret())}`;
 }
 
-export interface VerifiedAccessToken {
+interface VerifiedAccessToken {
   userId: number;
   sessionId: string;
 }
@@ -273,13 +273,13 @@ export async function setupAccount(username: string, password: string): Promise<
   return { ok: true, tokens };
 }
 
-export function hashPassword(password: string): { hash: string; salt: string } {
+function hashPassword(password: string): { hash: string; salt: string } {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return { hash, salt };
 }
 
-export function verifyPassword(password: string, hash: string, salt: string): boolean {
+function verifyPassword(password: string, hash: string, salt: string): boolean {
   const candidate = crypto.scryptSync(password, salt, 64).toString('hex');
   const a = Buffer.from(candidate, 'hex');
   const b = Buffer.from(hash, 'hex');
@@ -330,7 +330,7 @@ export async function getSessionUser(token: string | undefined | null): Promise<
   return (await getSessionIdentity(token))?.username ?? null;
 }
 
-export type RefreshResult =
+type RefreshResult =
   | { ok: true; accessToken: string; refreshToken?: string; identity: SessionIdentity }
   | { ok: false; reason: 'invalid' | 'reused' };
 
@@ -457,7 +457,7 @@ export async function refreshSession(
   return { ok: true, accessToken, refreshToken: nextRefreshToken, identity };
 }
 
-export interface LogoutTokens {
+interface LogoutTokens {
   accessToken?: string | null;
   refreshToken?: string | null;
 }
@@ -489,7 +489,7 @@ export async function logout(tokens: LogoutTokens | null | undefined): Promise<v
   await db.batch(statements);
 }
 
-export interface ChangeAccountResult {
+interface ChangeAccountResult {
   ok: boolean;
   error?: string;
 }
@@ -565,11 +565,11 @@ export function refreshCookie(token: string): string {
   return `${REFRESH_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(REFRESH_TOKEN_TTL_MS / 1000)}${cookieSuffix()}`;
 }
 
-export function clearSessionCookie(): string {
+function clearSessionCookie(): string {
   return `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSuffix()}`;
 }
 
-export function clearRefreshCookie(): string {
+function clearRefreshCookie(): string {
   return `${REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSuffix()}`;
 }
 

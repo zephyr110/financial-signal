@@ -6,7 +6,7 @@ import crypto from 'crypto'
 import { getDb } from '../db'
 
 export type MemoryScope = 'user' | 'project' | 'industry' | 'symbol'
-export type MemoryStatus = 'active' | 'decayed' | 'deleted'
+type MemoryStatus = 'active' | 'decayed' | 'deleted'
 
 export interface AgentMemoryView {
   id: string
@@ -56,7 +56,7 @@ function mapMemory(row: Row): AgentMemoryView {
   }
 }
 
-export interface UpsertMemoryInput {
+interface UpsertMemoryInput {
   scope: MemoryScope
   key: string
   value: string

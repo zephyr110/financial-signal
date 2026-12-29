@@ -76,7 +76,6 @@ const MAX_CLOCK_SKEW_MS = 60_000
 /** 正常两次 300s 超时会先后收口；超过 15 分钟仍停在 planning 视为进程崩溃遗留，允许接管。 */
 const INTRADAY_STALE_PLANNING_MS = 15 * 60_000
 
-type Row = Record<string, unknown>
 const str = (v: unknown, d = ''): string => (v == null ? d : String(v))
 const num = (v: unknown, d = 0): number => (Number.isFinite(Number(v)) ? Number(v) : d)
 const pad2 = (n: number): string => String(n).padStart(2, '0')
@@ -99,7 +98,7 @@ export function freshQuote(
   return quote
 }
 
-export interface PaperIntradayJobResult {
+interface PaperIntradayJobResult {
   skipped: boolean
   reason?: string
   tradeDate: string

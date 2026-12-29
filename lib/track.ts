@@ -21,7 +21,7 @@ const FLUSH_INTERVAL_MS = 15000;
 
 let flushTimer: ReturnType<typeof setInterval> | null = null;
 
-export function getSessionId(): string {
+function getSessionId(): string {
   if (typeof window === 'undefined') return '';
   try {
     let id = localStorage.getItem(SESSION_KEY);

@@ -24,7 +24,7 @@ type ChartContextValue = { config: ChartConfig }
 
 const ChartContext = React.createContext<ChartContextValue | null>(null)
 
-export function useChart() {
+function useChart() {
   const context = React.useContext(ChartContext)
   if (!context) throw new Error('useChart 必须在 <ChartContainer> 内使用')
   return context
@@ -94,7 +94,7 @@ type ChartPayloadEntry = {
   [key: string]: unknown
 }
 
-export type ChartTooltipContentProps = Omit<React.ComponentProps<'div'>, 'color'> & {
+type ChartTooltipContentProps = Omit<React.ComponentProps<'div'>, 'color'> & {
   active?: boolean
   payload?: ChartPayloadEntry[]
   label?: React.ReactNode

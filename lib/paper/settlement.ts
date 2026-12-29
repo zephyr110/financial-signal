@@ -26,7 +26,7 @@ import type {
  * 缺价只作废该笔委托，账本对不上才标记 fatalLedger（由上层触发 kill switch）。
  */
 
-export interface SettlementOrder {
+interface SettlementOrder {
   id: string
   accountId: string
   cardId: string | null
@@ -40,7 +40,7 @@ export interface SettlementOrder {
   targetTradeDate: string
 }
 
-export interface SettlementCardState {
+interface SettlementCardState {
   id: string
   version: number
   status: string
@@ -49,7 +49,7 @@ export interface SettlementCardState {
   maxLossCents: number | null
 }
 
-export interface SettlementMarket {
+interface SettlementMarket {
   bar: DailyBar | null
   limit: PriceLimit | null
   status: MarketStatus | null
@@ -58,20 +58,20 @@ export interface SettlementMarket {
   barFetchedAt?: string | null
 }
 
-export interface SettlementPositionSnapshot {
+interface SettlementPositionSnapshot {
   totalQty: number
   availableQty: number
   frozenQty: number
 }
 
-export interface SettlementRiskState {
+interface SettlementRiskState {
   killSwitch: boolean
   killSwitchReason: PaperReasonCode | null
   /** 账本不一致时连减仓也需人工复核；普通回撤只停买入。 */
   blocksSells: boolean
 }
 
-export interface PlannedFill {
+interface PlannedFill {
   id: string
   orderId: string
   symbolCode: string
@@ -105,7 +105,7 @@ export interface PlannedCashEntry {
   memo?: string
 }
 
-export interface PlannedLot {
+interface PlannedLot {
   id: string
   accountId: string
   symbolCode: string
@@ -115,7 +115,7 @@ export interface PlannedLot {
   costTotalCents: number
 }
 
-export type CardNextStatus = 'executed' | 'expired' | 'not_triggered'
+type CardNextStatus = 'executed' | 'expired' | 'not_triggered'
 
 export interface SettlementDecision {
   outcome: 'fill' | 'reject' | 'expire' | 'trigger_not_met'

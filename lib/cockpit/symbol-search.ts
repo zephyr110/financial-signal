@@ -1,7 +1,7 @@
 import { getDb } from '../db'
 import { normalizeCode } from './codes'
 
-export interface SymbolMatch {
+interface SymbolMatch {
   code: string
   name: string
   industry?: string

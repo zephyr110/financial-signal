@@ -10,7 +10,7 @@ export interface ToolCallInfo {
 }
 
 /** 历史上下文压缩（展示在 processing 块内） */
-export interface CompactionInfo {
+interface CompactionInfo {
   status?: "running" | "done" | "failed";
   summarizedCount?: number;
   summary?: string;
@@ -25,7 +25,7 @@ export interface ProcessingBlock {
   thinking: boolean;
 }
 
-export interface TurnInfo {
+interface TurnInfo {
   id: string;
   promptTokens?: number;
   completionTokens?: number;
@@ -70,7 +70,7 @@ export interface ChatItem {
  * - 连续 toolCall 合并为 processing，附着到紧随其后的助手正文（单条消息、单头像）
  * - user 内部工具结果 → 写入上一条工具的 summary
  */
-export type AgentVersionMap = Record<string, { ids: number[]; index: number }>;
+type AgentVersionMap = Record<string, { ids: number[]; index: number }>;
 
 export function historyToChatItems(
   rows: any[],

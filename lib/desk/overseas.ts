@@ -19,7 +19,7 @@ const CBOE_HEADERS = {
 
 type Row = Record<string, unknown>
 
-export interface OverseasRefreshResult {
+interface OverseasRefreshResult {
   written: number
   warnings: string[]
 }

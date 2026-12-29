@@ -29,7 +29,7 @@ import { loadAgentContext, estimateContextTokens, loadAgentMemoryPrompt } from '
 import { loadPersonalContextPrompt } from './personal-context';
 import { looksLikeJson, parseJsonLike, formatFinalAnswer, hasToolProtocolTokens, hasPartialToolProtocolToken, parseToolMarkupCalls, stripToolProtocolFromAnswer, validateToolArgs } from './format';
 import { getAgentMaxSteps, MAX_CORRECTION_STEPS } from './limits';
-import { AGENT_SYSTEM_PROMPT, buildAgentSystemPrompt } from './prompts';
+import { buildAgentSystemPrompt } from './prompts';
 import { acquireAgentSessionLock } from './lock';
 import { findActionableTradeInstruction } from '../cockpit/validators';
 import { sanitizeErrorMessage, sanitizeToolSummary } from '../safe-json';
@@ -50,7 +50,7 @@ const COMPLIANCE_FEEDBACK =
 import { tryParseToolCalls } from './tool-call';
 export { tryParseToolCall } from './tool-call';
 
-export interface RunTurnOptions {
+interface RunTurnOptions {
   sessionId?: number;
   /** 当前登录账号；null/未提供时沿用 legacy 全局作用域 */
   userId?: number | null;
@@ -65,7 +65,7 @@ export interface RunTurnOptions {
   onEvent?: (event: AgentTurnEvent) => void;
 }
 
-export type AgentTurnEvent =
+type AgentTurnEvent =
   | { type: 'context_compact_start'; messageCount: number }
   | { type: 'context_compact_end'; messageCount: number; summary: string; failed?: boolean }
   | { type: 'tool_start'; tool: string; args: Record<string, unknown> }
@@ -86,7 +86,7 @@ export type AgentTurnEvent =
       stats: AgentTurnStats;
     };
 
-export interface AgentTurnStats {
+interface AgentTurnStats {
   promptTokens: number;
   completionTokens: number;
   cachedTokens: number;

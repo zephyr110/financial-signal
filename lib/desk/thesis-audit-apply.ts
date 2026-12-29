@@ -13,7 +13,7 @@ import {
 import type { ConfidenceLabel, ThesisStatus } from '../cockpit/types'
 import { getThesisAudit, markThesisAuditApplied } from './thesis-audit'
 
-export interface ApplyThesisAuditResult {
+interface ApplyThesisAuditResult {
   auditId: string
   thesisId: string
   action: AgentActionView | null

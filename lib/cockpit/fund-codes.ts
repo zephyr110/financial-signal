@@ -3,9 +3,9 @@
  * 只做板别与默认涨跌幅判断，基金名称等元数据以 fund_basics 为准。
  */
 
-export type FundCategory = '宽基指数' | '行业主题' | '债券' | '商品' | '跨境' | '货币'
+type FundCategory = '宽基指数' | '行业主题' | '债券' | '商品' | '跨境' | '货币'
 
-export interface FundUniverseEntry {
+interface FundUniverseEntry {
   code: string
   name: string
   category: FundCategory

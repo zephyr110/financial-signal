@@ -7,7 +7,7 @@ import { cachedRead, readCacheKey, READ_CACHE_TTL, clearReadCache } from './read
 import { INDUSTRY_ALIASES, localizeIndustrySlug } from './constants';
 import { todayShanghai } from './cockpit/format';
 
-export type EventDirection = 'long' | 'short' | 'neutral' | 'mixed';
+type EventDirection = 'long' | 'short' | 'neutral' | 'mixed';
 
 /**
  * 事件(日期×行业)极性聚合:当日 ≥3 分信号的 sentiment → 事件方向。
@@ -593,7 +593,7 @@ export async function getTodayMarketData(limit = 8) {
 }
 
 /** 最新交易日的全部板块行情；线索页按行业筛选，不能先截断再筛（会漏掉冷门行业）。 */
-export async function getLatestMarketData() {
+async function getLatestMarketData() {
   return cachedRead(
     readCacheKey(['marketLatest']),
     READ_CACHE_TTL.analysisAgg,

@@ -7,7 +7,7 @@ export const OVERSEAS_FETCH_MAX_MS = 48 * 3600_000
 /** 允许 1 小时时钟偏差；更远的未来时间说明源端时间不可信，按陈旧处理。 */
 export const OVERSEAS_FUTURE_SKEW_MS = 3600_000
 
-export interface OverseasFreshnessQuote {
+interface OverseasFreshnessQuote {
   tradeTime: string
   fetchedAt: string
   sourceId?: string

@@ -7,7 +7,7 @@ import { fetchWithTimeout, type FetchLike } from './cockpit/sources/http'
  * 订阅失败时保留库内数据，首次启动用仓库内 2026/2027 快照兜底。
  */
 
-export const CHINA_CALENDAR_SOURCE_ID = 'china-calendar-ics'
+const CHINA_CALENDAR_SOURCE_ID = 'china-calendar-ics'
 
 /** 每年一份：新年份发布后按同一规则自动拉取，无需改代码。 */
 const ICS_BASE = 'https://chinacalendar.app/ics/china-calendar-'
@@ -36,13 +36,13 @@ export function isWeekendDate(date: string): boolean {
   return day === 0 || day === 6
 }
 
-export interface ChinaCalendarDay {
+interface ChinaCalendarDay {
   date: string
   kind: 'holiday' | 'workday'
   name: string
 }
 
-export function chinaCalendarUrl(year: number): string {
+function chinaCalendarUrl(year: number): string {
   return `${ICS_BASE}${year}.ics`
 }
 
@@ -163,7 +163,7 @@ async function fetchIcs(year: number, fetchImpl: FetchLike): Promise<string> {
   return res.text()
 }
 
-export interface ChinaCalendarEnsureResult {
+interface ChinaCalendarEnsureResult {
   years: number[]
   fetched: number[]
   bundled: number[]

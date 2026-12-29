@@ -5,20 +5,10 @@
  * provider that exposes an OpenAI-compatible /v1/chat/completions endpoint.
  */
 
-import { LLM_CONFIG, getChatCompletionsUrl, getEffectiveLlmConfig, PRICING } from './config';
-
-export const usageLog = [];
-
-/** usageLog 保留上限:桌面端长驻进程会无限累计,数组必须封顶防内存增长。 */
-const USAGE_LOG_MAX = 1000;
-
-function pushUsage(entry) {
-  usageLog.push(entry);
-  if (usageLog.length > USAGE_LOG_MAX) usageLog.splice(0, usageLog.length - USAGE_LOG_MAX);
-}
+import { LLM_CONFIG, getEffectiveLlmConfig } from './config';
 
 /** 超时/断网与服务端拒绝是传输层问题，用 code 与内容校验失败区分开，调用方才能如实记账。 */
-export class LlmRequestError extends Error {
+class LlmRequestError extends Error {
   code: 'LLM_TIMEOUT' | 'LLM_UNAVAILABLE';
 
   constructor(message, code) {
@@ -79,12 +69,6 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
 
     if (!stream) {
       const json = await res.json();
-      const entry = {
-        timestamp: new Date().toISOString(),
-        model: cfg.model,
-        usage: json.usage,
-      };
-      pushUsage(entry);
       const content = json.choices?.[0]?.message?.content || '';
       // finishReason='length' 表示达到 max_tokens 被截断，调用方据此区分「答错」与「没答完」
       const finishReason = json.choices?.[0]?.finish_reason ?? null;
@@ -128,11 +112,6 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
       }
     }
 
-    pushUsage({
-      timestamp: new Date().toISOString(),
-      model: cfg.model,
-      usage,
-    });
     return { content, usage, model: cfg.model, finishReason };
   } catch (err) {
     if (err instanceof LlmRequestError) throw err;
@@ -151,32 +130,4 @@ export async function chatCompletion({ systemPrompt = undefined, userMessage = u
   } finally {
     clearTimeout(timeout);
   }
-}
-
-export function getUsageStats() {
-  return usageLog.reduce(
-    (acc, e) => ({
-      prompt_tokens: acc.prompt_tokens + (e.usage?.prompt_tokens || 0),
-      completion_tokens: acc.completion_tokens + (e.usage?.completion_tokens || 0),
-      total_tokens: acc.total_tokens + (e.usage?.total_tokens || 0),
-      calls: acc.calls + 1,
-      errors: acc.errors + (e.error ? 1 : 0),
-    }),
-    { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, calls: 0, errors: 0 }
-  );
-}
-
-export function getCostEstimate() {
-  const stats = getUsageStats();
-  const inputCost = (stats.prompt_tokens / 1_000_000) * PRICING.inputPerMillion;
-  const outputCost = (stats.completion_tokens / 1_000_000) * PRICING.outputPerMillion;
-  const total = Math.round((inputCost + outputCost) * 1000) / 1000;
-  return {
-    ...stats,
-    estimated_cost: total,
-    estimated_cost_rmb: total, // backward compat
-    input_cost: Math.round(inputCost * 1000) / 1000,
-    output_cost: Math.round(outputCost * 1000) / 1000,
-    currency: PRICING.currency,
-  };
 }

@@ -25,10 +25,10 @@ export interface CardEvidence {
   value?: number | null
 }
 
-export type CardStance = 'observe' | 'candidate' | 'caution' | 'avoid'
-export type CardIntent = 'none' | 'buy' | 'add' | 'reduce' | 'exit'
+type CardStance = 'observe' | 'candidate' | 'caution' | 'avoid'
+type CardIntent = 'none' | 'buy' | 'add' | 'reduce' | 'exit'
 
-export interface MarketGateInput {
+interface MarketGateInput {
   indexAboveMa20: boolean | null
   indexAboveMa60: boolean | null
   /** 上涨家数占比，0–1。 */
@@ -71,7 +71,7 @@ export interface ConfidenceInputs {
   counterEvidence: number
 }
 
-export interface ConfidenceResult {
+interface ConfidenceResult {
   score: number
   inputs: ConfidenceInputs
   weights: PaperPolicy['cardRules']['confidenceWeights']
@@ -92,7 +92,7 @@ export function volumeStrength(ratio: number | null): number {
   return 0.1
 }
 
-export function trendStrength(
+function trendStrength(
   lastCloseCents: number | null,
   ma20Cents: number | null,
   ma60Cents: number | null,
@@ -104,7 +104,7 @@ export function trendStrength(
   return score
 }
 
-export function liquidityStrength(adv20Cents: number | null, policy: PaperPolicy): number {
+function liquidityStrength(adv20Cents: number | null, policy: PaperPolicy): number {
   if (adv20Cents === null || adv20Cents <= 0) return 0
   return clamp01(adv20Cents / (policy.risk.minAdvCents * 2))
 }
@@ -180,7 +180,7 @@ export interface DecisionCardDraft {
   expiresAt: string
 }
 
-export interface BuildCardInput {
+interface BuildCardInput {
   policy: PaperPolicy
   tradeDate: string
   reviewDate: string
@@ -189,7 +189,7 @@ export interface BuildCardInput {
   features: CardCandidateFeatures
 }
 
-export interface BuildCardResult {
+interface BuildCardResult {
   draft: DecisionCardDraft
   /** 不可执行/降级的原因；为空表示可执行。 */
   blocks: string[]
@@ -436,7 +436,7 @@ export function buildDecisionCard(input: BuildCardInput): BuildCardResult {
   return { draft, blocks: [], executable: true }
 }
 
-export interface CardValidationIssue {
+interface CardValidationIssue {
   field: string
   message: string
 }

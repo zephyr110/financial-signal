@@ -8,7 +8,7 @@
  *  - Store seam       → lib/db.ts：独立存储模块（Turso/SQLite），接口即函数签名
  */
 
-export interface NewsItem {
+interface NewsItem {
   source: string;
   source_id: string;
   title: string | null;

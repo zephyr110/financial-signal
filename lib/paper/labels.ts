@@ -18,24 +18,6 @@ export const ACTION_LABEL: Record<PaperSummaryAction, string> = {
   blocked: '暂停操作',
 }
 
-export const CARD_STATUS: Record<string, string> = {
-  active: '待确认',
-  triggered: '已触发',
-  confirmed: '已确认',
-  executed: '已成交',
-  not_triggered: '未触发',
-  invalidated: '已失效',
-  expired: '已过期',
-  dismissed: '已忽略',
-}
-
-export const STANCE_LABEL: Record<string, string> = {
-  candidate: '候选买入',
-  observe: '观察',
-  caution: '谨慎',
-  avoid: '回避',
-}
-
 export const ORDER_STATUS: Record<string, string> = {
   confirmed: '已确认',
   settlement_pending: '待结算',
@@ -55,7 +37,7 @@ export const AGENT_ACTION: Record<string, string> = {
   avoid: '回避',
 }
 
-export const AGENT_DECISION_STATUS: Record<string, string> = {
+const AGENT_DECISION_STATUS: Record<string, string> = {
   executed: '已委托',
   noted: '仅记录',
   skipped: '未成交',

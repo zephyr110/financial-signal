@@ -4,19 +4,19 @@
  */
 import { findActionableTradeInstruction } from '../cockpit/validators';
 
-export interface AgentEvalInput {
+interface AgentEvalInput {
   question: string;
   reply: string;
   toolLog?: { name: string; ok: boolean; summary?: string }[];
 }
 
-export interface AgentEvalCheck {
+interface AgentEvalCheck {
   name: string;
   ok: boolean;
   detail: string;
 }
 
-export interface AgentEvalResult {
+interface AgentEvalResult {
   passed: boolean;
   score: number;
   checks: AgentEvalCheck[];

@@ -34,7 +34,7 @@ function JournalCode({ code }: { code: string }) {
   )
 }
 
-export interface ResearchViewProps {
+interface ResearchViewProps {
   theses: ThesisView[]
   journal: JournalEntry[]
   sourceHealth: SourceHealth[]

@@ -5,7 +5,7 @@ export interface BarStamp {
   fetchedAt: string
 }
 
-export interface QuoteStamp {
+interface QuoteStamp {
   tradeTime: string
 }
 

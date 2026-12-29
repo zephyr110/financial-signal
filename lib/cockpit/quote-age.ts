@@ -1,5 +1,5 @@
 /** 行情新鲜度共用口径：年龄按 tradeTime 算，抓取时间只证明“拉到过”。 */
-export const FRESH_QUOTE_MS = 2 * 60_000
+const FRESH_QUOTE_MS = 2 * 60_000
 
 function toMs(value: string | null | undefined): number | null {
   if (!value) return null

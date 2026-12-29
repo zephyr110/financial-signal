@@ -27,7 +27,7 @@ export async function findWatchlistItem(code: string): Promise<WatchlistRow | nu
   return { code: String(row.code), note: row.note == null ? null : String(row.note) }
 }
 
-export interface UpsertWatchlistInput {
+interface UpsertWatchlistInput {
   code: string
   /** 空串/null 表示没有新备注。 */
   note?: string | null

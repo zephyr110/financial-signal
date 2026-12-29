@@ -8,7 +8,7 @@ import path from 'path';
  * 本地 JSON（与 news_archive.db 同目录），默认本地库，Turso 仅在显式选择时使用。
  * 环境变量 DB_BACKEND / VERCEL 仍然优先，供部署环境锁定后端。
  */
-export type DbBackend = 'local' | 'turso';
+type DbBackend = 'local' | 'turso';
 
 export interface StoredDbConfig {
   backend: DbBackend;

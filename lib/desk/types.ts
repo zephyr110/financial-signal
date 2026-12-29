@@ -3,7 +3,7 @@ import type { SourceHealth } from '../cockpit/types'
 export type DeskStance = 'bullish' | 'neutral' | 'bearish'
 export type DeskConfidence = 'low' | 'medium' | 'high'
 export type DeskSeverity = 'info' | 'watch' | 'important' | 'critical'
-export type DeskJudgmentKind = 'market' | 'industry'
+type DeskJudgmentKind = 'market' | 'industry'
 
 export interface DeskEvidence {
   id: string

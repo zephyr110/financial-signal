@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/hint";
 import { http } from "@/lib/http/client";
 
-export interface FocusStockReason {
+interface FocusStockReason {
   text: string;
   stance: "positive" | "negative" | "neutral" | "mixed" | string;
 }
 
-export interface FocusStock {
+interface FocusStock {
   name: string;
   code: string | null;
   reasons?: FocusStockReason[];

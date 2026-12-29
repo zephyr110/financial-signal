@@ -14,16 +14,16 @@ import { compareAccountsRebuild } from './rebuild'
  * 远端 Turso 由服务方托管，直接返回 skipped；备份文件与清单一律 0600。
  */
 
-export const BACKUP_RETENTION_DAYS = 30
-export const RESTORE_DRILL_KEY = 'ops.restore_drill.last'
+const BACKUP_RETENTION_DAYS = 30
+const RESTORE_DRILL_KEY = 'ops.restore_drill.last'
 const DAY_MS = 24 * 60 * 60 * 1000
 const BACKUP_FILE_RE = /^backup-\d{8}T\d{9}Z\.db$/
 /** 备份内 app_settings 的密钥类键名：api_key / token / secret / password 等一律剔除。 */
 const SECRET_SETTING_KEY_RE = /(?:^|[._-])(?:api[_-]?key|key|token|secret|password|passwd|pwd|auth|credential)(?:$|[._-])/i
 
-export type BackupSkipReason = 'REMOTE_DB' | 'MEMORY_DB'
+type BackupSkipReason = 'REMOTE_DB' | 'MEMORY_DB'
 
-export interface BackupManifest {
+interface BackupManifest {
   version: 1
   file: string
   createdAt: string
@@ -35,7 +35,7 @@ export interface BackupManifest {
   redactedSettings: string[]
 }
 
-export interface DbBackupResult {
+interface DbBackupResult {
   file: string
   path: string
   manifestPath: string
@@ -43,7 +43,7 @@ export interface DbBackupResult {
   removed: string[]
 }
 
-export interface OpsSkipped {
+interface OpsSkipped {
   skipped: true
   reason: BackupSkipReason
 }
@@ -52,22 +52,22 @@ export function isOpsSkipped(value: { skipped: boolean }): value is OpsSkipped {
   return value.skipped === true
 }
 
-export interface DbBackupSuccess extends DbBackupResult {
+interface DbBackupSuccess extends DbBackupResult {
   skipped: false
 }
 
-export interface RestoreDrillSuccess extends RestoreDrillResult {
+interface RestoreDrillSuccess extends RestoreDrillResult {
   skipped: false
 }
 
-export interface RestoreDrillCheck {
+interface RestoreDrillCheck {
   name: 'checksum' | 'integrity' | 'schema' | 'paper_rebuild'
   label: string
   pass: boolean
   detail?: string
 }
 
-export interface RestoreDrillResult {
+interface RestoreDrillResult {
   createdAt: string
   ok: boolean
   backup: { file: string; createdAt: string; sha256: string }
@@ -91,13 +91,6 @@ function resolveLocalDb(env: Record<string, string | undefined> = process.env): 
   const file = url.slice('file:'.length)
   if (!file || file.startsWith(':')) return { skipped: 'MEMORY_DB' }
   return { file: path.resolve(file) }
-}
-
-/** 默认与主库同机不同目录（<db 目录>/backups）；BACKUP_DIR 可指向外部磁盘。 */
-export function resolveBackupDir(env: Record<string, string | undefined> = process.env): string | null {
-  const local = resolveLocalDb(env)
-  if ('skipped' in local) return null
-  return path.resolve(env.BACKUP_DIR || path.join(path.dirname(local.file), 'backups'))
 }
 
 function backupStamp(now: Date): string {

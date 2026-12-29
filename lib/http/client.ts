@@ -5,9 +5,9 @@
  * SSE 等流式响应走 raw()：返回原始 Response，不解析、不按状态码抛错。
  */
 
-export type QueryValue = string | number | boolean | null | undefined
-export type QueryParams = Record<string, QueryValue | QueryValue[]>
-export type HttpParseMode = 'auto' | 'json' | 'text' | 'none'
+type QueryValue = string | number | boolean | null | undefined
+type QueryParams = Record<string, QueryValue | QueryValue[]>
+type HttpParseMode = 'auto' | 'json' | 'text' | 'none'
 
 export interface HttpRequestConfig {
   method?: string
@@ -37,28 +37,28 @@ export interface HttpRequestContext {
   requestId: string | null
 }
 
-export interface HttpResponseContext {
+interface HttpResponseContext {
   request: HttpRequestContext
   response: Response
 }
 
-export type RequestInterceptor = (context: HttpRequestContext) => void | Promise<void>
-export type ResponseFulfilled = (data: unknown, context: HttpResponseContext) => unknown | Promise<unknown>
-export type ResponseRejected = (error: unknown, context: HttpResponseContext | null) => unknown | Promise<unknown>
+type RequestInterceptor = (context: HttpRequestContext) => void | Promise<void>
+type ResponseFulfilled = (data: unknown, context: HttpResponseContext) => unknown | Promise<unknown>
+type ResponseRejected = (error: unknown, context: HttpResponseContext | null) => unknown | Promise<unknown>
 
-export interface RequestInterceptorManager {
+interface RequestInterceptorManager {
   use(interceptor: RequestInterceptor): number
   eject(id: number): void
   clear(): void
 }
 
-export interface ResponseInterceptorManager {
+interface ResponseInterceptorManager {
   use(onFulfilled?: ResponseFulfilled, onRejected?: ResponseRejected): number
   eject(id: number): void
   clear(): void
 }
 
-export interface HttpClientOptions {
+interface HttpClientOptions {
   baseUrl?: string
   headers?: HeadersInit
   /** 默认 0：不设超时。本地长任务（如 /api/desk/investigations）可达 90s */
@@ -68,7 +68,7 @@ export interface HttpClientOptions {
   requestId?: boolean
 }
 
-export interface HttpClient {
+interface HttpClient {
   readonly interceptors: {
     request: RequestInterceptorManager
     response: ResponseInterceptorManager

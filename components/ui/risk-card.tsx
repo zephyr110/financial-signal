@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { RISK_LEVEL_LABELS } from '@/lib/constants'
 
-export type RiskTone = 'info' | 'warn' | 'critical'
+type RiskTone = 'info' | 'warn' | 'critical'
 
 const TONE: Record<RiskTone, { root: string; icon: string; label: string }> = {
   info: { root: 'border-border bg-muted/45', icon: 'text-muted-foreground', label: RISK_LEVEL_LABELS.info },

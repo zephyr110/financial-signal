@@ -20,7 +20,6 @@ let db: any
 let dbFile = ''
 let repo: typeof import('../lib/paper/repo')
 let rebuild: typeof import('../lib/ops/rebuild')
-let experimentId = ''
 let userId = ''
 let shadowId = ''
 
@@ -68,7 +67,6 @@ beforeAll(async () => {
     startedAt: NOW,
     now: NOW,
   })
-  experimentId = created.experiment.id
   userId = created.accounts.find((a: any) => a.kind === 'user').id
   shadowId = created.accounts.find((a: any) => a.kind === 'shadow').id
 })

@@ -123,7 +123,7 @@ export async function generateBriefNarrative(
   }
 }
 
-export interface AnswerResult {
+interface AnswerResult {
   answer: string
   citations: Array<{ id: string; name: string; tier: number }>
   model: string | null

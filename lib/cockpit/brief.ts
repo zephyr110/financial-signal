@@ -14,7 +14,7 @@ import type {
 
 export const PROMPT_VERSION = 'daily-brief-v1'
 
-export type DailyBriefDateDecision =
+type DailyBriefDateDecision =
   | { ok: true; tradeDate: string }
   | { ok: false; reason: 'NO_MARKET_DATA' | 'TODAY_PENDING'; message: string }
 

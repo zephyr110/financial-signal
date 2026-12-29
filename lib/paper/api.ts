@@ -30,7 +30,7 @@ export function isTradeDate(value: unknown): value is string {
   return isCalendarDate(value)
 }
 
-export interface PaperApiContext {
+interface PaperApiContext {
   experiment: PaperExperimentRow
   account: PaperAccountRow
   policy: PaperPolicy

@@ -38,7 +38,7 @@ export interface ResearchWatchInput {
   enabled?: unknown
 }
 
-export interface ResearchWatchScanResult {
+interface ResearchWatchScanResult {
   scanned: number
   hits: ResearchWatchHitView[]
   notified: number
@@ -219,7 +219,7 @@ export async function getResearchWatch(id: string, userId?: number | null): Prom
   return watch
 }
 
-export interface ResearchWatchRule {
+interface ResearchWatchRule {
   name: string
   codes: string[]
   keywords: string[]

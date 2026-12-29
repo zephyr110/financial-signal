@@ -21,7 +21,7 @@ const HEADERS = {
 
 type Row = Record<string, unknown>
 
-export interface MarginRow {
+interface MarginRow {
   tradeDate: string
   /** 以下金额均为亿元。 */
   financingBalance: number
@@ -33,7 +33,7 @@ export interface MarginRow {
   financingPct: number | null
 }
 
-export interface MarginIngestResult {
+interface MarginIngestResult {
   tradeDate: string
   rows: number
   warnings: string[]
